@@ -64,6 +64,7 @@ func _ready() -> void:
 	# A fuse does not survive a save: a charge set before the load has already gone off.
 	if GameState.flag_is_true(BLAST_CHARGE_FLAG):
 		GameState.set_flag(BLAST_DOOR_FLAG, true)
+	_rearm_interrupted_fights()
 	_refresh_progression()
 	if GameState.flag_is_true(KEEPER_FIGHT_REQUESTED_FLAG):
 		request_keeper_encounter()
@@ -74,6 +75,21 @@ func _exit_tree() -> void:
 		GameState.flag_changed.disconnect(_on_flag_changed)
 	if Battle.battle_ended.is_connected(_on_battle_ended):
 		Battle.battle_ended.disconnect(_on_battle_ended)
+
+
+## A fight does not survive a load, so one saved as started and never won is armed again,
+## as a lost one is. This also repairs saves written mid-fight before those were refused.
+func _rearm_interrupted_fights() -> void:
+	if GameState.flag_is_true(OPENING_COMPLETE_FLAG):
+		return
+	if (
+		GameState.flag_is_true(WARDEN_STARTED_FLAG)
+		and not GameState.flag_is_true(WARDEN_CLEARED_FLAG)
+	):
+		GameState.set_flag(WARDEN_STARTED_FLAG, false)
+	if GameState.flag_is_true(KEEPER_STARTED_FLAG):
+		GameState.set_flag(KEEPER_STARTED_FLAG, false)
+		GameState.set_flag(KEEPER_FIGHT_REQUESTED_FLAG, false)
 
 
 func request_warden_encounter() -> void:

@@ -38,6 +38,12 @@ func _build() -> void:
 		_slot_buttons.append(button)
 	_save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_save_status)
+	var save_blocked := SaveGame.save_block_reason()
+	if not save_blocked.is_empty():
+		for button: Button in _slot_buttons:
+			button.disabled = true
+			button.tooltip_text = save_blocked
+		_save_status.text = save_blocked
 	SaveGame.save_failed.connect(_on_save_failed)
 	_menu_button(
 		vbox, "Settings", func() -> void: UIManager.open(UIManager.SETTINGS)
@@ -58,6 +64,9 @@ func _build() -> void:
 			vbox, "Begin Mock NG+", func() -> void: CHAPTER_COMPLETE.begin_mock_ng_plus()
 		)
 		ng_plus_button.name = "BeginMockNgPlus"
+		# The rollover saves this run first, which a live fight refuses.
+		ng_plus_button.disabled = not save_blocked.is_empty()
+		ng_plus_button.tooltip_text = save_blocked
 	_menu_button(vbox, "Main Menu", func() -> void: GameFlow.send_event("to_main_menu"))
 	_menu_button(vbox, "Quit", func() -> void: get_tree().quit())
 

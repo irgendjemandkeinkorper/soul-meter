@@ -18,6 +18,9 @@ const TEMP_PATH := "user://chapter_one.save.tmp"
 const BACKUP_PATH := "user://chapter_one.save.bak"
 ## FR-905 ratified floor is "≥ 3 manual slots"; raising this number is the whole change.
 const MANUAL_SLOT_COUNT := 3
+## FR-606 refusal (docs/architecture-same-map-combat.md D7): names the system and the unblock.
+# DRAFT: owner review.
+const FIGHT_BLOCKS_SAVING := "Can't save during a fight. Saving returns when the fight ends."
 const FORMAT_VERSION := 2
 const SCHEMA_VERSION := SaveMigrations.CURRENT_SCHEMA_VERSION
 const ZHAVAR_RUNGS := ["low", "rising", "tolling", "ringing", "unprecedented"]
@@ -129,6 +132,11 @@ func has_manual_save(slot: int) -> bool:
 	return FileAccess.file_exists(slot_path) or FileAccess.file_exists(slot_path + ".bak")
 
 
+## D7: a fight is never serialized, so nothing is written while one is live.
+func save_block_reason() -> String:
+	return FIGHT_BLOCKS_SAVING if Battle.session_active else ""
+
+
 func save_to_slot(slot: int) -> bool:
 	if not _is_valid_slot(slot):
 		return _fail("Unknown manual save slot: %d" % slot)
@@ -171,6 +179,9 @@ func _write_current_payload(target_path: String, target_temp_path: String, targe
 		# manual slots and the chapter-end save too, not only autosaves: a debug session such as
 		# the class demo replaces the live party, and one Save press would write it to a slot.
 		return _fail("Saving is off during a sandbox session.")
+	var blocked := save_block_reason()
+	if not blocked.is_empty():
+		return _fail(blocked)
 	var file := FileAccess.open(target_temp_path, FileAccess.WRITE)
 	if file == null:
 		return _fail("Could not open the save file for writing.")
@@ -231,6 +242,9 @@ func flush_pending_autosave() -> bool:
 		_pending_autosave_reason = ""
 		return false
 	if _pending_autosave_reason.is_empty() or not _in_gameplay_scene():
+		return false
+	if not save_block_reason().is_empty():
+		# Stays pending: the session's own checkpoint and GameFlow's battle exit both flush it.
 		return false
 	var reason := _pending_autosave_reason
 	_pending_autosave_reason = ""
