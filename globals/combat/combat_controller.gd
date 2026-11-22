@@ -2072,6 +2072,16 @@ func _autoplay_pass(actor: BattleActor) -> void:
 	_drive_scheduler()
 
 
+## The ability a Cast uses when nobody named one: the caster's only action ability, or "".
+func default_ability_id(actor: BattleActor) -> String:
+	if actor == null or actor.source_member == null or _tactical_tables == null:
+		return ""
+	var abilities := _tactical_tables.abilities_for_unit(
+		actor.source_member.id, AbilityDefinition.SLOT_ACTION
+	)
+	return abilities[0].id if abilities.size() == 1 else ""
+
+
 ## The actor's own side and the other side (read-only views for KitAI and the presentation).
 func friends_of(actor: BattleActor) -> Array[BattleActor]:
 	return _friends_of(actor)

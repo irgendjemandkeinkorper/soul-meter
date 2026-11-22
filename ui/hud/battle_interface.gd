@@ -339,7 +339,10 @@ func aim_location() -> StringName:
 func _action_options(action: CombatAction) -> Dictionary:
 	var options: Dictionary = {}
 	if action != null and action.kind == CombatAction.Kind.CAST:
-		options["ability_id"] = _selected_ability_id
+		var ability_id := _selected_ability_id
+		if ability_id.is_empty() and _controller != null:
+			ability_id = _controller.default_ability_id(_controller.active_actor())
+		options["ability_id"] = ability_id
 	if not _aim_location.is_empty():
 		options["aim_location"] = String(_aim_location)
 	return options

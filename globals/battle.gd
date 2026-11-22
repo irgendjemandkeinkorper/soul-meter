@@ -1830,13 +1830,9 @@ func _resolved_action_options(
 		and action.kind == CombatAction.Kind.CAST
 		and str(resolved.get("ability_id", "")).is_empty()
 	):
-		var actor := current_ally()
-		var unit_id := actor.source_member.id if actor != null and actor.source_member != null else ""
-		var abilities := TacticalTables.shared().abilities_for_unit(
-			unit_id, AbilityDefinition.SLOT_ACTION
-		)
-		if abilities.size() == 1:
-			resolved["ability_id"] = abilities[0].id
+		var ability_id := controller.default_ability_id(current_ally()) if controller != null else ""
+		if not ability_id.is_empty():
+			resolved["ability_id"] = ability_id
 	return resolved
 
 

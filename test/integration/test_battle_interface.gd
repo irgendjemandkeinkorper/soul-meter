@@ -217,6 +217,47 @@ func test_cast_command_is_visible_and_submits_selected_target_through_interface(
 	assert_int(target.hp).is_less(hp_before)
 
 
+## The bar arms Cast by action id alone; the click has to find the one ability it casts.
+func test_a_field_click_casts_the_sole_loadout_ability() -> void:
+	var cast := CombatActionCatalog.by_id(&"cast-seam")
+	assert_object(cast).is_not_null()
+	assert_bool(cast.player_available).is_true()
+	assert_bool(cast.requires_enemy_target()).is_true()
+
+	var rules := load("res://data/combat/combat_rules.tres") as CombatRules
+	var grid := GridBattlefieldModel.new()
+	grid.configure(rules)
+	grid.build_grid(_two_cell_ground())
+	var actor := _cast_actor("Caster", 30, 8)
+	actor.breath = 2
+	var target := _cast_actor("Target", 30, 1)
+	var ability := AbilityDefinition.new()
+	ability.id = "interface-cast"
+	ability.element_id = &"zhur"
+	ability.elements = [&"zhur"]
+	ability.power = 8
+	ability.breath_cost = 1
+	actor.source_member = PartyMember.new()
+	actor.source_member.id = "interface-caster"
+	var tables := TacticalTables.new()
+	tables.abilities[ability.id] = ability
+	var loadout := UnitLoadout.create(actor.source_member.id)
+	loadout.action_ability_ids = PackedStringArray([ability.id])
+	tables.loadouts[loadout.unit_id] = loadout
+	var controller := CombatController.new()
+	controller.configure([cast], grid, rules, null, [ability], tables)
+	controller.start([actor], [target], &"interface-cast")
+	var runner := scene_runner("res://ui/hud/battle_interface.tscn")
+	var interface := runner.scene() as BattleInterface
+	interface.bind_controller(controller)
+	interface.select_pointer_action(&"cast-seam")
+	var hp_before := target.hp
+
+	interface._on_pointer_pressed({"x": 1, "y": 0}, target.combat_id)
+
+	assert_int(target.hp).is_less(hp_before)
+
+
 func test_aim_row_arms_a_location_and_submits_it_through_the_interface() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
 	rules.use_charge_time = false
