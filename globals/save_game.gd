@@ -112,7 +112,8 @@ func advance_world_structures(phase_count: int = -1) -> void:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(save_path)
+	# load_save() recovers from the backup alone, so the menu must offer it.
+	return FileAccess.file_exists(save_path) or FileAccess.file_exists(backup_path)
 
 
 func save() -> bool:
