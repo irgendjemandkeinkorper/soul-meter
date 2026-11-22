@@ -84,6 +84,31 @@ func after_test() -> void:
 	SaveGame._pending_autosave_reason = _autosave_reason_before
 
 
+## Every real game runs with the follow-up content on (SaveGame sets it on New Game and Load).
+## The ruling must still open the recap, and only until the player chose Continue Exploring.
+func test_the_ruling_opens_the_recap_with_follow_up_content_on() -> void:
+	SaveGame._apply_runtime_feature_flags()
+	assert_bool(GameState.flag_is_true("prototype_extended_content")).is_true()
+	QuestSystem.completed.add_quest(QuestRegistry.DORTHKOR_ROAD)
+	GameState.set_flag("chapter_one_resolution", "demons-first")
+
+	GameFlow.notify_dialogue_closed()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).override_failure_message(
+		"the ruling never opened the chapter-complete screen"
+	).is_true()
+
+	GameState.set_flag("chapter_one_free_roam", true)
+	GameFlow.send_event(&"continue_exploring")
+	await get_tree().process_frame
+	assert_bool(_state_is_active(ACTIVE_STATE)).is_true()
+	GameFlow.notify_dialogue_closed()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).is_false()
+
+
 func test_enter_battle_goes_directly_to_battle_and_pause_returns_there() -> void:
 	var music_depth_before: int = MusicDirector.get_context_stack().size()
 	Battle.start(EncounterIds.BOG_WIGHT)

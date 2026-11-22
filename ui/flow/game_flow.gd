@@ -826,7 +826,7 @@ func _run_after_conversation(actions: Array[Callable]) -> void:
 
 
 func _check_chapter_complete() -> void:
-	if ChapterOneProgress.current_stage() == ChapterOneProgress.Stage.COMPLETE:
+	if ChapterOneProgress.awaiting_recap():
 		send_event.call_deferred("chapter_complete")
 
 

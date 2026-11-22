@@ -142,8 +142,19 @@ static func dorthkor_unlocked() -> bool:
 	)
 
 
-static func loamroot_unlocked() -> bool:
+## The recap and free roam are facts of their own. `current_stage()` can't answer either one:
+## with the follow-up content on, a Deep Trial stage outranks both COMPLETE and FREE_ROAM.
+static func awaiting_recap() -> bool:
+	var ruling := str(GameState.get_flag("chapter_one_resolution", ""))
+	return not ruling.is_empty() and not in_free_roam()
+
+
+static func in_free_roam() -> bool:
 	return GameState.flag_is_true("chapter_one_free_roam")
+
+
+static func loamroot_unlocked() -> bool:
+	return in_free_roam()
 
 
 static func _create_stage(

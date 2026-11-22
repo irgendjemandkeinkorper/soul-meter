@@ -53,7 +53,7 @@ func _build() -> void:
 		debug_button.name = "DebugMenuButton"
 	# #652 gap 5: after Continue Exploring the chapter-complete screen never returns, so the
 	# mock NG+ rollover is offered here once the chapter is in free roam (owner, 2026-11-20).
-	if ChapterOneProgress.current_stage() == ChapterOneProgress.Stage.FREE_ROAM:
+	if ChapterOneProgress.in_free_roam():
 		var ng_plus_button := _menu_button(
 			vbox, "Begin Mock NG+", func() -> void: CHAPTER_COMPLETE.begin_mock_ng_plus()
 		)
