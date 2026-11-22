@@ -872,6 +872,9 @@ func get_setting(section: String, key: String, default: Variant) -> Variant:
 
 func _load_settings() -> void:
 	_settings.load(settings_path)
+	Juicee.accessibility.reduced_motion = bool(
+		_settings.get_value("accessibility", "reduced_motion", false)
+	)
 	apply_fullscreen(_settings.get_value("display", "fullscreen", false))
 	apply_locale(str(_settings.get_value("display", "locale", DEFAULT_LOCALE)))
 	for bus: StringName in AUDIO_BUSES:
