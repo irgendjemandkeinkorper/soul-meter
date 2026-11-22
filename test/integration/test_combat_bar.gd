@@ -658,6 +658,13 @@ func test_only_refusals_about_position_arm_instead_of_lock() -> void:
 		assert_bool(Battle.is_positional_refusal(refusal)).override_failure_message(str(refusal)).is_false()
 
 
+## Pull, shove and the rear-only blow are about where the selected foe stands too.
+func test_geometry_refusals_arm_instead_of_lock() -> void:
+	for id: StringName in [&"pull_geometry", &"pull_destination", &"push_destination", &"facing"]:
+		var refusal := {"allowed": false, "blocked_by": id, "nearest_unblock": {}}
+		assert_bool(Battle.is_positional_refusal(refusal)).override_failure_message(String(id)).is_true()
+
+
 func _tile(bar: CombatBar, caption: String) -> Button:
 	for button: Button in bar.get("_action_buttons"):
 		if button.text == caption:

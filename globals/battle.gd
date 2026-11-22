@@ -1069,6 +1069,7 @@ func action_lock(action: CombatAction) -> Dictionary:
 ## selected enemy only, so at a fight's start every targeted command read as locked).
 const POSITIONAL_REFUSALS: Array[StringName] = [
 	&"blocked_by_range", &"blocked_by_obstacle", &"blocked_by_occupancy", &"blocked_by_elevation",
+	&"pull_geometry", &"pull_destination", &"push_destination", &"facing",
 ]
 
 
