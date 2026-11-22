@@ -125,6 +125,34 @@ func test_pickup_is_an_interaction_and_only_completes_after_item_is_added() -> v
 	assert_bool(pickup.is_queued_for_deletion()).is_true()
 
 
+func test_a_taken_pickup_is_gone_when_its_map_loads_again() -> void:
+	GameState.set_flag("unit_pickup_taken", true)
+	var pickup: Pickup = auto_free(PICKUP_SCENE.instantiate())
+	pickup.item_id = LOOT_ID
+	pickup.completion_flag = "unit_pickup_taken"
+	add_child(pickup)
+	assert_bool(pickup.is_queued_for_deletion()).is_true()
+
+
+## The field room's three quest sprigs had no flag, so every visit grew three more.
+func test_every_placed_pickup_remembers_being_taken() -> void:
+	for path: String in ["res://world/test_room.tscn", "res://world/interiors/lower_trial_hall.tscn"]:
+		var state := (load(path) as PackedScene).get_state()
+		var seen := {}
+		for node in state.get_node_count():
+			var instance := state.get_node_instance(node)
+			if instance == null or instance.resource_path != PICKUP_SCENE.resource_path:
+				continue
+			var flag := ""
+			for prop in state.get_node_property_count(node):
+				if state.get_node_property_name(node, prop) == &"completion_flag":
+					flag = str(state.get_node_property_value(node, prop))
+			var where := "%s: %s" % [path, state.get_node_name(node)]
+			assert_str(flag).override_failure_message("%s has no flag" % where).is_not_empty()
+			assert_bool(seen.has(flag)).override_failure_message("%s shares its flag" % where).is_false()
+			seen[flag] = true
+
+
 func test_unknown_pickup_keeps_a_visible_fallback() -> void:
 	var pickup: Pickup = auto_free(PICKUP_SCENE.instantiate())
 	pickup.item_id = "missing-item"

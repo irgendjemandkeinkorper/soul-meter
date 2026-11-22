@@ -8,6 +8,9 @@ const THEFT_REPUTATION_DELTA: float = -5.0
 @export var item_id: String = ""
 @export var amount: int = 1
 @export var completion_flag: String = ""
+## For an item the story can't go on without: until this flag is set, a taken pickup is back on
+## the map's next load if the party holds none (DROP destroys an item).
+@export var reissue_until_flag: String = ""
 @export var owned_by_faction: String = ""
 
 
@@ -18,6 +21,10 @@ func _ready() -> void:
 	prompt_text = "Take"
 	repeatable = true
 	super._ready()
+	if _is_spent():
+		hide()
+		queue_free()
+		return
 	var texture_path := str(prototypes.get_prototype_property(item_id, "image", ""))
 	if not texture_path.is_empty() and ResourceLoader.exists(texture_path):
 		var texture := load(texture_path) as Texture2D
@@ -49,6 +56,14 @@ func _apply_interaction() -> void:
 	if not completion_flag.is_empty():
 		GameState.set_flag(completion_flag, true)
 	queue_free()
+
+
+func _is_spent() -> bool:
+	if completion_flag.is_empty() or not GameState.flag_is_true(completion_flag):
+		return false
+	if reissue_until_flag.is_empty() or GameState.flag_is_true(reissue_until_flag):
+		return true
+	return GameState.item_count(item_id) > 0
 
 
 func _current_scene_path() -> String:
