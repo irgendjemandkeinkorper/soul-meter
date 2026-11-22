@@ -471,6 +471,7 @@ func _on_load_requested(destination: LoadDestination) -> void:
 
 func _on_save_loaded() -> void:
 	_skip_next_breath_refill = true
+	UIManager.reset_reward_reveals()
 
 
 ## Loading/ToActive is the only chart edge that means a gameplay scene was entered;
