@@ -62,7 +62,7 @@ One page per session. Print or split-screen this next to
 | After a charge/residue/detonation resolves on a tile | Ask once | **"Explain what just happened on that tile."** |
 | Mid-slice, out of combat | Ask only | "Please save, then load that save, and continue." |
 | Chapter-complete screen before 45 min | Nothing else: the tester keeps playing in free roam (Continue Exploring) until 45 min (owner item 48a) | **"Keep playing as you like."** |
-| Slice end (45 min reached, or the chapter-complete screen after 45 min) | Ask for the mock NG+ rollover: **Begin Mock NG+** is on the chapter-complete screen, and on the pause menu once the chapter is in free roam. Then fill the packet's **Mock NG+ comparison** table | **"Please begin the mock NG+ now."** |
+| Slice end (45 min reached, or the chapter-complete screen after 45 min) | Ask for the mock NG+ rollover: **Begin Mock NG+** is on the chapter-complete screen, and on the pause menu once the chapter is in free roam. In the new game, the carry-over check is Marshal Coiljaw's line "You gave me this commission once before." (#669). Then fill the packet's **Mock NG+ comparison** table | **"Please begin the mock NG+ now."** |
 | Same sitting | The §5.1 meter-count re-score question | per amendment §5.1 |
 
 Record all four answers **verbatim**. Do not rephrase, probe, or re-ask. A tester saying
