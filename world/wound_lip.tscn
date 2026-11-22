@@ -389,10 +389,17 @@ position = Vector2(1050, 450)
 unit_id = &"cleaned-jawbrace-guard"
 group_id = &"jawbrace-empty-post"
 
+[node name="SpawnDefault" type="Marker2D" parent="."]
+position = Vector2(180, 450)
+
+[node name="SpawnFromDom" type="Marker2D" parent="."]
+position = Vector2(180, 450)
+
 [node name="ReturnToDom" parent="." instance=ExtResource("5_exit")]
 position = Vector2(70, 450)
 target_scene = "res://world/starting_town.tscn"
 label_text = "RETURN TO DOM"
+spawn_id = &"from_wound_lip"
 
 [node name="LedgeCache" parent="." instance=ExtResource("6_chest")]
 position = Vector2(650, 530)

@@ -898,6 +898,8 @@ func _on_character_creation_exited() -> void:
 func _on_intro_narration_entered() -> void:
 	_target_scene = TRIAL_SCENE
 	_target_spawn_id = &"entry"
+	# New Game left Dom's marker pending; the hall is where the chapter opens.
+	SaveGame.pending_spawn_id = &"entry"
 	UIManager.open(INTRO_NARRATION_SCREEN, false, true)
 
 
