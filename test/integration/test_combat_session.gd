@@ -557,6 +557,63 @@ func test_session_ends_fled_after_two_measures_with_no_party_in_reach() -> void:
 	Reputation.from_dict(reputation_before)
 
 
+## D7: released "exactly as if it had never been alerted". Only HP and guard used to reset.
+func test_a_released_hostile_drops_what_the_fight_put_on_it() -> void:
+	var field := await _field()
+	var wight := _hostile(field, "Wight", Vector2i(30, 30))
+	var foe := wight.battle_actor()
+	var rested := foe.breath
+	assert_bool(Battle.start_session(field, wight).get("allowed", false)).is_true()
+	foe.apply_defining_effect({"defense_delta": -2})
+	foe.aftertones = [{"remaining_rounds": 2}]
+	foe.tempo = 3
+	foe.impositions = {"gagged": {"rounds": 2}}
+	foe.breath = rested + 4
+	Battle.flee()
+	if Battle.session_active:
+		Battle._end_session(null)
+
+	assert_dict(foe.defining_effects).is_empty()
+	assert_array(foe.aftertones).is_empty()
+	assert_int(foe.tempo).is_equal(0)
+	assert_dict(foe.impositions).is_empty()
+	assert_int(foe.breath).is_equal(rested)
+	field.get_parent().queue_free()
+	await get_tree().process_frame
+
+
+func test_an_admitted_hostile_stands_in_the_fights_balance_band() -> void:
+	var field := await _field()
+	var wight := _hostile(field, "Wight", Vector2i(30, 30))
+	var boar := _hostile(field, "Boar", Vector2i(33, 30), &"loam-maddened-boar")
+	assert_bool(Battle.start_session(field, wight).get("allowed", false)).is_true()
+	Battle.controller.balance = 100
+	Battle.controller.call("_apply_balance_band", false)
+	assert_bool(Battle.admit(boar).get("allowed", false)).is_true()
+
+	assert_str(String(boar.battle_actor().balance_band_id)).is_equal(
+		String(wight.battle_actor().balance_band_id)
+	)
+	assert_dict(boar.battle_actor().balance_effects).is_equal(wight.battle_actor().balance_effects)
+	field.get_parent().queue_free()
+	await get_tree().process_frame
+
+
+## Ruling 5: a set-piece has nobody to chain. An alert during one used to strand the hostile
+## ALERTED with its sensor off until the map reloaded.
+func test_an_alert_during_a_set_piece_is_refused() -> void:
+	var field := await _field()
+	assert_bool(Battle.start_set_piece(field, &"dorthkor-vanguard").get("allowed", false)).is_true()
+	var bystander := _hostile(field, "Bystander", Vector2i(12, 12))
+	var foes := Battle.enemies.size()
+	bystander.request_alert()
+
+	assert_int(bystander.state).is_equal(Hostile.State.IDLE)
+	assert_int(Battle.enemies.size()).is_equal(foes)
+	field.get_parent().queue_free()
+	await get_tree().process_frame
+
+
 ## #506: the flee rule is the ambient path's. A set piece under the same geometry (party far
 ## outside every body's reach) stays committed; the flee counter never moves.
 func test_a_set_piece_cannot_be_fled_by_distance() -> void:

@@ -420,6 +420,8 @@ func start_set_piece(field: FieldMap, encounter: StringName) -> Dictionary:
 	_spawn_set_piece_hostiles(field)
 	if not _set_piece_seats.is_empty():
 		field.seat_party(_set_piece_seats)
+	if not field.hostile_alerted.is_connected(_on_field_hostile_alerted):
+		field.hostile_alerted.connect(_on_field_hostile_alerted)
 	if not field.tree_exiting.is_connected(_on_session_field_exiting):
 		field.tree_exiting.connect(_on_session_field_exiting)
 	return _session_allowed({"encounter_id": String(encounter)})
@@ -495,13 +497,17 @@ func _track_session_hostile(hostile: Hostile, actor: BattleActor) -> void:
 ## AP scheduler never emits it, so a set-piece fought under AP simply never chains — which is
 ## correct, an authored encounter has no idle neighbours to pull in.
 func _propagate_session_alerts() -> void:
-	if not session_active or _session_field == null:
+	# Set-pieces run CT too since #655, so the ruling is checked rather than left to the clock.
+	if not session_active or not _ambient_session or _session_field == null:
 		return
 	_session_field.propagate_alerts()
 
 
 func _on_field_hostile_alerted(hostile: Hostile) -> void:
 	if not session_active:
+		return
+	if not _ambient_session:
+		hostile.refuse_alert()
 		return
 	admit(hostile)
 

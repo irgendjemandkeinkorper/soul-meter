@@ -552,6 +552,7 @@ func admit(actor: BattleActor, cell: Vector2i, side: StringName = &"enemy") -> D
 	var single: Array[BattleActor] = [actor]
 	_attach_class_resources(single)
 	group.append(actor)
+	_apply_balance_band(false)
 	return _allowed({
 		"combat_id": String(actor.combat_id),
 		"side": String(side),
