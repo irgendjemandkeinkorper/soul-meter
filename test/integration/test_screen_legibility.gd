@@ -1,5 +1,5 @@
 extends GdUnitTestSuite
-## Rendered audit 2026-11-22: four ways the screen hid what the player needed to read.
+## Rendered audit 2026-11-22: ways the screen hid what the player needed to read.
 
 
 ## The focus box is drawn over the button's state, so an opaque centre hid hover, the bronze
@@ -62,3 +62,37 @@ func test_the_exit_door_fades_over_an_arriving_player() -> void:
 		await get_tree().physics_frame
 	var door := room.find_child("ExitDoor", true, false).get_node("DoorSprite") as Sprite2D
 	assert_float(door.modulate.a).is_equal_approx(DS.FACADE_OCCLUDED_ALPHA, 0.01)
+
+
+## The charge-time forecast lists one fighter several times; only the turn being taken is active.
+func test_the_turn_strip_marks_only_the_turn_being_taken() -> void:
+	var strip: CTTimelineRegion = auto_free(
+		(load("res://ui/hud/regions/ct_timeline/ct_timeline_region.tscn") as PackedScene).instantiate()
+	)
+	add_child(strip)
+	var order: Array[Dictionary] = []
+	for id: String in ["vex", "warden", "vex", "vex"]:
+		order.append({"actor_id": StringName(id), "display_name": id, "charge": 100})
+	strip._snapshot_order = order
+	strip._active_id = &"vex"
+	strip.refresh()
+	var marked: Array[bool] = []
+	for index: int in order.size():
+		marked.append(strip.marker_is_active(index))
+	assert_array(marked).contains_exactly([true, false, false, false])
+
+
+## The likenesses are 2:3 and the frame is wide, so a centred cover crop cut off every head.
+func test_the_register_shows_the_head_of_the_likeness() -> void:
+	var screen: CharacterCreationScreen = auto_free(
+		(load("res://ui/screens/character_creation.tscn") as PackedScene).instantiate()
+	)
+	add_child(screen)
+	await get_tree().process_frame
+	var shown := (screen.find_child("Likeness", true, false) as TextureRect).texture
+	var crop := shown as AtlasTexture
+	assert_object(crop).override_failure_message("the likeness is centre-cropped").is_not_null()
+	if crop == null:
+		return
+	assert_float(crop.region.position.y).is_equal(0.0)
+	assert_float(crop.region.size.y).is_less(float(crop.atlas.get_height()))

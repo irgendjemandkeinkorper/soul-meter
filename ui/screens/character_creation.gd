@@ -28,6 +28,7 @@ const OPENING_TAB := &"calling"
 const ELEMENT_ICON := "res://assets/icons/src/elements/%s.svg"
 const COMMAND_ICON := "res://assets/icons/png/64/commands/%s.png"
 const ENTRY_WIDTH := 420.0
+const LIKENESS_HEIGHT := 340.0
 const CLASS_TILE_SIZE := Vector2(0, 72)
 const ABILITY_TILE_SIZE := Vector2(104, 76)
 const CARD_WIDTH := 400.0
@@ -244,7 +245,7 @@ func _build_entry_column() -> Control:
 	_portrait = TextureRect.new()
 	_portrait.name = "Likeness"
 	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_portrait.custom_minimum_size = Vector2(0, 340)
+	_portrait.custom_minimum_size = Vector2(0, LIKENESS_HEIGHT)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -301,8 +302,24 @@ func _build_entry_column() -> Control:
 	return frame
 
 
+## COVERED crops about the centre, which cuts a tall likeness at the eyes.
+static func _cropped_from_the_top(texture: Texture2D) -> Texture2D:
+	if texture == null:
+		return null
+	var size := texture.get_size()
+	var height := size.x * LIKENESS_HEIGHT / ENTRY_WIDTH
+	if height >= size.y:
+		return texture
+	var crop := AtlasTexture.new()
+	crop.atlas = texture
+	crop.region = Rect2(0.0, 0.0, size.x, height)
+	return crop
+
+
 func _refresh_entry() -> void:
-	_portrait.texture = ChargenArtResolverScript.portrait_texture(build.likeness_id)
+	_portrait.texture = _cropped_from_the_top(
+		ChargenArtResolverScript.portrait_texture(build.likeness_id)
+	)
 	if _name_edit.text != build.display_name:
 		_name_edit.text = build.display_name
 	_identity_lbl.text = _identity_line()
