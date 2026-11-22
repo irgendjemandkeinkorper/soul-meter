@@ -489,6 +489,10 @@ func start(
 	_admission_ordinal = {&"ally": allies.size(), &"enemy": enemies.size()}
 	_attach_class_resources(allies)
 	_attach_class_resources(enemies)
+	# A fight is one scene for the Expert reroll ("one reroll per scene", phase 0 ratification).
+	if skill_check_service != null:
+		for combatant: BattleActor in allies:
+			skill_check_service.reset_scene_rerolls("combat-%s" % combatant.combat_id)
 	battlefield.setup(allies, enemies)
 	scheduler.setup(_even_seating() if even_sides else allies + enemies)
 	_reset_tile_states()

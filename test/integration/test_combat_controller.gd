@@ -912,6 +912,23 @@ func test_failed_defining_check_still_consumes_extra_ap() -> void:
 	assert_bool(enemy.defining_effects.is_empty()).is_true()
 
 
+## "One reroll per scene" (phase 0 ratification): a fight is the scene. The key was stable
+## across fights and saved, so an Expert got one reroll for the whole playthrough.
+func test_each_fight_gives_the_expert_reroll_back() -> void:
+	var weakness_id := &"loam-maddened-boar/knee"
+	var member := _skilled_member()
+	member.skill_tiers["recall"] = "expert"
+	ally.source_member = member
+	enemy.archetype_id = &"loam-maddened-boar"
+	enemy.discovered_weakness_ids = [weakness_id]
+	var options := {"weakness_id": weakness_id, "forced_rolls": [100, 100]}
+	for fight in 2:
+		controller.start([ally], [enemy])
+		var result := controller.submit_action(&"definition", enemy, options)
+		assert_bool(result["allowed"]).is_true()
+		assert_bool(result["check"]["rerolled"]).override_failure_message("fight %d" % fight).is_true()
+
+
 func test_successful_defining_check_can_be_resisted_without_second_roll() -> void:
 	var weakness_id := &"gnaal-rift-scavenger/disarm"
 	var weakness := CombatIdentityCatalog.weakness(&"gnaal-rift-scavenger", weakness_id)
