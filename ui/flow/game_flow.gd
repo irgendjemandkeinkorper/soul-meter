@@ -94,6 +94,10 @@ var _recovering_from_failure := false
 ## Set by a failed scene load, read (and cleared) by the next screen that can
 ## report it to the player — currently the region map, the only fast-travel UI.
 var last_travel_error := ""
+## Hostiles alerted while an outcome was on screen, waiting for CONTINUE. Untyped: a scene
+## change can free one while it waits.
+var _held_alerts: Array = []
+
 ## Which scene Loading loads next — TOWN_SCENE on the initial new_game, or
 ## whatever travel() set it to on a re-entry.
 var _target_scene := TOWN_SCENE
@@ -986,11 +990,41 @@ func _on_field_hostile_alerted(hostile: Hostile) -> void:
 		# open a second fight while the outcome is on screen.
 		hostile.refuse_alert()
 		return
+	if _outcome_on_screen():
+		# A win can unlock the next group around the party. `enter_battle` has no transition
+		# from Battle, so a session opened now would lose its HUD at CONTINUE.
+		_held_alerts.append(hostile)
+		return
 	var field: FieldMap = Battle._current_field_map()
 	var opened: Dictionary = Battle.start_session(field, hostile)
 	if not bool(opened.get("allowed", false)):
 		return
 	send_event("enter_battle")
+
+
+## The chart still holds a fight (or the pause menu over one) that has no live session.
+func _outcome_on_screen() -> bool:
+	return _battle_paused or ($StateChart/Root/Playing/Battle as StateChartState).active
+
+
+## Called once the outcome is dismissed: the first held alert opens the next fight and the rest
+## join it, as simultaneous alerts do. Anywhere but the field, they stand down.
+func _release_held_alerts() -> void:
+	var held := _held_alerts.duplicate()
+	_held_alerts.clear()
+	var on_field: bool = ($StateChart/Root/Playing/Active as StateChartState).active
+	for entry: Variant in held:
+		if not is_instance_valid(entry):
+			continue
+		var hostile := entry as Hostile
+		if hostile.state != Hostile.State.ALERTED:
+			continue
+		if Battle.session_active:
+			Battle.admit(hostile)
+		elif on_field:
+			_on_field_hostile_alerted(hostile)
+		else:
+			hostile.refuse_alert()
 
 
 func _handle_scene_load_failure() -> void:
@@ -1079,9 +1113,16 @@ func _on_battle_exited() -> void:
 		# SR7: the session's checkpoint stays staged and flushes on `level_ready` at the hub,
 		# so a reload never puts the beaten party back on the field it lost.
 		# The latch stays set until the hub loads, so the field's standing foes stay refused.
+		for entry: Variant in _held_alerts:
+			if is_instance_valid(entry):
+				(entry as Hostile).refuse_alert()
+		_held_alerts.clear()
 		_wake_at_hub.call_deferred(_pending_defeat_wake)
 		return
 	SaveGame.flush_pending_autosave.call_deferred()
+	if not _held_alerts.is_empty():
+		# After the flush above, so the won fight is saved before the next one blocks saving.
+		_release_held_alerts.call_deferred()
 
 
 ## Latched only while the chart is in Battle: the wake runs when that state exits, so a

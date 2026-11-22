@@ -473,6 +473,40 @@ func test_victory_downs_the_hostile_and_writes_its_group_flag() -> void:
 	assert_bool(GameState.flag_is_true("defeated_bog_wight")).is_true()
 
 
+## A win can unlock the next group with the party already inside its radius (the Dorthkor muster
+## after the vanguard). That fight waits for CONTINUE; opened under the outcome it lost its HUD.
+func test_a_foe_unlocked_under_the_outcome_fights_after_continue_with_the_hud() -> void:
+	GameState.set_flag("test_next_group_open", false)
+	var first := await _ambient_hostile(Vector2(96.0, 0.0))
+	assert_bool(Battle.session_active).is_true()
+	var next := (load("res://actors/hostile/hostile.tscn") as PackedScene).instantiate() as Hostile
+	next.name = "NextGroup"
+	next.unit_id = &"bog-wight"
+	next.group_id = &"next-group"
+	next.required_flag = "test_next_group_open"
+	next.realert_cooldown = 0.0
+	next.position = _field.player().global_position + Vector2(0.0, 96.0)
+	_field_scene.add_child(next)
+	await get_tree().physics_frame
+
+	first.battle_actor().hp = 0
+	Battle.controller.force_finish(CombatController.ResultState.VICTORY, &"slain")
+	GameState.set_flag("test_next_group_open", true)
+	for _frame: int in 4:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	assert_bool(Battle.session_active).override_failure_message(
+		"a second fight opened under the first one's outcome"
+	).is_false()
+
+	GameFlow.send_event(&"battle_end")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(Battle.session_active).is_true()
+	assert_bool(_state_is_active(BATTLE_STATE)).is_true()
+	assert_bool(_field.combat_mode_active()).is_true()
+
+
 func test_fleeing_returns_a_standing_hostile_to_idle_at_full_hp() -> void:
 	var hostile := await _ambient_hostile(Vector2(96.0, 0.0))
 	assert_bool(Battle.session_active).is_true()
