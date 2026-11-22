@@ -13,7 +13,7 @@ item in place. When an item is done, an agent strikes it through with the date a
 
 ## 1. Rule now — blocks agent work
 
-The 2026-10-22 rulings are in §5. Six items block agent work as of 2026-11-22. Items 51–63 come from that night's code audit:
+The 2026-10-22 rulings are in §5. Seven items block agent work as of 2026-11-22. Items 51–64 come from that night's code audit:
 each behaviour was traced in code, and none was replayed in a rendered game:
 
 | # | Decision | How to answer | Your effort |
@@ -24,6 +24,7 @@ each behaviour was traced in code, and none was replayed in a rendered game:
 | 52 | **Height steps block all melee** (audit 2026-11-22). Nothing copies `jump` to a fighter, so it is 0 and nobody can strike across a one-step rock; owner 48(d) and the #652 QA note assume 1. Only Vex's unit row authors `jump: 1`. Wiring that row alone would let Vex strike from a rim nobody can answer, so nothing changed. Recommended: default 1 for everyone, authored rows override. | `52: 1 for all` or per side | 1 min |
 | 53 | **Trial enemies have 2 HP, 1 attack, 0 defence** (audit 2026-11-22). Their generated attribute blocks are all zero, so the 2026-10-06 curve replaces the authored 18/4/1 (Warden) and 22/5/2 (Keeper). The tutorial fights end in one hit. Recommended: an all-zero block counts as unauthored until you give two attribute rows. | `53: use authored stats` or two attribute rows | 2 min |
 | 54 | **Walk in and act under charge time** (ruled 2026-11-02, dead since #655). A CT turn is one action and the combined order was priced in AP, so a click on a far foe only refuses. (a) one order when banked charge covers walk plus action; (b) the click walks into reach and the unit acts next turn; (c) retire it. Recommended (a), refusing with both prices otherwise. | `54: a`, `b` or `c` | 1 min |
+| 64 | **Companions have no DRAMGID attributes** (found 2026-11-22). `GameState._make_member()` gives the six recruits HP, attack and defence but no attributes, so every one reads 0: untrained skills show 0%, charge speed is the base 5 (a created hero adds Reason to it), and to-hit and evasion use Alacrity 0. `docs/architecture-chargen-dramgid.md` §13 named the risk, and `docs/dramgid-numbers.md` §10 leaves the values to you. Its §2 and §4 already propose Grit and Muster; the other five attributes have no numbers. Recommended: agents draft all seven per companion from those two tables and the shipped stats, keeping HP, attack and defence as they are; you approve the table. | `64: draft it` or your numbers | 10 min |
 
 ## 2. Rule when you can — content and tuning
 
