@@ -530,3 +530,38 @@ func _remove_test_saves() -> void:
 	for path: String in _test_save_paths:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## A walk-over exit travels from body_entered; the old map's bodies cannot leave inside it.
+func test_a_load_begun_in_a_physics_callback_waits_for_the_step_to_end() -> void:
+	var path := "res://ui/components/reward_reveal.tscn"
+	var cached := load(path) as PackedScene  # held, so load_scene takes its cached branch
+	var before := [
+		GameFlow._target_scene, GameFlow._waiting_for_level, GameFlow._loading_fallback_scene,
+		SceneLoader._scene_path, SceneLoader.debug_enabled,
+	]
+	var listened := SceneLoader.scene_loaded.is_connected(GameFlow._on_scene_loaded)
+	if listened:
+		SceneLoader.scene_loaded.disconnect(GameFlow._on_scene_loaded)
+	SceneLoader.debug_enabled = true  # the loader records the request and swaps nothing
+	SceneLoader._scene_path = ""
+	GameFlow._target_scene = path
+	await get_tree().physics_frame
+	GameFlow._on_loading_entered()
+	var requested_inside_step: String = SceneLoader._scene_path
+	GameFlow._waiting_for_level = false  # debug_enabled reports a failed load; don't poll it
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var requested_after: String = SceneLoader._scene_path
+	if listened:
+		SceneLoader.scene_loaded.connect(GameFlow._on_scene_loaded)
+	GameFlow._target_scene = before[0]
+	GameFlow._waiting_for_level = before[1]
+	GameFlow._loading_fallback_scene = before[2]
+	SceneLoader._scene_path = before[3]
+	SceneLoader.debug_enabled = before[4]
+	assert_object(cached).is_not_null()
+	assert_str(requested_inside_step).override_failure_message(
+		"the old map was removed inside a physics callback"
+	).is_empty()
+	assert_str(requested_after).is_equal(path)

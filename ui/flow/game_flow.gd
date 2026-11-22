@@ -910,7 +910,11 @@ func _on_loading_entered() -> void:
 	if current != null and current.scene_file_path != LOADING_SCREEN:
 		_loading_fallback_scene = current.scene_file_path
 	_waiting_for_level = true
-	SceneLoader.load_scene(_target_scene)
+	if Engine.is_in_physics_frame():
+		# A walk-over exit gets here from body_entered, where bodies cannot leave the tree.
+		SceneLoader.load_scene.call_deferred(_target_scene)
+	else:
+		SceneLoader.load_scene(_target_scene)
 
 
 func _on_scene_loaded() -> void:
