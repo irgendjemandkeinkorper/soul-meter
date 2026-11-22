@@ -240,7 +240,10 @@ func _on_interaction_focus_changed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _player_in_range and event.is_action_pressed("steal") and not get_tree().paused:
+	if (
+		_player_in_range and event.is_action_pressed("steal") and not get_tree().paused
+		and pocket_is_live() and InteractionFocus.takes_interact(self)
+	):
 		get_viewport().set_input_as_handled()
 		attempt_pickpocket()
 		_prompt.text = _prompt_text()
