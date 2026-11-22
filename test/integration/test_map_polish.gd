@@ -27,3 +27,22 @@ func test_the_loading_screen_wears_the_theme() -> void:
 	assert_object(root.theme).override_failure_message(
 		"a CanvasLayer's children do not inherit the root theme"
 	).is_same(UIManager.ui_theme)
+
+
+func test_wheel_names_fit_and_clear_their_nodes() -> void:
+	var wheel: WheelWidget = auto_free(WheelWidget.new())
+	wheel.theme = UIManager.ui_theme
+	add_child(wheel)
+	wheel.size = Vector2(260, 260)
+	var boxes := wheel.label_boxes()
+	var bounds := Rect2(Vector2.ZERO, wheel.size)
+	for index in boxes.size():
+		var angle := TAU * float(index) / float(boxes.size()) - PI / 2.0
+		var node := wheel.size / 2.0 + Vector2.from_angle(angle) * wheel.ring_radius()
+		var mark := Rect2(node - Vector2.ONE * WheelWidget.NODE_RADIUS, Vector2.ONE * WheelWidget.NODE_RADIUS * 2.0)
+		assert_bool(bounds.encloses(boxes[index])).override_failure_message(
+			"%s is clipped" % ElementWheel.ORDER[index]
+		).is_true()
+		assert_bool(boxes[index].intersects(mark)).override_failure_message(
+			"%s covers its node" % ElementWheel.ORDER[index]
+		).is_false()
