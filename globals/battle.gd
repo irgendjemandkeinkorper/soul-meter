@@ -370,6 +370,7 @@ func admit(hostile: Hostile) -> Dictionary:
 		hostile.refuse_alert()
 		return result
 	_track_session_hostile(hostile, actor)
+	_prepare_enemy_knowledge([actor])
 	return result
 
 
@@ -1792,12 +1793,18 @@ func _sync_party_hp() -> void:
 	GameState.party_changed.emit()
 
 
-func _prepare_enemy_knowledge() -> void:
+## `joining` is the late arrivals alone, so a foe met at the opening isn't counted as met again.
+func _prepare_enemy_knowledge(joining: Array[BattleActor] = []) -> void:
 	var lore_percent := 0.0
 	for member: PartyMember in GameState.party:
 		lore_percent = maxf(lore_percent, SkillCheck.preview("recall", member))
 	var recorded_archetypes := {}
-	for target: BattleActor in enemies:
+	var arriving := enemies if joining.is_empty() else joining
+	if not joining.is_empty():
+		for present: BattleActor in enemies:
+			if not joining.has(present):
+				recorded_archetypes[String(present.archetype_id)] = true
+	for target: BattleActor in arriving:
 		if target.archetype_id.is_empty():
 			continue
 		var archetype_key := String(target.archetype_id)

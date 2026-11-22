@@ -286,6 +286,25 @@ func test_full_command_catalog_leaves_the_live_battlefield_visible() -> void:
 	await get_tree().process_frame
 
 
+## D7 admission: a chained foe is met and known exactly as an opener is.
+func test_an_admitted_hostile_gets_the_openers_knowledge_pass() -> void:
+	var field := await _field()
+	var wight := _hostile(field, "Wight", Vector2i(30, 30), &"bog-wight")
+	var boar := _hostile(field, "Boar", Vector2i(33, 30), &"loam-maddened-boar")
+	var kind := boar.battle_actor().archetype_id
+	assert_str(String(kind)).is_not_empty()
+	var met := GameState.prior_archetype_encounters(kind)
+	assert_bool(Battle.start_session(field, wight).get("allowed", false)).is_true()
+	assert_bool(Battle.admit(boar).get("allowed", false)).is_true()
+
+	assert_int(GameState.prior_archetype_encounters(kind)).is_equal(met + 1)
+	assert_array(Array(boar.battle_actor().discovered_weakness_ids)).is_equal(
+		Array(GameState.discovered_weaknesses(kind))
+	)
+	field.get_parent().queue_free()
+	await get_tree().process_frame
+
+
 func test_admitting_the_same_hostile_twice_is_idempotent() -> void:
 	var field := await _field()
 	var first := _hostile(field, "First", Vector2i(30, 30))
