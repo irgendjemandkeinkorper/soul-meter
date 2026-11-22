@@ -90,6 +90,8 @@ func _ready() -> void:
 	WorldClock.phase_changed.connect(_on_world_phase_changed)
 	GameState.flag_changed.connect(_on_reaction_flag_changed)
 	Reputation.reputation_changed.connect(_on_reaction_reputation_changed)
+	Renown.renown_changed.connect(_on_reaction_renown_changed)
+	SaveGame.zhavar_rung_changed.connect(_on_reaction_zhavar_changed)
 
 
 func _exit_tree() -> void:
@@ -99,6 +101,10 @@ func _exit_tree() -> void:
 		GameState.flag_changed.disconnect(_on_reaction_flag_changed)
 	if Reputation.reputation_changed.is_connected(_on_reaction_reputation_changed):
 		Reputation.reputation_changed.disconnect(_on_reaction_reputation_changed)
+	if Renown.renown_changed.is_connected(_on_reaction_renown_changed):
+		Renown.renown_changed.disconnect(_on_reaction_renown_changed)
+	if SaveGame.zhavar_rung_changed.is_connected(_on_reaction_zhavar_changed):
+		SaveGame.zhavar_rung_changed.disconnect(_on_reaction_zhavar_changed)
 
 
 ## The scene file this NPC is hosted in: nearest ancestor (excluding the NPC's
@@ -127,6 +133,16 @@ func _on_reaction_flag_changed(_flag: String, _value: Variant) -> void:
 func _on_reaction_reputation_changed(
 	_faction: String, _standing: float, _event: ReputationEvent
 ) -> void:
+	if NpcReactions.has_reaction(_stable_actor_id()):
+		_refresh_world_state()
+
+
+func _on_reaction_renown_changed(_kind: StringName, _total: float, _event: RenownEvent) -> void:
+	if NpcReactions.has_reaction(_stable_actor_id()):
+		_refresh_world_state()
+
+
+func _on_reaction_zhavar_changed(_zone_id: String, _rung: String) -> void:
 	if NpcReactions.has_reaction(_stable_actor_id()):
 		_refresh_world_state()
 
