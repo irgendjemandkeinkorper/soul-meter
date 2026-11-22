@@ -169,6 +169,7 @@ func _ready() -> void:
 	_sync_battle_guard()
 
 	$StateChart/Root/Menus/Title.state_entered.connect(_on_title_entered)
+	$StateChart/Root/Menus/Title.state_exited.connect(_on_title_exited)
 	$StateChart/Root/Menus/DevRoom.state_entered.connect(_on_dev_room_entered)
 	$StateChart/Root/Menus/CharacterCreation.state_entered.connect(_on_character_creation_entered)
 	$StateChart/Root/Menus/CharacterCreation.state_exited.connect(_on_character_creation_exited)
@@ -846,6 +847,11 @@ func _on_title_entered() -> void:
 	var cur := get_tree().current_scene
 	if cur == null or cur.scene_file_path != MAIN_MENU_SCENE:
 		SceneLoader.load_scene(MAIN_MENU_SCENE)
+
+
+## Screens stacked over the title (Load Game) belong to it and must not outlive it (#670).
+func _on_title_exited() -> void:
+	UIManager.close_all()
 
 
 func _on_dev_room_entered() -> void:
