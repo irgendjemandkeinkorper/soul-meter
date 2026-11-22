@@ -55,6 +55,18 @@ func test_talk_waits_while_a_fight_is_live() -> void:
 	assert_bool(disabled).is_true()
 
 
+## The roster describes a seated companion as they are, not as first recruited.
+func test_the_roster_lists_the_seated_member_rather_than_a_fresh_copy() -> void:
+	var lead := PartyMember.new()
+	lead.id = GameState.PROTAGONIST_ID
+	lead.display_name = "Vex"
+	var seated := _serai_lun()
+	GameState.party = [lead, seated]
+	var runner := scene_runner("res://ui/screens/tavern.tscn")
+	await runner.simulate_frames(2)
+	assert_bool((runner.scene().get("_candidates") as Array).has(seated)).is_true()
+
+
 func _open_register_on_serai() -> Control:
 	var lead := PartyMember.new()
 	lead.id = GameState.PROTAGONIST_ID

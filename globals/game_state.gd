@@ -1256,6 +1256,15 @@ func has_selected_companions() -> bool:
 	return protagonist() != null and companions().size() == REQUIRED_COMPANIONS
 
 
+## The party's own record of `member`, or `member` when they aren't seated. The roster's
+## candidates are fresh templates; a seated companion's progress lives only on the party's copy.
+func seated_or(member: PartyMember) -> PartyMember:
+	for seated: PartyMember in party:
+		if not member.id.is_empty() and seated.id == member.id:
+			return seated
+	return member
+
+
 func set_companions(members: Array[PartyMember]) -> bool:
 	if members.size() != REQUIRED_COMPANIONS:
 		return false
@@ -1277,7 +1286,7 @@ func set_companions(members: Array[PartyMember]) -> bool:
 	var lead := protagonist()
 	if lead == null:
 		lead = _make_vex()
-	party = [lead, members[0], members[1]]
+	party = [lead, seated_or(members[0]), seated_or(members[1])]
 	set_flag("chapter_party_formed", true)
 	party_changed.emit()
 	SaveGame.request_checkpoint(SaveGame.Checkpoint.PARTY_FORMED)

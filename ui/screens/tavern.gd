@@ -79,7 +79,9 @@ func _build() -> void:
 	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list_box)
 
-	_candidates = GameState.recruitable_candidates()
+	_candidates.clear()
+	for candidate: PartyMember in GameState.recruitable_candidates():
+		_candidates.append(GameState.seated_or(candidate))
 	var last_class := ""
 	for member in _candidates:
 		if member.char_class != last_class:
