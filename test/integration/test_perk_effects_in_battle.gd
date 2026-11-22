@@ -342,6 +342,28 @@ func _advance_to(controller: CombatController, actor: BattleActor) -> void:
 		controller.submit_action(&"guard")
 
 
+## The bar judged an ally card against the first other ally alone.
+func test_an_ally_command_stays_available_while_any_ally_can_take_it() -> void:
+	var controller := _battle([_member_actor("Haeren", []), _member_actor("", []), _member_actor("", [])])
+	var ledger := controller.allies[0].class_resource as HaerenNameLedger
+	ledger.on_command(&"record_name", controller.allies[1].combat_id)
+	var battle := _battle_over(controller)
+
+	var answer: Dictionary = battle.action_lock(controller.action_by_id(&"record-name"))
+	assert_bool(bool(answer.get("allowed", false))).override_failure_message(str(answer)).is_true()
+	battle.controller = null
+
+
+func _battle_over(controller: CombatController) -> Node:
+	var battle: Node = auto_free((load("res://globals/battle.gd") as GDScript).new())
+	battle.controller = controller
+	battle.allies.assign(controller.allies)
+	battle.enemies.assign(controller.enemies)
+	battle.active_ally_index = 0
+	battle.ended = false
+	return battle
+
+
 func _battle(party: Array[BattleActor], use_charge_time: bool = false) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
 	rules.use_charge_time = use_charge_time

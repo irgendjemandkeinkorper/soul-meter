@@ -565,6 +565,10 @@ func _use_action(action_id: StringName) -> void:
 	if action != null and is_instance_valid(_interface):
 		if action.targets_cells() or action.targets_any_side() or (
 			action.class_resource_action.is_empty() and action.target_side == "ally"
+		) or (
+			# An ally command with someone to choose between is picked on the stage too.
+			action.requires_ally_target()
+			and Battle.allies.filter(func(a: BattleActor) -> bool: return a.is_alive()).size() > 1
 		):
 			# Cell workings and creature-side cards are aimed on the stage; the button only arms.
 			_interface.select_pointer_action(action_id)

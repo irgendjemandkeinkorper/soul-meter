@@ -1059,7 +1059,17 @@ func can_use(action: CombatAction) -> bool:
 ## The current ally's availability refusal for `action` ({"allowed", "blocked_by", "message"}),
 ## for presentation that needs the lock's kind as well as its words (the hotbar).
 func action_lock(action: CombatAction) -> Dictionary:
-	return action_refusal(action, null, _availability_options(action))
+	var options := _availability_options(action)
+	var refusal := action_refusal(action, null, options)
+	if bool(refusal.get("allowed", false)) or action == null or not action.requires_ally_target():
+		return refusal
+	# An ally card is ready while any of the party can take it; the stage picks which.
+	for ally: BattleActor in allies:
+		if ally.is_alive():
+			var offer := action_refusal(action, ally, options)
+			if bool(offer.get("allowed", false)):
+				return offer
+	return refusal
 
 
 ## Refusals that only say where the selected target stands: out of reach, out of sight,
@@ -1196,7 +1206,7 @@ func action_refusal(
 	if target == null and (action.requires_enemy_target() or action.targets_any_side()):
 		target = current_target()
 	elif target == null and action.requires_ally_target():
-		target = _living_ally(-1)
+		target = _default_ally(action, -1)
 	return controller.query_action(action, target, _resolved_action_options(action, target, options))
 
 
@@ -1209,7 +1219,7 @@ func use_action(
 	if action != null and action.requires_enemy_target():
 		target = _living_enemy(target_enemy_index if target_index < 0 else target_index)
 	elif action != null and action.requires_ally_target():
-		target = _living_ally(target_index)
+		target = _default_ally(action, target_index)
 	var resolved_options := _resolved_action_options(action, target, options)
 	if (
 		action == null
@@ -1872,6 +1882,12 @@ func _living_enemy(preferred: int) -> BattleActor:
 		if actor.is_alive():
 			return actor
 	return null
+
+
+func _default_ally(action: CombatAction, preferred: int) -> BattleActor:
+	if preferred < 0 and bool(action.effect_payload.get("self_only", false)):
+		return current_ally()
+	return _living_ally(preferred)
 
 
 func _living_ally(preferred: int) -> BattleActor:
