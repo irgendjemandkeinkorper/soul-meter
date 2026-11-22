@@ -3110,14 +3110,13 @@ func _resolve_attack(
 		var terms: Dictionary = pending["terms"]
 		var positional_context: Dictionary = pending["positional_context"]
 		var resolved: Dictionary = pending["resolution"]
-		# #215 promotes Resolution tile writes for CAST, and an authored spell card is a cast.
-		# Mundane attacks keep their ratified non-mutating tile behavior; widening elemental
-		# residue to every attack is out of scope.
+		# #215 promotes Resolution tile writes for CAST. Mundane attacks keep their ratified
+		# non-mutating tile behavior; widening elemental residue to every attack is out of scope.
 		_apply_resolution_writes(
 			actor,
 			hit_target,
 			resolved,
-			action.kind == CombatAction.Kind.CAST or action.spell,
+			action.kind == CombatAction.Kind.CAST,
 			_kill_cause_for(action),
 		)
 		if bool(resolved.get("fizzled", false)):
