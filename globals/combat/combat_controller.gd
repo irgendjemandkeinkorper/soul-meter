@@ -2293,6 +2293,10 @@ func _enemy_attack_value(actor: BattleActor, target: BattleActor, action: Combat
 ## Grid-capable enemies spend movement on height and rear access before closing directly. The
 ## capability check keeps zone combat on its legacy attack-or-pass behavior and avoids a concrete
 ## GridBattlefieldModel dependency at this consumer seam.
+##
+## Before, never instead: a stand that can't strike must be nearer than the cell the enemy holds,
+## or as near and better. Each turn then makes progress until a striking stand is in the choice.
+## With no such stand (a detour around a wall), every reachable one is weighed as it was.
 func _best_enemy_position(actor: BattleActor, target: BattleActor) -> StringName:
 	var capabilities: Dictionary = battlefield.capabilities()
 	if not bool(capabilities.get("cells", false)):
@@ -2300,21 +2304,47 @@ func _best_enemy_position(actor: BattleActor, target: BattleActor) -> StringName
 	var target_position: Dictionary = battlefield.describe_position(battlefield.position_of(target))
 	if not target_position.has("cell"):
 		return &""
+	var target_cell: Vector2i = target_position["cell"]
+	var enemy_action := action_by_id(&"enemy-strike")
+	var melee := enemy_action != null and enemy_action.target_profile == &"melee"
+	var jump := maxi(actor.attribute_value(&"jump"), 0)
+	var held := battlefield.position_of(actor)
+	var held_at: Dictionary = battlefield.describe_position(held)
+	var held_distance := -1
+	var held_score := 0
+	if held_at.has("cell"):
+		held_distance = GridMetric.distance(held_at["cell"], target_cell)
+		held_score = _enemy_position_score(held, held_at, target_position, target)
 	var candidates: Array[StringName] = battlefield.reachable_positions(actor, _enemy_move_budget(actor))
 	var best := &""
 	var best_score := -2147483648
+	var best_advances := false
 	for candidate in candidates:
 		var described: Dictionary = battlefield.describe_position(candidate)
 		if not described.has("cell"):
 			continue
 		var score := _enemy_position_score(candidate, described, target_position, target)
+		var distance := GridMetric.distance(described["cell"], target_cell)
+		# `target_query`'s melee rule, asked of a cell the enemy is not standing on yet.
+		var rise := absi(int(described.get("elevation", 0)) - int(target_position.get("elevation", 0)))
+		var advances := (
+			(melee and distance <= 1 and rise <= jump)
+			or distance < held_distance
+			or (distance == held_distance and score > held_score)
+		)
+		if best_advances and not advances:
+			continue
 		# Tie-break through String: StringName's `<` orders by interning pointer,
 		# which varies with process history — the same tie resolved differently
 		# in two tests of one run before this was made genuinely lexical.
-		if score > best_score \
-				or (score == best_score and (best == &"" or String(candidate) < String(best))):
+		if (
+			(advances and not best_advances)
+			or score > best_score
+			or (score == best_score and (best == &"" or String(candidate) < String(best)))
+		):
 			best = candidate
 			best_score = score
+			best_advances = advances
 	return best
 
 

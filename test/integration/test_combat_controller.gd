@@ -1373,6 +1373,49 @@ func test_enemy_position_choice_is_deterministic_across_identical_runs() -> void
 	assert_str(String(first_choice)).is_equal("c:4,2,0")
 
 
+## The planner may spend turns on height, rear and cover on the way in, never instead of going in.
+## With the cell behind the target taken it hopped between far rear stands for the whole fight.
+func test_an_enemy_with_the_rear_cell_taken_still_gets_to_strike() -> void:
+	for charge_time: bool in [false, true]:
+		var local_rules := _positional_rules()
+		local_rules.use_charge_time = charge_time
+		var grid := GridBattlefieldModel.new()
+		grid.configure(local_rules)
+		grid.build_grid(_sized_grid_ground(9, 9))
+		var target := _actor("Shuttle Target", 2000, 1, 0)
+		var follower := _actor("Shuttle Follower", 2000, 1, 0)
+		var foe := _actor("Shuttle Enemy", 2000, 1, 0)
+		var local_events: Array[CombatEvent] = []
+		var local_controller := CombatController.new()
+		local_controller.event_emitted.connect(
+			func(event: CombatEvent) -> void: local_events.append(event)
+		)
+		local_controller.configure(CombatActionCatalog.all(), grid, local_rules)
+		local_controller.start([target, follower], [foe], &"enemy-shuttle-test")
+		assert_bool(grid.move(target, &"c:4,4,0").get("allowed", false)).is_true()
+		assert_bool(grid.move(follower, &"c:3,4,0").get("allowed", false)).is_true()
+		assert_bool(grid.move(foe, &"c:3,6,0").get("allowed", false)).is_true()
+		assert_bool(grid.set_facing(target, &"e").get("allowed", false)).is_true()
+
+		var struck := false
+		for _turn: int in 24:
+			local_controller.end_turn()
+			struck = local_events.any(
+				func(event: CombatEvent) -> bool:
+					return (
+						event.actor_id == foe.combat_id
+						and event.type == &"action_resolved"
+						and StringName(event.data.get("action_id", &"")) != &"__enemy_grid_move__"
+					)
+			)
+			if struck:
+				break
+		assert_bool(struck).override_failure_message(
+			"the enemy never struck (charge time %s); it ended at %s"
+			% [charge_time, grid.position_of(foe)]
+		).is_true()
+
+
 func test_melee_enemy_routes_around_an_occupied_elevated_line() -> void:
 	var local_rules := _positional_rules()
 	var grid := GridBattlefieldModel.new()
