@@ -98,7 +98,11 @@ func _slot_label(slot: int) -> String:
 	if not bool(summary.get("exists", false)):
 		return "Save — Slot %d (empty)" % slot
 	var location_id := str(summary.get("location_id", ""))
-	var place := location_id.replace("-", " ").capitalize() if not location_id.is_empty() else "Chapter save"
+	var place := (
+		LocationRegistry.place_name(StringName(location_id))
+		if not location_id.is_empty()
+		else "Chapter save"
+	)
 	var minutes := int(summary.get("elapsed_seconds", 0)) / 60
 	return "Save — Slot %d (%s · %dm)" % [slot, place, minutes]
 

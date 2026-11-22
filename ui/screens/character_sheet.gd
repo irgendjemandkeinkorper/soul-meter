@@ -254,8 +254,10 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 		main_column.add_child(attribute_grid)
 
 	var calling_bits: Array[String] = []
+	var discipline := str(ChargenData.discipline_by_id(member.discipline).get("name", member.discipline))
+	var background := str(ChargenData.background_by_id(member.background).get("name", member.background))
 	for pair: Array in [
-		["Discipline", member.discipline], ["Background", member.background],
+		["Discipline", discipline], ["Background", background],
 		["Flaw", member.flaw], ["Mastery", member.starting_mastery],
 	]:
 		if not str(pair[1]).is_empty():
