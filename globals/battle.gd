@@ -1087,6 +1087,18 @@ func action_lock_reason(action: CombatAction) -> String:
 	return "" if bool(refusal.get("allowed", false)) else str(refusal.get("message", "Action unavailable."))
 
 
+## A command's cost as its bar tile, hover card and chargen card show it (#668): what the fight's
+## scheduler charges, in CT, or in AP only under the AP round shim (#604). Out of combat it is the
+## charge time the default rules quote, the clock every Chapter One fight runs (#655).
+func cost_label(action: CombatAction, actor: BattleActor = null) -> String:
+	if action == null:
+		return ""
+	if controller != null and controller.scheduler != null:
+		var cost := controller.scheduler.quote(actor if actor != null else current_ally(), action)
+		return ("%d CT" if controller.uses_charge_time() else "%d AP") % cost
+	return "%d CT" % (load("res://data/combat/combat_rules.tres") as CombatRules).charge_cost_for(action)
+
+
 func _context_action(row: Dictionary) -> CombatAction:
 	var action := CombatAction.from_context_row(row)
 	if action.ap_cost <= 0:

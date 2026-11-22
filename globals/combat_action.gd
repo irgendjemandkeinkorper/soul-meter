@@ -131,7 +131,9 @@ static func from_context_row(row: Dictionary) -> CombatAction:
 
 
 func summary() -> String:
-	var costs: Array[String] = ["%d AP" % ap_cost]
+	# Charge time, the clock every Chapter One fight runs (#655, #668).
+	var rules := load("res://data/combat/combat_rules.tres") as CombatRules
+	var costs: Array[String] = ["%d CT" % rules.charge_cost_for(self)]
 	if breath_cost > 0:
 		costs.append("%d Breath" % breath_cost)
 	if not is_zero_approx(soul_cost):

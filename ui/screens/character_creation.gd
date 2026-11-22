@@ -649,11 +649,10 @@ func _ability_tile(entry: Dictionary, group: StringName) -> Button:
 	tile.custom_minimum_size = ABILITY_TILE_SIZE
 	tile.set_meta("action_id", action.id)
 	tile.set_meta("group", group)
-	# AP round economy: AP is the shipped scheduler (Gate T-10, battle_actor.gd), so the tile
-	# shows the same `ap_cost` the battle bar charges.
+	# The charge time the ability costs in a fight, as the battle bar shows it (#668).
 	var cost := Label.new()
 	cost.theme_type_variation = "ChargenTileCost"
-	cost.text = "%d AP" % action.ap_cost
+	cost.text = Battle.cost_label(action)
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, DS.SPACE_2)
 	tile.add_child(cost)

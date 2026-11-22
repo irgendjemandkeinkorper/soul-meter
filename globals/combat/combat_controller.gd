@@ -1076,6 +1076,11 @@ func move_query(destination: StringName) -> Dictionary:
 var _scheduler_mode_of: Array = [0, ""]
 
 
+## True when this fight runs charge time; false only under the AP round shim (#604).
+func uses_charge_time() -> bool:
+	return _scheduler_mode() != "ap_round"
+
+
 func _scheduler_mode() -> String:
 	if scheduler == null:
 		return ""

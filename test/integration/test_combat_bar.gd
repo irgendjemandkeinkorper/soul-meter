@@ -555,7 +555,8 @@ func test_command_tiles_show_glyphs_and_a_hover_card() -> void:
 	strike.mouse_entered.emit()
 	var card := bar.command_card_text()
 	assert_str(str(card.get("title", ""))).is_equal("Strike")
-	assert_str(str(card.get("stats", ""))).starts_with("%d AP" % _action("strike").ap_cost)
+	# #668: the card prices the command in the fight's own clock (CT under charge time).
+	assert_str(str(card.get("stats", ""))).starts_with(Battle.cost_label(_action("strike")))
 	assert_str(str(card.get("reach", ""))).contains("melee")
 	assert_str(str(card.get("effect", ""))).is_not_empty()
 	var card_node := bar.find_child("CommandCard", true, false) as Control
