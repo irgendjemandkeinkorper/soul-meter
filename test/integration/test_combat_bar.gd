@@ -596,7 +596,10 @@ func test_a_foe_out_of_reach_arms_the_command_instead_of_locking_it() -> void:
 	var strike := _tile(bar, "STRIKE")
 	assert_bool(strike.disabled).override_failure_message("a far foe must not lock Strike").is_false()
 	assert_str(str(bar.card_for_button(strike).get("lock", ""))).is_empty()
-	assert_str(str(bar.card_for_button(strike).get("hint", ""))).contains("walks in")
+	var arm_hint := str(bar.card_for_button(strike).get("hint", ""))
+	assert_str(arm_hint).contains("Click a foe on the field")
+	# approach_query() plans nothing under charge time (owner item 54), so the card can't promise it.
+	assert_str(arm_hint).not_contains("walks in")
 	hud.battle_interface.select_pointer_action(&"guard")
 	await get_tree().process_frame
 	assert_str(strike.theme_type_variation).is_equal("HudCommandTile")

@@ -1144,7 +1144,7 @@ func _card_for(
 		"reach": "  ·  ".join(reach),
 		"effect": action.effect_text(),
 		"lock": reason,
-		"hint": "" if hint.is_empty() else tr("%s Click a foe on the field: out of reach, the unit walks in first.") % hint,
+		"hint": "" if hint.is_empty() else tr("%s Click a foe on the field.") % hint,
 	}
 
 
