@@ -225,6 +225,24 @@ func test_combat_mode_hides_field_labels_and_prompts_and_restores_them() -> void
 	await get_tree().process_frame
 
 
+## A room's own hint and a town's building names printed over fights, sliced by the sprites.
+func test_every_world_label_is_drawn_over_the_props_and_leaves_for_a_fight() -> void:
+	var scene: Node = (load(TEST_ROOM_SCENE) as PackedScene).instantiate()
+	var painted := Label.new()
+	painted.text = "TOWN HALL"
+	scene.add_child(painted)
+	add_child(scene)
+	await get_tree().process_frame
+	var field: FieldMap = _find_field_map(scene)
+	assert_int(painted.z_index).override_failure_message("props slice the label").is_greater(1)
+	field.set_combat_mode(true)
+	assert_bool(_shows(painted)).override_failure_message("the label prints over the fight").is_false()
+	field.set_combat_mode(false)
+	assert_bool(_shows(painted)).is_true()
+	scene.queue_free()
+	await get_tree().process_frame
+
+
 func test_a_world_label_freed_before_its_deferred_theming_is_skipped() -> void:
 	var scene: Node = (load(TEST_ROOM_SCENE) as PackedScene).instantiate()
 	add_child(scene)
