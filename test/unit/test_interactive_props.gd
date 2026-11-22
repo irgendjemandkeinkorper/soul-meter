@@ -82,7 +82,7 @@ func test_chest_override_translates_exported_lock_and_open_prompts() -> void:
 	chest.loot = [{"item_id": LOOT_ID, "quantity": 1}]
 	add_child(chest)
 	assert_str(chest.get_node("Sign").text).is_equal("nomo")
-	assert_str(chest.get_node("Prompt").text).is_equal("LOCKED — fermita")
+	assert_str(chest.get_node("Prompt").text).is_equal("LOCKED — VANTAGE — fermita")
 	GameState.set_flag(chest.lock_picked_flag(), true)
 	chest._refresh_prompt()
 	assert_str(chest.get_node("Prompt").text).is_equal("E — legi")
