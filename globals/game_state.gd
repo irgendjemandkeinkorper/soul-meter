@@ -662,7 +662,15 @@ func remove_items(item_id: String, amount: int) -> bool:
 	if item_count(item_id) < amount:
 		return false
 	var remaining := amount
+	var spare: Array[InventoryItem] = []
+	var worn: Array[InventoryItem] = []
 	for item in inventory.get_items_with_prototype_id(item_id):
+		if equipment_owner(item) == null:
+			spare.append(item)
+		else:
+			worn.append(item)
+	# A worn copy goes only when no spare covers the amount (P1.4: worn gear is the wearer's).
+	for item: InventoryItem in spare + worn:
 		var stack_size: int = item.get_stack_size()
 		var taken := mini(stack_size, remaining)
 		if taken == stack_size:
