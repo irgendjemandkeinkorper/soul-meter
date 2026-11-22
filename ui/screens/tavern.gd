@@ -1,6 +1,7 @@
 extends Screen
-## Vex is the fixed lead. The Four Arms supplies exactly two companions from a
-## deliberately small prototype roster.
+## The player's own character is the fixed lead (Vex the Unbowed in a demo party, the chargen
+## protagonist otherwise). The Four Arms supplies exactly two companions from a deliberately
+## small prototype roster.
 ##
 ## Layout mirrors ui/screens/party.gd's proven list-plus-sheet split (same
 ## "MirrorPairRow"/"LedgerColumn" DS tokens — no new theme types needed): a
@@ -36,7 +37,8 @@ func _build() -> void:
 	var vbox := _make_shell_window("The Four Arms — Choose Two Companions")
 
 	var lead_lbl := Label.new()
-	lead_lbl.text = "LEAD  •  Vex the Unbowed  •  Ironbrand  •  44 HP"
+	var lead := GameState.protagonist()
+	lead_lbl.text = format_lead_line(lead)
 	lead_lbl.theme_type_variation = "HeadingLabel"
 	vbox.add_child(lead_lbl)
 
@@ -47,7 +49,9 @@ func _build() -> void:
 	vbox.add_child(renown_lbl)
 
 	var hint := Label.new()
-	hint.text = "Choose exactly two. Vex always leads; locked recruits explain what must be earned."
+	hint.text = tr("Choose exactly two. %s always leads; locked recruits explain what must be earned.") % (
+		lead_short_name(lead)
+	)
 	hint.modulate = Color(1, 1, 1, 0.6)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(hint)
@@ -97,7 +101,9 @@ func _build() -> void:
 	_hint_lbl.modulate = Color(1, 1, 1, 0.6)
 	vbox.add_child(_hint_lbl)
 
-	_confirm_btn = _menu_button(vbox, "Confirm Vex's Company", _on_confirm)
+	_confirm_btn = _menu_button(
+		vbox, tr("Confirm %s's Company") % lead_short_name(GameState.protagonist()), _on_confirm
+	)
 	_confirm_btn.theme_type_variation = "BronzeButton"
 	_update_hint()
 
@@ -243,6 +249,25 @@ func _focus_member(member: PartyMember, animate: bool = true) -> void:
 
 	if animate:
 		Juicee.pop_in(_detail_portrait, _FOCUS_POP_FROM_SCALE)
+
+
+## "LEAD • <name> • <class> • <max HP> HP" for the party's protagonist. The class drops its
+## parenthesised patron ("Ironbrand (Kero)" reads "Ironbrand"), as the line always has.
+static func format_lead_line(lead: PartyMember) -> String:
+	if lead == null:
+		return "LEAD  •  %s" % GameState.PROTAGONIST_NAME
+	var parts := PackedStringArray(["LEAD", lead.display_name])
+	var short_class := lead.char_class.get_slice(" (", 0).strip_edges()
+	if not short_class.is_empty():
+		parts.append(short_class)
+	parts.append("%d HP" % lead.max_hp)
+	return "  •  ".join(parts)
+
+
+## The lead's first name for the hint and the confirm button: "Vex", "Tesser".
+static func lead_short_name(lead: PartyMember) -> String:
+	var full := lead.display_name if lead != null else GameState.PROTAGONIST_NAME
+	return full.get_slice(" ", 0)
 
 
 static func format_recruit_subtext(race: String, char_class: String, hp: int, max_hp: int) -> String:
