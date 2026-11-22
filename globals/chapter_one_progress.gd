@@ -99,6 +99,13 @@ static func get_definition() -> Resource:
 	follow_stages.append(deep_trial_return)
 	follow_stages.append(deep_trial_complete_done)
 	follow_stages.append(deep_trial_complete_res)
+	# The Deep Trial has no recap to review, so once it is ruled on free roam has the last word.
+	# Two stages, for the same OR as above.
+	for trial_over: Resource in [dt_done, dt_res]:
+		follow_stages.append(_create_stage(
+			"FREE_ROAM", free_roam.title, free_roam.objective, [trial_over, free_roam_req],
+			null, free_roam.destination_hint, free_roam.action_hint
+		))
 	def.follow_up_stages = follow_stages
 
 	_definition = def
