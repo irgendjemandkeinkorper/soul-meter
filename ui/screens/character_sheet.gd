@@ -285,6 +285,10 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 	quest_button.visible = not QuestRegistry.companion_quest_dialogue_for(member.id).is_empty()
 	quest_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	quest_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if Battle.session_active:
+		quest_button.disabled = true
+		# DRAFT: owner review.
+		quest_button.tooltip_text = "Personal talk waits until the fight ends."
 	quest_button.pressed.connect(_on_quest_button_pressed)
 	main_column.add_child(quest_button)
 
@@ -488,6 +492,7 @@ func _on_quest_button_pressed() -> void:
 	if dialogue == null:
 		push_error("Companion '%s' could not load dialogue '%s'." % [_selected_member.id, dialogue_path])
 		return
+	GameFlow.leave_menus_for_conversation()
 	DialogueManager.show_dialogue_balloon(dialogue, "start")
 
 

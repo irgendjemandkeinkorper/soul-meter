@@ -109,6 +109,19 @@ func test_the_ruling_opens_the_recap_with_follow_up_content_on() -> void:
 	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).is_false()
 
 
+## Talk reached through Pause resumes the flow, so the conversation is not left under the menu.
+func test_a_menu_conversation_from_pause_returns_the_flow_to_the_field() -> void:
+	GameFlow.send_event(&"pause")
+	await get_tree().process_frame
+	UIManager.open(UIManager.PARTY)
+
+	GameFlow.call("leave_menus_for_conversation")
+
+	assert_bool(_state_is_active(ACTIVE_STATE)).is_true()
+	assert_bool(UIManager.is_open()).is_false()
+	assert_bool(get_tree().paused).is_false()
+
+
 func test_enter_battle_goes_directly_to_battle_and_pause_returns_there() -> void:
 	var music_depth_before: int = MusicDirector.get_context_stack().size()
 	Battle.start(EncounterIds.BOG_WIGHT)

@@ -795,6 +795,15 @@ func _end_class_demo() -> void:
 	SaveGame.end_runtime_sandbox()
 
 
+## A conversation started from a menu (FR-505, the Register's Talk). The balloon draws under
+## UIManager's layer, so the menus leave first: through the chart when Pause owns them.
+func leave_menus_for_conversation() -> void:
+	if ($StateChart/Root/Playing/Paused as StateChartState).active:
+		send_event("resume")
+	else:
+		UIManager.close_all()
+
+
 func notify_dialogue_opened() -> void:
 	_open_conversations += 1
 
