@@ -53,6 +53,7 @@ var _blocking: BlockingLayer
 @onready var _blast_door_shape: CollisionShape2D = $BlastDoor/CollisionShape2D
 @onready var _blast_door_visual: Polygon2D = $BlastDoor/Visual
 @onready var _entrance_instruction: Label = $EntranceInstruction
+@onready var _warden_instruction: Label = $WardenInstruction
 
 
 func _ready() -> void:
@@ -174,6 +175,7 @@ func _on_flag_changed(flag: String, value: Variant) -> void:
 		OPENING_COMPLETE_FLAG,
 		INTERACTION_GATE_FLAG,
 		WARDEN_STARTED_FLAG,
+		WARDEN_CLEARED_FLAG,
 		SKILL_DOOR_FLAG,
 		STORE_DOOR_FLAG,
 		BLAST_DOOR_FLAG,
@@ -236,6 +238,7 @@ func _refresh_progression() -> void:
 		get_node("StoreDoorLatch").queue_free()
 	if blast_open and has_node("BlastSeam"):
 		get_node("BlastSeam").queue_free()
+	_warden_instruction.visible = not completed and not GameState.flag_is_true(WARDEN_CLEARED_FLAG)
 	_warden_trigger.set_deferred(
 		"monitoring",
 		not completed and not GameState.flag_is_true(WARDEN_STARTED_FLAG),

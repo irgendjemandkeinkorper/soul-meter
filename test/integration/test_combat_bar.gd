@@ -158,6 +158,24 @@ func test_combat_end_retracts_the_combat_parts() -> void:
 	await _close(session)
 
 
+func test_the_outcome_takes_the_aim_row_down() -> void:
+	var session := await _session("OutcomeWight")
+	var bar: CombatBar = session.hud.combat_bar
+	var interface := bar.get("_interface") as BattleInterface
+	var foe := (session.hostile as Hostile).battle_actor()
+	var cell: Vector2i = Battle.controller.battlefield.cell_of(foe)
+	interface.select_pointer_action(&"strike")
+	interface._on_tile_hovered({"x": cell.x, "y": cell.y})
+	await get_tree().process_frame
+	var host := bar.find_child("AimRow", true, false) as Control
+	assert_bool(host.visible).is_true()
+	bar.set("_pending_result", BattleResult.new())
+	bar._show_outcome()
+	await get_tree().process_frame
+	assert_bool(host.visible).override_failure_message("AIM sits under ENCOUNTER RESOLVED").is_false()
+	await _close(session)
+
+
 ## Ruling 4: the combat parts slide in with the bar, a brief edge vignette, a sound and one
 ## log line, all inside 0.5 s; reduced motion skips the motion and lands the bar at once.
 func test_entry_cue_finishes_inside_half_a_second_and_honours_reduced_motion() -> void:

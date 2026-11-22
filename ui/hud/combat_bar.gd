@@ -165,6 +165,10 @@ func host_aim_row(row: Control) -> void:
 ## While the AIM row is up it takes the FOE readout's place on the footer line (the tooltip
 ## at the body names the foe); MORE and TARGET stay reachable beside it.
 func _set_aiming(aiming: bool) -> void:
+	# Hiding the host re-fires the row's visibility signal, so the outcome has to outrank it.
+	if outcome_shown():
+		_aim_host.visible = false
+		return
 	_aim_host.visible = aiming
 	_enemy_lbl.visible = not aiming
 
@@ -1313,6 +1317,7 @@ func _show_outcome() -> void:
 	_pending_result = null
 	if result == null or outcome_shown():
 		return
+	_outcome_box.visible = true
 	_action_scroll.visible = false
 	_aim_host.visible = false
 	_target_button.visible = false
@@ -1322,7 +1327,6 @@ func _show_outcome() -> void:
 	append_log(result.message)
 	if not result.cause.is_empty():
 		append_log(result.cause)
-	_outcome_box.visible = true
 	var outcome := Label.new()
 	outcome.text = "ENCOUNTER RESOLVED"
 	outcome.theme_type_variation = "EyebrowLabel"

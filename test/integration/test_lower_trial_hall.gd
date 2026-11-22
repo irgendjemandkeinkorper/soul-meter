@@ -267,6 +267,9 @@ func test_warden_trigger_starts_once_and_victory_opens_the_next_beat() -> void:
 	assert_str(Battle.encounter_id).is_equal("trial-warden")
 	Battle._finish(BattleResult.State.VICTORY, &"slain")
 	assert_bool(GameState.flag_is_true("tutorial_warden_cleared")).is_true()
+	assert_bool((hall.find_child("WardenInstruction", true, false) as Label).visible).override_failure_message(
+		"the hall still says the beaten Warden will engage"
+	).is_false()
 
 
 ## D8 / #652 gap 2: a set-piece fought on the map runs charge time, like every ambient session.
