@@ -10,6 +10,7 @@ extends RefCounted
 
 const NOTCHED_ATLAS := preload("res://assets/ui/notched_nine_patch_atlas.svg")
 const NOTCHED_TILE_SIZE := 64.0
+const FOCUS_RING_TILE := 31
 
 
 static func build() -> Theme:
@@ -70,7 +71,7 @@ static func build() -> Theme:
 	t.set_color("font_color", "MainMenuPrimaryButton", DS.TEXT_ON_METAL)
 	t.set_color("font_hover_color", "MainMenuPrimaryButton", DS.TEXT_ON_METAL)
 	t.set_color("font_pressed_color", "MainMenuPrimaryButton", DS.PARCHMENT)
-	t.set_color("font_focus_color", "MainMenuPrimaryButton", DS.PARCHMENT)
+	t.set_color("font_focus_color", "MainMenuPrimaryButton", DS.TEXT_ON_METAL)
 
 	# Character creation Form 7: every wizard page uses these semantic layout and
 	# frame variations so dynamically-built controls carry no local style overrides.
@@ -864,6 +865,7 @@ static func build() -> Theme:
 	t.set_stylebox("panel", "HUDPortraitFrame", hud_portrait)
 
 	_build_editor_variations(t, display, body, numeric)
+	_ring_focus_styles(t)
 	return t
 
 
@@ -1078,6 +1080,20 @@ static func _add_chargen_register_types(t: Theme, display: FontFile, numeric: Fo
 	t.set_font("font", "ChargenStatusLine", display)
 	t.set_font_size("font_size", "ChargenStatusLine", DS.FS_300)
 	t.set_color("font_color", "ChargenStatusLine", DS.BRONZE_3)
+
+
+## Godot draws the focus box over the control's own state, so it may only be an edge: an
+## opaque one hid hover, the bronze primary and which choice was selected.
+static func _ring_focus_styles(t: Theme) -> void:
+	for type_name: String in t.get_stylebox_type_list():
+		if not t.has_stylebox("focus", type_name):
+			continue
+		var style := t.get_stylebox("focus", type_name) as StyleBoxTexture
+		if style == null:
+			continue
+		var ring := style.duplicate() as StyleBoxTexture
+		ring.texture = _notched_style(FOCUS_RING_TILE).texture
+		t.set_stylebox("focus", type_name, ring)
 
 
 static func _notched_style(
