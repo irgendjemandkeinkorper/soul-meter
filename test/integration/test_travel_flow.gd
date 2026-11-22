@@ -134,6 +134,33 @@ func test_loading_a_save_preserves_spent_breath_after_active_transition() -> voi
 	assert_int(GameState.party[0].breath).is_equal(15)
 
 
+## FR-905: "autosave on scene transition". Only six location scenes asked for one.
+func test_arriving_on_a_map_stages_an_autosave_and_a_load_does_not() -> void:
+	GameFlow._target_scene = "res://world/test_room.tscn"
+	SaveGame._pending_autosave_reason = ""
+	GameFlow._skip_next_breath_refill = false
+	GameFlow._waiting_for_level = true
+	GameFlow.call("_complete_scene_load")
+	assert_str(SaveGame._pending_autosave_reason).is_equal("arrived-test_room")
+
+	SaveGame._pending_autosave_reason = ""
+	GameFlow._on_save_loaded()
+	GameFlow._waiting_for_level = true
+	GameFlow.call("_complete_scene_load")
+	assert_str(SaveGame._pending_autosave_reason).is_empty()
+	GameFlow._skip_next_breath_refill = false
+
+
+## A checkpoint staged on the way in names the save; arrival must not rename it.
+func test_arrival_keeps_a_checkpoint_already_waiting() -> void:
+	GameFlow._target_scene = "res://world/test_room.tscn"
+	GameFlow._skip_next_breath_refill = false
+	SaveGame._pending_autosave_reason = "party-formed"
+	GameFlow._waiting_for_level = true
+	GameFlow.call("_complete_scene_load")
+	assert_str(SaveGame._pending_autosave_reason).is_equal("party-formed")
+
+
 func test_advance_journey_stops_at_seeded_encounter_prompt() -> void:
 	var plan := _prompt_plan(7421)
 	plan.state = TravelPlan.State.EN_ROUTE

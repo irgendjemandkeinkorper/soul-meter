@@ -224,6 +224,10 @@ func request_autosave(reason: String) -> void:
 	call_deferred("flush_pending_autosave")
 
 
+func has_pending_autosave() -> bool:
+	return not _pending_autosave_reason.is_empty()
+
+
 func request_checkpoint(checkpoint: Checkpoint, detail: String = "") -> void:
 	if not CHECKPOINT_NAMES.has(checkpoint):
 		push_warning("Unknown save checkpoint: %s" % checkpoint)

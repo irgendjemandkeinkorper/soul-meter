@@ -964,6 +964,8 @@ func _complete_scene_load() -> void:
 	_pending_fast_travel_cost = 0
 	_fast_travel_in_progress = false
 	last_travel_error = ""
+	# Read before the edge below consumes it.
+	var arrived_by_load := _skip_next_breath_refill
 	send_event("level_ready")
 	MusicDirector.play_context("field")
 	watch_field_hostiles()
@@ -974,6 +976,11 @@ func _complete_scene_load() -> void:
 	if _wake_checkpoint_pending:
 		_wake_checkpoint_pending = false
 		SaveGame.request_checkpoint(SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, WAKE_CHECKPOINT_DETAIL)
+	# FR-905: every map arrival saves, except a load, which would only rewrite what it read.
+	if not arrived_by_load and not SaveGame.has_pending_autosave():
+		SaveGame.request_checkpoint(
+			SaveGame.Checkpoint.LOCATION_ARRIVAL, _target_scene.get_file().get_basename()
+		)
 	SaveGame.flush_pending_autosave.call_deferred()
 	_check_chapter_complete()
 
