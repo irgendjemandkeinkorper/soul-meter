@@ -493,6 +493,16 @@ func test_cursor_strip_omits_empty_fields_and_reads_at_heading_size() -> void:
 	assert_str(String(interface.cursor_readout.theme_type_variation)).is_equal("HeadingLabel")
 
 
+func test_the_cursor_line_leaves_with_the_fight() -> void:
+	var runner := scene_runner("res://ui/hud/battle_interface.tscn")
+	var interface := runner.scene() as BattleInterface
+	interface._on_tile_selected({"x": 3, "y": 4, "height_delta": 0, "charge_element_id": "", "charge_level": 0, "note": ""})
+	var ended := CombatEvent.new()
+	ended.type = &"battle_finished"
+	interface.consume_event(ended)
+	assert_str(interface.cursor_readout.text).is_empty()
+
+
 func test_the_plate_keeps_tactical_data_behind_breakdown_and_the_cursor_line_starts_empty() -> void:
 	# Owner playtest 2026-11-02, "too busy without telling you much": the plate shows what a
 	# turn spends (HP, AP, Breath, the class resource); Tempo, CT and facing, Aftertones and

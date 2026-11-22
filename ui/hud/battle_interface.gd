@@ -94,6 +94,8 @@ func consume_event(event: CombatEvent) -> void:
 	tactical_data.consume_event(event)
 	if event.type in [&"action_resolved", &"turn_started", &"battle_finished"]:
 		_clear_target_preview()
+	if event.type in [&"turn_started", &"battle_finished"]:
+		cursor_readout.text = ""
 	if _controller != null and _aim_target != null:
 		if _controller.state != CombatController.State.ALLY_TURN or not _aim_target.is_alive():
 			act_target_panel.clear_aim_options()
@@ -427,7 +429,8 @@ func _on_tile_hovered(tile: Dictionary) -> void:
 		_clear_target_preview()
 		var move_quote := stage.hovered_move_quote()
 		if not move_quote.is_empty():
-			cursor_readout.text += " · MOVE " + move_quote
+			# The cost leads: the column is narrow and trims the tail.
+			cursor_readout.text = "MOVE %s · %s" % [move_quote, cursor_readout.text]
 
 
 ## HP as the field presents it (#473): the presented snapshot's row, else the live actor.

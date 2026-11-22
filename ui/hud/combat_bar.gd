@@ -187,6 +187,8 @@ func _build() -> void:
 	cursor_readout.theme_type_variation = "HeadingLabel"
 	cursor_readout.text = ""
 	cursor_readout.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cursor_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cursor_readout.max_lines_visible = 2
 	log_column.add_child(cursor_readout)
 	var balance_row := HBoxContainer.new()
 	balance_row.name = "BalanceRow"
