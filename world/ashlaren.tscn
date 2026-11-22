@@ -560,3 +560,12 @@ lock_modifier = 0.0
 lock_id = "ashlaren-warehouse-challenge"
 locked_message = "Make the warehouse watch flinch."
 lock_failed_message = "The watch holds your gaze."
+
+; The prop beside it is the thing to read; the template square stays off, as on Dom's doors.
+[node name="Marker" parent="WarehouseChallenge"]
+visible = false
+
+[node name="Accent" parent="WarehouseChallenge"]
+visible = false
+
+[editable path="WarehouseChallenge"]
