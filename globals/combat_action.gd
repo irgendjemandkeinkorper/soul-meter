@@ -138,7 +138,12 @@ func summary() -> String:
 		costs.append("%d Breath" % breath_cost)
 	if not is_zero_approx(soul_cost):
 		costs.append("%d Soul" % int(soul_cost))
-	return "%s · %s · %s" % [target_text(), effect_text(), " + ".join(costs)]
+	var parts := PackedStringArray([target_text()])
+	var effect := effect_text()
+	if not effect.is_empty():
+		parts.append(effect)
+	parts.append(" + ".join(costs))
+	return " · ".join(parts)
 
 
 ## Who or what the command is aimed at, in the summary's words ("Enemy target", "Self").
@@ -175,7 +180,7 @@ func effect_text() -> String:
 		Kind.GUARD:
 			return "Reduces the next hit"
 		Kind.STABILIZE:
-			return "Pulls Balance 30 toward Equilibrium"
+			return _pull_text()
 		Kind.RESOLUTION:
 			return "Ends the encounter"
 		Kind.PASS:
@@ -230,7 +235,11 @@ func balance_effect_summary() -> String:
 		return "+%d Order" % balance_shift
 	if balance_shift < 0:
 		return "%d Chaos" % balance_shift
-	return "Pulls Balance 10 toward Equilibrium"
+	return _pull_text()
+
+
+func _pull_text() -> String:
+	return "Pulls Balance %d toward Equilibrium" % center_pull if center_pull > 0 else ""
 
 
 func requires_enemy_target() -> bool:
