@@ -1154,7 +1154,9 @@ func action_refusal(
 		return _blocked_reason(&"battle_state", "Battle has ended.", {})
 	if action == null:
 		return _blocked_reason(&"action", "Unknown combat action.", {"type": &"known_action"})
-	if GameState.soul_meter < action.soul_cost:
+	# With a live controller the price is its to gate and charge (a field click never passes
+	# here), and it knows the waivers, such as Pocketed Gear's free Jam.
+	if controller == null and GameState.soul_meter < action.soul_cost:
 		return _blocked_reason(
 			&"soul",
 			"Requires %d Soul." % int(action.soul_cost),
@@ -1221,11 +1223,6 @@ func use_action(
 		)
 		turn_resolved.emit()
 		return true
-	# CAST resource writes come from Resolution so forecast and commit cannot diverge.
-	if action.verb != CombatAction.Verb.CAST and action.class_resource_action.is_empty() and action.soul_cost > 0.0:
-		GameState.set_soul_meter_with_cause(
-			GameState.soul_meter - action.soul_cost, "battle:soul_cost:%s" % action.id
-		)
 	_resolving_group = (
 		_context_action_groups.get(action.id, &"")
 		if action.kind == CombatAction.Kind.RESOLUTION

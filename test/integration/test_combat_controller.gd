@@ -1324,6 +1324,22 @@ func test_snapshot_exposes_move_range_and_path_costs_additively() -> void:
 	assert_bool(first.has("path")).is_true()
 
 
+## A field click submits straight to the controller, so the Soul price has to live here too.
+## Paradox was free from the field, even at an empty Gauge.
+func test_the_controller_gates_and_charges_an_actions_soul_price() -> void:
+	var local_controller := _grid_controller(false)
+	var foe := local_controller.enemies[0]
+	GameState.set_soul_meter(2.0)
+	var refused := local_controller.submit_action(&"paradox", foe)
+	assert_bool(refused.get("allowed", false)).is_false()
+	assert_str(str(refused.get("blocked_by", ""))).is_equal("soul")
+	assert_float(GameState.soul_meter).is_equal(2.0)
+
+	GameState.set_soul_meter(10.0)
+	assert_bool(local_controller.submit_action(&"paradox", foe).get("allowed", false)).is_true()
+	assert_float(GameState.soul_meter).is_equal(7.0)
+
+
 func test_enemy_prefers_cover_over_an_equal_distance_open_cell() -> void:
 	var local_controller := _enemy_position_controller(&"e")
 	var grid := local_controller.battlefield as GridBattlefieldModel

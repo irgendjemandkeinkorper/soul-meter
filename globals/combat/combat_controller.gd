@@ -733,6 +733,11 @@ func query_action_for(
 			return _blocked(&"soul", "Requires %d Soul." % int(command_soul), {
 				"type": &"soul", "minimum": command_soul,
 			})
+	var flat_soul := _flat_soul_cost(actor, action)
+	if flat_soul > 0.0 and _soul_meter() < flat_soul:
+		return _blocked(&"soul", "Requires %d Soul." % int(flat_soul), {
+			"type": &"soul", "minimum": flat_soul, "delta": flat_soul - _soul_meter(),
+		})
 	# `_price_reachable()` skips every gate above for a `_plain_move()`: none of them reads the
 	# destination then. A gate that reads `options["destination"]` belongs in `_query_move()`.
 	if action.kind == CombatAction.Kind.MOVE:
@@ -840,6 +845,9 @@ func _commit_for(
 		var refused := commit_result.duplicate(true)
 		refused["_commit_refused"] = true
 		return refused
+	var flat_soul := _flat_soul_cost(actor, committed_action)
+	if flat_soul > 0.0:
+		_set_soul_meter(_soul_meter() - flat_soul, "battle:soul_cost:%s" % action_id)
 	var resolved_options := options.duplicate(true)
 	if query.has("resolution"):
 		resolved_options["_resolution"] = query["resolution"]
@@ -4138,6 +4146,16 @@ func _attach_class_resources(group: Array[BattleActor]) -> void:
 				actor.source_member.carried_resource = {}
 		actor.class_resource.owner_id = actor.combat_id
 		actor.class_resource.host = self
+
+
+## An action's printed Soul price (Paradox, a speech route). Casts are absent on purpose: their
+## writes come from Resolution. Class commands have `_class_soul_cost` and its waivers.
+func _flat_soul_cost(actor: BattleActor, action: CombatAction) -> float:
+	if action.soul_cost <= 0.0 or action.verb == CombatAction.Verb.CAST:
+		return 0.0
+	if not action.class_resource_action.is_empty() or not _pays_soul(actor):
+		return 0.0
+	return action.soul_cost
 
 
 ## A class command's Soul price after the resource's say (Pocketed Gear's free Jam, #285 slice 3).

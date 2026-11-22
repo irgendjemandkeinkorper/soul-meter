@@ -278,6 +278,29 @@ func test_pocketed_gear_makes_the_next_jam_free_in_a_live_battle() -> void:
 	assert_float(GameState.soul_meter).override_failure_message("and nothing was refunded").is_less_equal(after_paid)
 
 
+## The bar asks `Battle.action_refusal`, which used to check the printed price before the waiver.
+func test_the_bar_allows_a_banked_free_jam_at_zero_soul() -> void:
+	var controller := _battle([_member_actor("Fickah", ["locksmirk-pocketed-gear"])])
+	var owner := controller.allies[0]
+	var enemy := controller.enemies[0]
+	(owner.class_resource as FickahRuleBreaker).free_jam_banked = true
+	controller.enqueue_deferred({
+		"source_id": String(enemy.combat_id), "delay_rounds": 5,
+		"effect": {"writes": [{"kind": "hp", "target_id": String(owner.combat_id), "amount": 4}]},
+	})
+	GameState.set_soul_meter(0.0)
+	var battle: Node = auto_free((load("res://globals/battle.gd") as GDScript).new())
+	battle.controller = controller
+	battle.allies.assign(controller.allies)
+	battle.enemies.assign(controller.enemies)
+	battle.active_ally_index = 0
+	battle.ended = false
+
+	var answer: Dictionary = battle.action_refusal(controller.action_by_id(&"jam-the-gears"), enemy)
+	assert_bool(bool(answer.get("allowed", false))).override_failure_message(str(answer)).is_true()
+	battle.controller = null
+
+
 func test_named_storm_keeps_the_higher_draw_and_grounded_lifts_the_lowest() -> void:
 	var plain := _spell_battle("Ofshutje")
 	var storm := _spell_battle("Ofshutje")
