@@ -2290,7 +2290,7 @@ func choose_enemy_aim(actor: BattleActor, target: BattleActor, action: CombatAct
 ## scheduler quotes the priced action against the actor's points; CT legality of the
 ## surcharge was already settled by `_query_aim` against the action cost limit.
 func _enemy_can_pay(actor: BattleActor, priced: CombatAction) -> bool:
-	if scheduler != null and scheduler.has_method("quote"):
+	if scheduler != null and not uses_charge_time() and scheduler.has_method("quote"):
 		return int(scheduler.call("quote", actor, priced)) <= actor.action_points
 	return true
 
