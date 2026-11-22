@@ -3399,7 +3399,8 @@ func forecast_action(
 			"cells": FireField.cells_to_data(gate.get("cells", [] as Array[Vector2i])),
 			"fizzle_percent": float(cell_resolution.get("fizzle_percent", 0.0)),
 			"breath_cost": action.breath_cost,
-			"soul_cost": float(gate.get("soul_cost", 0.0)),
+			"soul_cost": _forecast_soul_cost(gate.get("context", {})),
+			"soul_on_fizzle": _forecast_soul_on_fizzle(gate.get("context", {}), cell_resolution),
 			"description": action.description,
 			"resolution": cell_resolution,
 			"context": gate.get("context", {}),
@@ -3415,7 +3416,8 @@ func forecast_action(
 			"fizzle_tone_relief": float(card_resolution.get("fizzle_tone_relief", 0.0)),
 			"fizzle_resonance": float(card_resolution.get("fizzle_resonance", 0.0)),
 			"breath_cost": action.breath_cost,
-			"soul_cost": float(gate.get("soul_cost", 0.0)),
+			"soul_cost": _forecast_soul_cost(gate["context"]),
+			"soul_on_fizzle": _forecast_soul_on_fizzle(gate["context"], card_resolution),
 			"resolution": card_resolution,
 			"context": gate["context"],
 			"positioning": (gate["context"].get("positioning", {}) as Dictionary).duplicate(true),
@@ -3433,7 +3435,8 @@ func forecast_action(
 			"fizzle_tone_relief": float(cast_resolution.get("fizzle_tone_relief", 0.0)),
 			"fizzle_resonance": float(cast_resolution.get("fizzle_resonance", 0.0)),
 			"breath_cost": int(gate.get("breath_cost", 0)),
-			"soul_cost": float(gate.get("soul_cost", 0.0)),
+			"soul_cost": _forecast_soul_cost(gate["context"]),
+			"soul_on_fizzle": _forecast_soul_on_fizzle(gate["context"], cast_resolution),
 			"resolution": cast_resolution,
 			"context": gate["context"],
 			"positioning": (gate["context"].get("positioning", {}) as Dictionary).duplicate(true),
@@ -3458,6 +3461,27 @@ func forecast_action(
 		"positioning": (context.get("positioning", {}) as Dictionary).duplicate(true),
 		"injury_forecast": _injury_forecast(resolution, _forecast_damage_on_hit(context, target)),
 	})
+
+
+## The Soul a cast spends whatever it rolls: its overreach past Breath. The gate's own number
+## includes the rolled failure cost, so showing that one gave the fizzle away.
+func _forecast_soul_cost(context: Dictionary) -> float:
+	if context.is_empty():
+		return 0.0
+	for write: Dictionary in Resolution.preview_on_hit(context).get("writes", []):
+		if StringName(str(write.get("kind", ""))) == &"soul_meter":
+			return -float(write.get("delta", 0.0))
+	return 0.0
+
+
+## The further Soul at stake if the cast fizzles; read from the chance, never from the roll.
+func _forecast_soul_on_fizzle(context: Dictionary, resolution: Dictionary) -> int:
+	if float(resolution.get("fizzle_percent", 0.0)) <= 0.0 or bool(context.get("second_casting", false)):
+		return 0
+	var elements: Dictionary = resolution.get("element_relationship", {})
+	return ElementMatrix.soul_on_failure(
+		elements.get("attack_element", ""), elements.get("defend_element", "")
+	)
 
 
 ## The three chances a forecast must label separately: to hit, to injure ON hit, overall.

@@ -1110,6 +1110,9 @@ func _card_for(
 	if action.kind == CombatAction.Kind.CAST and not forecast.is_empty():
 		stats.append(tr("Breath %d") % int(forecast.get("breath_cost", 0)))
 		stats.append(tr("Soul %d") % int(forecast.get("soul_cost", 0.0)))
+		var soul_stake := int(forecast.get("soul_on_fizzle", 0))
+		if soul_stake > 0:
+			stats.append(tr("+%d Soul on fizzle") % soul_stake)
 		var tone_relief := float(forecast.get("fizzle_tone_relief", 0.0))
 		if tone_relief > 0.0:
 			# SR9: a held Tone's share of the chance, shown as its own step.

@@ -258,6 +258,57 @@ func test_a_field_click_casts_the_sole_loadout_ability() -> void:
 	assert_int(target.hp).is_less(hp_before)
 
 
+## FR-102a: the forecast must never lie, and must not show the roll. Soul read 0 only when the
+## spell was going to land, so the number gave the fizzle away and hid the stake.
+func test_the_soul_forecast_is_the_same_whatever_the_fizzle_roll() -> void:
+	var rules := load("res://data/combat/combat_rules.tres") as CombatRules
+	var grid := GridBattlefieldModel.new()
+	grid.configure(rules)
+	grid.build_grid(_two_cell_ground())
+	var actor := _cast_actor("Caster", 30, 8)
+	actor.breath = 2
+	var target := _cast_actor("Target", 30, 1)
+	var stake := 0
+	for element: String in ["zhur", "khor", "khash", "luth", "vekh", "sul", "mozh", "zhem"]:
+		var risk := ElementMatrix.soul_on_failure(&"zhur", element)
+		if risk > stake:
+			stake = risk
+			target.element_id = StringName(element)
+	assert_int(stake).is_greater(0)
+	var ability := AbilityDefinition.new()
+	ability.id = "stake-cast"
+	ability.element_id = &"zhur"
+	ability.elements = [&"zhur"]
+	ability.power = 8
+	ability.breath_cost = 1
+	actor.source_member = PartyMember.new()
+	actor.source_member.id = "stake-caster"
+	var tables := TacticalTables.new()
+	tables.abilities[ability.id] = ability
+	var loadout := UnitLoadout.create(actor.source_member.id)
+	loadout.action_ability_ids = PackedStringArray([ability.id])
+	tables.loadouts[loadout.unit_id] = loadout
+	var cast := CombatActionCatalog.by_id(&"cast-seam")
+	var controller := CombatController.new()
+	controller.configure([cast], grid, rules, null, [ability], tables)
+	controller.start([actor], [target], &"soul-stake")
+	var costs := {}
+	var stakes := {}
+	var outcomes := {}
+	# A fresh fight sits at full accord, where nothing can fizzle.
+	var options := {"ability_id": ability.id, "fizzle": {"harmonic_accord": 40.0}}
+	for seed_value in 200:
+		controller.fight_seed = seed_value
+		var forecast := controller.forecast_action(cast, target, options)
+		costs[int(forecast.get("soul_cost", -1))] = true
+		stakes[int(forecast.get("soul_on_fizzle", -1))] = true
+		outcomes[bool(controller.query_action(cast, target, options).get("resolution", {}).get("fizzled", false))] = true
+
+	assert_int(outcomes.size()).override_failure_message("the sweep must see both rolls").is_equal(2)
+	assert_array(costs.keys()).is_equal([0])
+	assert_array(stakes.keys()).is_equal([stake])
+
+
 func test_aim_row_arms_a_location_and_submits_it_through_the_interface() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
 	rules.use_charge_time = false

@@ -651,6 +651,9 @@ func _append_cast_forecast(action: CombatAction, payload: Dictionary) -> void:
 		int(payload.get("breath_cost", 0)),
 		int(payload.get("soul_cost", 0.0)),
 	]
+	var soul_stake := int(payload.get("soul_on_fizzle", 0))
+	if soul_stake > 0:
+		act_target_panel.forecast.text += tr(" (+%d ON FIZZLE)") % soul_stake
 	if action.kind != CombatAction.Kind.CAST:
 		# Loadout casts already carry the panel's own fizzle line; authored cards add theirs.
 		act_target_panel.forecast.text += " · FIZZLE %d%%" % int(payload.get("fizzle_percent", 0.0))
