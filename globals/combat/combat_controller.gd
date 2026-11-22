@@ -813,7 +813,11 @@ func submit_action(
 		last_refusal = query.duplicate(true)
 		_emit_event(&"action_refused", active_actor(), target, {"action_id": action_id, "reason": query})
 		return query
-	var outcome := _commit_for(active_actor(), action, target, options, query)
+	var actor := active_actor()
+	if target != null and target != actor:
+		# FR-105a, as enemies and AUTO do: the order turns its user to whom it names.
+		_face_toward(actor, target)
+	var outcome := _commit_for(actor, action, target, options, query)
 	if bool(outcome.get("_commit_refused", false)):
 		outcome.erase("_commit_refused")
 		return outcome

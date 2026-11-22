@@ -1340,6 +1340,24 @@ func test_the_controller_gates_and_charges_an_actions_soul_price() -> void:
 	assert_float(GameState.soul_meter).is_equal(7.0)
 
 
+## FR-105a: an action turns its user to the target. Enemies and AUTO did; a manual order didn't,
+## so the player's party showed the same back for the whole fight.
+func test_a_manual_order_turns_the_actor_to_its_target() -> void:
+	var local_controller := _grid_controller(false)
+	var grid := local_controller.battlefield as GridBattlefieldModel
+	var actor := local_controller.allies[0]
+	var foe := local_controller.enemies[0]
+	var toward := GridBattlefieldModel.facing_for_delta(
+		(grid.describe_position(grid.position_of(foe))["cell"] as Vector2i)
+		- (grid.describe_position(grid.position_of(actor))["cell"] as Vector2i)
+	)
+	var away := GridBattlefieldModel.opposite_facing(toward)
+	assert_bool(grid.set_facing(actor, away).get("allowed", false)).is_true()
+
+	assert_bool(local_controller.submit_action(&"strike", foe).get("allowed", false)).is_true()
+	assert_str(String(grid.facing_of(actor))).is_equal(String(toward))
+
+
 func test_enemy_prefers_cover_over_an_equal_distance_open_cell() -> void:
 	var local_controller := _enemy_position_controller(&"e")
 	var grid := local_controller.battlefield as GridBattlefieldModel
