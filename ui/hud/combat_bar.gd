@@ -70,12 +70,12 @@ var _pending_result: BattleResult
 var _built := false
 
 
-## Column minimums (px) on the 1920 x 1080 logical viewport: 240 plate, 240 log (grows),
+## Column minimums (px) on the 1920 x 1080 logical viewport: 246 plate, 176 log (wraps, grows),
 ## 720 command, 250 party (a member's name and HP on one line), 124 controls, plus the four
-## rules, inside the bar's 1626 px.
+## rules and their gaps, inside the bar's 1626 px. Past that the bar grows over the SoulGauge.
 ## The project scales the whole canvas (canvas_items stretch), so 1366 x 768 renders this
 ## same layout at 0.71 and nothing reflows or clips.
-const LOG_WIDTH := 240
+const LOG_WIDTH := 176
 const COMMAND_WIDTH := 720
 const PARTY_WIDTH := 250
 const CONTROLS_WIDTH := 124

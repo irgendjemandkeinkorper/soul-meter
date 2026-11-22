@@ -216,6 +216,34 @@ func test_the_bar_fits_unclipped_at_1366_by_768() -> void:
 	await get_tree().process_frame
 
 
+## A named pair in a real fight grew the bar 26 px into the Soul Gauge's reserve.
+func test_a_named_party_keeps_the_bar_out_of_the_gauges_reserve() -> void:
+	var lead := GameState.protagonist()
+	var lead_name := lead.display_name
+	lead.display_name = "Marrowgate Vess"
+	var party: Array[PartyMember] = [lead]
+	party.append_array(GameState.recruitable_candidates().slice(0, 2))
+	GameState.set_party(party)
+	var session := await _session("ReserveWight")
+	await _until_presented((session.hud as FieldHUD).battle_interface.stage)
+	_await_ally_turn()
+	await get_tree().create_timer(DS.DUR_BASE + 0.1).timeout
+	await get_tree().process_frame
+	var bar: CombatBar = (session.hud as FieldHUD).combat_bar
+	var widths := PackedStringArray()
+	for child: Node in bar.get_children():
+		var part := child as Control
+		if part != null and part.visible:
+			widths.append("%s=%d" % [part.name, part.get_combined_minimum_size().x])
+	var room := bar.get_parent_control().size.x - 24.0 - 270.0
+	var needed := bar.get_combined_minimum_size().x
+	await _close(session)
+	lead.display_name = lead_name
+	assert_float(needed).override_failure_message(
+		"bar needs %d of %d: %s" % [needed, room, ", ".join(widths)]
+	).is_less_equal(room)
+
+
 func _assert_bar_fits(session: Dictionary) -> void:
 	var hud: FieldHUD = session.hud
 	var bar: CombatBar = hud.combat_bar
