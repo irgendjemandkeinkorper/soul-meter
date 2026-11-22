@@ -1,6 +1,8 @@
 class_name BattleInterface
 extends Control
 
+## Turning Tide's two halves, in its card's own terms.
+const TIDE_MODES := {&"A": "A · BREATH", &"B": "B · QUENCH"}
 const InjuryNoticeScript := preload("res://ui/hud/injury_notice.gd")
 ## The breakdown popover is one compact, scrolling panel; it never docks or grows past this.
 const POPOVER_HEIGHT := 560.0
@@ -46,6 +48,8 @@ var _pending_target: BattleActor = null
 ## not a per-target choice: the next enemy press submits with it, and the controller
 ## refuses (without cost) when that target cannot take the location.
 var _aim_location: StringName = &""
+## Turning Tide's half, chosen before its cell lands; empty for every other card.
+var _commit_mode: StringName = &""
 var _aim_target: BattleActor = null
 var _inspected_unit_id := ""
 var _inspected_location := ""
@@ -306,6 +310,11 @@ func select_pointer_action(action_id: StringName, ability_id: String = "") -> vo
 	_clear_target_preview()
 	act_target_panel.clear_aim_options()
 	_clear_pending()
+	_commit_mode = &""
+	var action := _controller.action_by_id(action_id) if _controller != null else null
+	if _chooses_mode(action):
+		_commit_mode = StringName(str(action.effect_payload.get("mode", "A")).to_upper())
+		act_target_panel.show_mode_options(TIDE_MODES, _commit_mode)
 	_sync_reach()
 	pointer_action_selected.emit(action_id)
 
@@ -324,6 +333,11 @@ func selected_pointer_action() -> StringName:
 ## Arms (or with an empty location, cancels) an anatomical aim for the selected action.
 func select_aim(location: StringName) -> void:
 	var action := _controller.action_by_id(_selected_action_id) if _controller != null else null
+	if _chooses_mode(action):
+		if TIDE_MODES.has(location):
+			_commit_mode = location
+			act_target_panel.mark_aim_selected(location)
+		return
 	if action == null or (not location.is_empty() and not action.aim_profiles.has(location)):
 		return
 	_aim_location = location
@@ -592,7 +606,15 @@ func _cell_count(action: CombatAction) -> int:
 
 
 func _cell_options(cells: Array[Vector2i]) -> Dictionary:
-	return {"cells": FireField.cells_to_data(cells)}
+	var options := {"cells": FireField.cells_to_data(cells)}
+	if not _commit_mode.is_empty():
+		options["mode"] = String(_commit_mode)
+	return options
+
+
+## Only Turning Tide asks: Wash the Gears is always B, Great Confluence and Floodgate do both.
+func _chooses_mode(action: CombatAction) -> bool:
+	return action != null and action.effect_id == CombatController.EFFECT_TURNING_TIDE
 
 
 ## A press either binds the contract creature (cards with `contract_target`) or picks one
