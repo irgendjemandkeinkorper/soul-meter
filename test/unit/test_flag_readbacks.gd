@@ -11,6 +11,7 @@ const IRIS := "res://dialogue/iris_illepah.dialogue"
 
 const FAME := "res://dialogue/dom_fame_reactions.dialogue"
 
+const HADRIK := "res://dialogue/hadrik_vale.dialogue"
 var _flags_before: Dictionary
 
 
@@ -130,6 +131,29 @@ func test_a_choice_that_writes_a_ledger_is_offered_once() -> void:
 	GameState.soul_meter = soul_before
 	Reputation.from_dict(reputation_before)
 	Renown.from_dict(renown_before)
+
+
+## Ruling 2: the Hollow responses belong to the Marshal's conversation, not one reward menu.
+func test_the_marshal_answers_a_hollow_player_in_the_hub() -> void:
+	GameState.set_flag(GameState.HUSKED_FLAG, true)
+	assert_object(
+		await _allowed_response(load(MARSHAL) as DialogueResource, "hub", "Strike me off.")
+	).is_not_null()
+
+
+## Rainbound is one of the Agreement's ways back from Hollow, so being Hollow can't hide it.
+func test_hollow_business_with_hadrik_reaches_the_rainbound_register() -> void:
+	GameState.set_flag(GameState.HUSKED_FLAG, true)
+	var resource := load(HADRIK) as DialogueResource
+	var line := await _line_after(resource, "hollowed", "I still have business here.")
+	while line != null and line.responses.is_empty():
+		line = await DialogueManager.get_next_dialogue_line(resource, line.next_id)
+	assert_object(line).is_not_null()
+	if line != null:
+		assert_bool(line.responses.any(
+			func(r: DialogueResponse) -> bool:
+				return r.is_allowed and r.text.contains("Reconstruct the rainbound register.")
+		)).is_true()
 
 
 func _line_after(resource: DialogueResource, title: String, response_text: String) -> DialogueLine:
