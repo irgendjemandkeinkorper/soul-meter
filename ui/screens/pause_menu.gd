@@ -12,7 +12,9 @@ var _armed_slot := 0
 
 
 func _build() -> void:
+	_add_opaque_backdrop()
 	var vbox := _make_shell_window("Paused")
+	_center_column(vbox)
 	# Flow buttons send chart events; overlay buttons stack views above this screen.
 	_menu_button(vbox, "Resume", func() -> void: GameFlow.send_event("resume"))
 	_menu_button(

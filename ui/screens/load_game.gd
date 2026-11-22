@@ -7,7 +7,9 @@ var _status: Label
 
 
 func _build() -> void:
+	_add_opaque_backdrop()
 	var vbox := _make_shell_window("Load Game")
+	_center_column(vbox)
 	var autosave_button := _menu_button(vbox, "Autosave — latest chapter save", _on_load_autosave)
 	autosave_button.name = "LoadAutosaveButton"
 	autosave_button.disabled = not SaveGame.has_save()
