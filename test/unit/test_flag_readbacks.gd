@@ -9,6 +9,8 @@ const TOMA := "res://dialogue/toma_reedhand.dialogue"
 const MARSHAL := "res://dialogue/marshal_coiljaw.dialogue"
 const IRIS := "res://dialogue/iris_illepah.dialogue"
 
+const FAME := "res://dialogue/dom_fame_reactions.dialogue"
+
 var _flags_before: Dictionary
 
 
@@ -105,6 +107,29 @@ func test_iris_reads_the_loamroot_resolution_back() -> void:
 		assert_str(line.text).override_failure_message(
 			"quest_1_resolution=%s heard back the wrong grove" % resolution
 		).contains(expected[resolution])
+
+
+## Reputation and Renown append on every write, so a choice that pays is offered once.
+func test_a_choice_that_writes_a_ledger_is_offered_once() -> void:
+	var reputation_before := Reputation.to_dict()
+	var renown_before := Renown.to_dict()
+	var soul_before := GameState.soul_meter
+	GameState.soul_meter = 50.0
+	for paid: Array in [
+		[IRIS, "hub", "The Bloom isn't finished"],
+		[IRIS, "hub", "This grove is unregistered"],
+		[IRIS, "hub", "Show me what the Loam remembers"],
+		[TOMA, "hub", "What does the shrine remember?"],
+		[FAME, "dom_edda_broadmark_known", "Post it."],
+	]:
+		var resource := load(paid[0]) as DialogueResource
+		await _line_after(resource, paid[1], paid[2])
+		assert_object(await _allowed_response(resource, paid[1], paid[2])).override_failure_message(
+			"'%s' pays again" % paid[2]
+		).is_null()
+	GameState.soul_meter = soul_before
+	Reputation.from_dict(reputation_before)
+	Renown.from_dict(renown_before)
 
 
 func _line_after(resource: DialogueResource, title: String, response_text: String) -> DialogueLine:
