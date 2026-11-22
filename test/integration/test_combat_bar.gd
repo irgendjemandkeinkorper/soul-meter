@@ -668,6 +668,49 @@ func test_geometry_refusals_arm_instead_of_lock() -> void:
 		assert_bool(Battle.is_positional_refusal(refusal)).override_failure_message(String(id)).is_true()
 
 
+## The tiles were built once, so a group that joined a running fight brought no routes with it
+## (owner 48e), and one leaving would have shifted every tile after it onto the wrong command.
+func test_tiles_follow_a_group_that_joins_and_resolves_mid_fight() -> void:
+	const MUSTER := &"dorthkor-muster"
+	GameState.set_flag(EncounterCatalog.defeated_flag(MUSTER), false)
+	GameState.set_flag("dorthkor_muster_outcome", "")
+	var session := await _session("LateGroupBogWight")
+	var bar: CombatBar = session.hud.combat_bar
+	var field: FieldMap = session.field
+	var joining := (load(HOSTILE_SCENE) as PackedScene).instantiate() as Hostile
+	joining.name = "LateMuster"
+	joining.unit_id = &"mustered-bloodbellow"
+	joining.group_id = MUSTER
+	joining.realert_cooldown = 0.0
+	field.get_parent().add_child(joining)
+	joining.global_position = field.iso_grid().cell_to_world(field.party_cells()[0] + Vector2i(0, 2))
+	joining.sync_cell()
+	assert_bool(Battle.admit(joining).get("allowed", false)).is_true()
+	bar.call("_refresh")
+	assert_array(_tile_ids(bar)).is_equal(_offered_ids())
+	assert_array(_tile_ids(bar)).contains([&"speak-muster-name", &"release-bound-soldier"])
+
+	Battle._resolved_groups[MUSTER] = true
+	bar.call("_refresh")
+	assert_array(_tile_ids(bar)).is_equal(_offered_ids())
+	Battle._resolved_groups.erase(MUSTER)
+	await _close(session)
+
+
+func _tile_ids(bar: CombatBar) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for tile: Button in bar.get("_action_buttons"):
+		ids.append(tile.get_meta("action_id"))
+	return ids
+
+
+func _offered_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for action: CombatAction in Battle.available_actions():
+		ids.append(action.id)
+	return ids
+
+
 func _tile(bar: CombatBar, caption: String) -> Button:
 	for button: Button in bar.get("_action_buttons"):
 		if button.text == caption:

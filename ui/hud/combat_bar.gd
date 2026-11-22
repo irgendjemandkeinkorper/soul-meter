@@ -256,11 +256,7 @@ func _build() -> void:
 	_locked_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_locked_box.visible = false
 	stack.add_child(_locked_box)
-	for action in Battle.available_actions():
-		var tile := _command_tile(action)
-		_actions_box.add_child(tile)
-		_action_buttons.append(tile)
-		_cards.append({})
+	_sync_tiles(Battle.available_actions())
 	_outcome_box = VBoxContainer.new()
 	_outcome_box.name = "Outcome"
 	_outcome_box.theme_type_variation = "HudBarColumn"
@@ -350,6 +346,30 @@ func _build() -> void:
 
 ## One command tile: the glyph, the name under it, the slot key top left and the AP top right.
 ## Everything else about the command is on its hover card.
+## Tiles are read by position, so they are rebuilt whenever the offered commands change: a
+## group joining a running fight brings routes, and a resolved one takes them away.
+func _sync_tiles(actions: Array[CombatAction]) -> void:
+	var same := actions.size() == _action_buttons.size()
+	for i: int in actions.size() if same else 0:
+		same = same and StringName(_action_buttons[i].get_meta("action_id")) == actions[i].id
+	if same:
+		return
+	if _card_source != null:
+		_hide_card(_card_source)
+	for tile: Button in _action_buttons:
+		tile.get_parent().remove_child(tile)
+		tile.queue_free()
+	_action_buttons.clear()
+	_slot_keys.clear()
+	_tile_costs.clear()
+	_cards.clear()
+	for action: CombatAction in actions:
+		var tile := _command_tile(action)
+		_actions_box.add_child(tile)
+		_action_buttons.append(tile)
+		_cards.append({})
+
+
 func _command_tile(action: CombatAction) -> Button:
 	var tile := Button.new()
 	tile.text = action.display_name.to_upper()
@@ -716,6 +736,7 @@ func _refresh() -> void:
 	_update_party_status()
 
 	var actions := Battle.available_actions()
+	_sync_tiles(actions)
 	var cell_battlefield := _battlefield_has_cells()
 	var offered: Array[bool] = []
 	var ready: Array[bool] = []
