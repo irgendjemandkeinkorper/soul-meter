@@ -253,3 +253,28 @@ func _shows(label: Label) -> bool:
 
 func _find_field_map(scene: Node) -> FieldMap:
 	return scene.find_child("FieldMap", true, false) as FieldMap
+
+
+## A conversation can free a labelled node while labels are muted (the trial's aide retires the
+## gate latches). The rest must still come back, and the next conversation must still mute.
+func test_unmuting_survives_a_label_freed_during_the_conversation() -> void:
+	var root: Node2D = auto_free((load("res://world/test_room.tscn") as PackedScene).instantiate())
+	var doomed := Label.new()
+	var kept := Label.new()
+	root.add_child(doomed)
+	root.add_child(kept)
+	root.move_child(doomed, 0)
+	add_child(root)
+	var field := root.get_node("FieldMap") as FieldMap
+	var shown := kept.self_modulate
+
+	field.set_world_labels_muted(true)
+	assert_float(kept.self_modulate.a).is_equal(0.0)
+	doomed.free()
+	field.set_world_labels_muted(false)
+
+	assert_that(kept.self_modulate).is_equal(shown)
+	field.set_world_labels_muted(true)
+	assert_float(kept.self_modulate.a).is_equal(0.0)
+	field.set_world_labels_muted(false)
+	assert_that(kept.self_modulate).is_equal(shown)

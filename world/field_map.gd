@@ -166,7 +166,9 @@ func set_combat_mode(active: bool) -> void:
 func set_world_labels_muted(muted: bool) -> void:
 	if not muted:
 		for restore: Callable in _label_restore:
-			restore.call()
+			# The conversation may have freed the label's owner; the others still come back.
+			if restore.is_valid():
+				restore.call()
 		_label_restore.clear()
 		return
 	if not _label_restore.is_empty():
