@@ -133,6 +133,36 @@ func test_turn_in_fetch_quest_removes_the_required_items_on_completion() -> void
 	assert_int(GameState.item_count(ItemIds.MATERIALS_LOAMROOT_SPRIG)).is_equal(0)
 
 
+## The dialogue pays after turn_in, so the panel has to read what was paid, not the quest's
+## default: the Registry branch showed Seeders +10 and paid -8, Registry +8 and Infamy.
+func test_the_reveal_lists_what_the_dialogue_really_paid() -> void:
+	var quest: FetchQuest = QuestRegistry.LOAMROOT_SPRIGS
+	QuestRegistry.offer(quest)
+	for i in 3:
+		GameState.inventory.create_and_add_item(ItemIds.MATERIALS_LOAMROOT_SPRIG)
+	quest.update()
+	var summaries: Array[Dictionary] = []
+	var keep := func(summary: Dictionary) -> void: summaries.append(summary)
+	QuestRegistry.quest_rewards_granted.connect(keep)
+
+	var dialogue := load("res://dialogue/iris_illepah.dialogue") as DialogueResource
+	var line: DialogueLine = await DialogueManager.get_next_dialogue_line(dialogue, "hub")
+	var chosen := ""
+	for response: DialogueResponse in line.responses:
+		if response.text.contains("Registry will take custody"):
+			chosen = response.next_id
+	assert_str(chosen).is_not_empty()
+	await DialogueManager.get_next_dialogue_line(dialogue, chosen)
+	await get_tree().process_frame
+	QuestRegistry.quest_rewards_granted.disconnect(keep)
+
+	assert_int(summaries.size()).is_equal(1)
+	var paid := {}
+	for entry: Dictionary in summaries[0].get("entries", []) if not summaries.is_empty() else []:
+		paid[str(entry["id"])] = float(entry["delta"])
+	assert_dict(paid).is_equal({"ssae-seeders": -8.0, "the-registry": 8.0, "infamy": 4.0})
+
+
 func test_turn_in_refuses_to_complete_an_unfinished_objective() -> void:
 	QuestRegistry.offer(QuestRegistry.LOAMROOT_SPRIGS)
 	# No sprigs granted, so the fetch objective cannot be satisfied.

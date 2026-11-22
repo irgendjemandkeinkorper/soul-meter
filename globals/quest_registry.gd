@@ -436,6 +436,19 @@ func turn_in(
 		quest.objective_completed = flags_met(quest)
 	if not quest.objective_completed:
 		return
+	var publishes := publish_reward_summary and not was_done
+	var paid: Array[Dictionary] = []
+	var note_faction := func(faction: String, _standing: float, event: ReputationEvent) -> void:
+		paid.append(_reward_entry("faction", faction, event.delta, event.cause))
+	var note_meter := func(kind: StringName, _total: float, event: RenownEvent) -> void:
+		# Karma stays off the panel, as in every resolver's own summary.
+		if kind == &"karma":
+			return
+		var id := "renown" if kind == &"reputation" else String(kind)
+		paid.append(_reward_entry("renown", id, event.delta, event.cause))
+	if publishes:
+		Reputation.reputation_changed.connect(note_faction)
+		Renown.renown_changed.connect(note_meter)
 	(
 		QuestSystem
 		. complete_quest(
@@ -466,13 +479,15 @@ func turn_in(
 		# post-advance phase.
 		WorldClock.advance_for_quest(quest)
 		SaveGame.request_autosave("quest-completed")
-		if publish_reward_summary and not was_done:
-			_publish_reward_summary(
-				quest,
-				resolution,
-				_humanize_reward_id(resolution),
-				_default_reward_entries(quest)
-			)
+	if publishes:
+		# Dialogue pays on the lines after turn_in, inside the same frame, so the summary
+		# is what the ledgers recorded until those lines have run.
+		var settle := func() -> void:
+			Reputation.reputation_changed.disconnect(note_faction)
+			Renown.renown_changed.disconnect(note_meter)
+			if is_done(quest):
+				_publish_reward_summary(quest, resolution, _humanize_reward_id(resolution), paid)
+		settle.call_deferred()
 
 
 func _is_suspended_stub(quest: Quest, resolution: String) -> bool:
@@ -901,19 +916,6 @@ func _publish_reward_summary(
 			"entries": entries.duplicate(true),
 		}
 	)
-
-
-func _default_reward_entries(quest: Quest) -> Array[Dictionary]:
-	var entries: Array[Dictionary] = []
-	if quest is FetchQuest:
-		var fetch := quest as FetchQuest
-		if not fetch.reward_faction.is_empty() and not is_zero_approx(fetch.reward_amount):
-			entries.append(
-				_reward_entry(
-					"faction", fetch.reward_faction, fetch.reward_amount, fetch.reward_cause
-				)
-			)
-	return entries
 
 
 static func _reward_entry(kind: String, id: String, delta: float, detail: String) -> Dictionary:

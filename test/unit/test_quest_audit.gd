@@ -779,7 +779,7 @@ func test_production_zhavar_routes_are_all_written() -> void:
 	assert_array(Array(routes["unwritten_zones"])).is_empty()
 	assert_array(zones.keys()).contains_exactly(["wilds"])
 	assert_array(zones["wilds"]["writers"]).contains_exactly_in_any_order(
-		["res://dialogue/sella_varn.dialogue:12", "res://globals/quest_registry.gd:551"]
+		["res://dialogue/sella_varn.dialogue:12", "res://globals/quest_registry.gd:566"]
 	)
 	assert_array(zones["wilds"]["routes"].keys()).contains_exactly_in_any_order(
 		["rumour", "telegraph", "toll"]
