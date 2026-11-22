@@ -107,7 +107,7 @@ func _ledger_text() -> String:
 	for companion in GameState.companions():
 		companion_names.append(companion.display_name)
 	return (
-		"COMPANY  Vex + %s\n" % " + ".join(companion_names)
+		"COMPANY  %s + %s\n" % [_lead_short_name(), " + ".join(companion_names)]
 		+ "BLOODBELLOW  %s\n" % _outcome_label()
 		+ "RULING  %s\n" % _ruling_label()
 		+ (
@@ -172,10 +172,13 @@ func _outcome_label() -> String:
 func _outcome_sentence() -> String:
 	match str(GameState.get_flag("dorthkor_muster_outcome", "slain")):
 		"named":
-			return "Vex spoke the stolen muster-name and broke the binding."
+			return "%s spoke the stolen muster-name and broke the binding." % _lead_short_name()
 		"released":
-			return "Vex held the field at equilibrium long enough to release the bound soldier."
-	return "Vex ended the Mustered Bloodbellow by force."
+			return (
+				"%s held the field at equilibrium long enough to release the bound soldier."
+				% _lead_short_name()
+			)
+	return "%s ended the Mustered Bloodbellow by force." % _lead_short_name()
 
 
 func _ruling_label() -> String:
@@ -214,10 +217,19 @@ func _playtest_summary() -> String:
 
 
 func _ledger_company() -> String:
-	var names: PackedStringArray = [GameState.PROTAGONIST_NAME]
+	var names: PackedStringArray = [_lead_name()]
 	for companion in GameState.companions():
 		names.append(companion.display_name)
 	return ", ".join(names)
+
+
+func _lead_name() -> String:
+	var lead := GameState.protagonist()
+	return lead.display_name if lead != null else GameState.PROTAGONIST_NAME
+
+
+func _lead_short_name() -> String:
+	return _lead_name().get_slice(" ", 0)
 
 
 func _format_time(seconds: int) -> String:
