@@ -128,7 +128,7 @@ first to rely on the live signal. The suite now hands both connections back, and
 `test_the_registry_listens_to_flag_and_inventory_changes` names the leak if it ever returns.
 Reproduced locally (props suite, then the quest suites: red), then green with the fix.
 
-## New UI copy (for owner review)
+## New UI copy (approved 2026-11-30, owner item 52)
 
 | Where | Text | Note |
 |---|---|---|
@@ -140,4 +140,5 @@ Reproduced locally (props suite, then the quest suites: red), then green with th
 
 One existing line is now slightly off: the journal's "The record changes only when the world
 does. This page changes nothing." The Track toggle changes the HUD, though nothing in the world.
-Left as written; it is approved prose.
+Left as written; it is approved prose, and the owner kept it (item 52c). Tracking itself is kept
+(item 52a).
