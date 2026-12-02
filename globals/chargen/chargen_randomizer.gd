@@ -98,16 +98,18 @@ static func spend_creation_points(rng: RandomNumberGenerator, result: ChargenBui
 		result.buy(affordable[rng.randi_range(0, affordable.size() - 1)])
 
 
-## Likeness labels open with their people ("Kaan Liftwright"). The roll keeps the likeness
-## within the rolled culture, else within its people (Ash-Bound Kes'reth has no likeness of
-## its own yet and borrows the Mirror-Veil ones), else falls back to the whole gallery.
+## Likeness labels open with their people or culture ("Kaan Liftwright", "Mirror-Veil
+## Mirrorwright"). The roll keeps the likeness within the rolled culture or race, else within
+## its people (Ash-Bound Kes'reth have no likeness of their own yet and borrow the Mirror-Veil
+## ones), else falls back to the whole gallery.
 static func _likenesses_for_build(build: ChargenBuild) -> Array[Dictionary]:
-	var names := [build.race_display(), str(ChargenData.ancestry_by_id(build.ancestry_id).get("name", ""))]
-	for name: String in names:
-		var matches := _likenesses_matching(name)
-		if not matches.is_empty():
-			return matches
-	return ChargenData.LIKENESSES
+	var matches := _likenesses_matching(build.race_display())
+	if not matches.is_empty():
+		return matches
+	for entry: Dictionary in ChargenData.LIKENESSES:
+		if likeness_people(entry) == build.ancestry_id:
+			matches.append(entry)
+	return matches if not matches.is_empty() else ChargenData.LIKENESSES
 
 
 static func _likenesses_matching(ancestry_name: String) -> Array[Dictionary]:
@@ -117,3 +119,12 @@ static func _likenesses_matching(ancestry_name: String) -> Array[Dictionary]:
 		if ancestry_name.contains(people):
 			matches.append(entry)
 	return matches
+
+
+## The vault people id a likeness label opens with: a culture name reads as its people.
+static func likeness_people(entry: Dictionary) -> String:
+	var first := str(entry.get("label", "")).get_slice(" ", 0)
+	for culture: Dictionary in ChargenData.CULTURES:
+		if str(culture["name"]) == first:
+			return str(culture["ancestry_id"])
+	return str(AncestryKits.PEOPLE_WORDS.get(first.to_lower(), ""))

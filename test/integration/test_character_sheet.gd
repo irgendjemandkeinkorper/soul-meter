@@ -54,6 +54,35 @@ func test_sheet_renders_identity_and_advancement_points() -> void:
 	assert_object(runner.find_child("WheelWidget", true, false)).is_not_null()
 
 
+func test_the_inheritance_shows_the_kit_and_a_vaerins_shelved_years() -> void:
+	var vex := _vex()
+	vex.ancestry_id = "vaerin"
+	AncestryKits.apply_pattern_start(vex)
+	GameState.party = [vex]
+	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
+	await runner.simulate_frames(2)
+	var box := runner.find_child("Inheritance", true, false) as Container
+	assert_object(box).is_not_null()
+	var rows := PackedStringArray()
+	for label: Label in box.find_children("Inheritance_*", "Label", false, false):
+		rows.append(label.text)
+	assert_int(rows.size()).is_equal(4)
+	assert_str(rows[0]).starts_with("Signature: Greed for Truth.")
+	assert_str(rows[1]).is_equal("Blood: Recall. Starts Trained.")
+	assert_str(rows[2]).starts_with("Pattern: The Fading.")
+	assert_str(rows[3]).is_equal("Kin: +10 Circle of Readers. Standing when you are created.")
+	assert_str((runner.find_child("ShelvedYears", true, false) as Label).text).is_equal("Shelved Years: 3 / 5")
+
+
+func test_a_people_without_a_ratified_kit_shows_no_inheritance() -> void:
+	var vex := _vex()
+	vex.ancestry_id = "ghorr"
+	GameState.party = [vex]
+	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
+	await runner.simulate_frames(2)
+	assert_object(runner.find_child("Inheritance", true, false)).is_null()
+
+
 func test_buy_button_spends_a_point_and_refreshes_the_percent() -> void:
 	var vex := _vex()
 	GameState.party = [vex]

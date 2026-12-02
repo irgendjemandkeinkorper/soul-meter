@@ -23,6 +23,8 @@ const KITS: Dictionary = {
 		"signature": "noles_tense",
 		"attunement": "",
 		"pattern": "even_temper",
+		"pattern_name": "Even Temper",
+		"pattern_text": "No element favoured: every working fizzles 3 less.",
 		"fizzle_relief": {"*": 3.0},
 		# Vael Kin comes only from the culture: a Vael with none writes no prior.
 		"cultures": {
@@ -34,6 +36,8 @@ const KITS: Dictionary = {
 		"signature": "settle",
 		"attunement": "tham",
 		"pattern": "stone_fused",
+		"pattern_name": "Stone-Fused",
+		"pattern_text": "Tham workings fizzle 5 less. Burning and Weighted end sooner on you; Decaying lasts longer.",
 		"fizzle_relief": {"tham": 5.0},
 		# Canon: "resistant to physical Discord, vulnerable to Mozh-adjacent effects". Only
 		# Burning exists in combat today; the Weighted and Decaying rows apply when they land.
@@ -45,6 +49,8 @@ const KITS: Dictionary = {
 		"signature": "greed_for_truth",
 		"attunement": "sul",
 		"pattern": "the_fading",
+		"pattern_name": "The Fading",
+		"pattern_text": "Sul workings fizzle 5 less. Once a battle, a Shelved Year pays an overreach instead of Soul.",
 		"fizzle_relief": {"sul": 5.0},
 		"shelved_years": {"start": 3, "max": 5},
 		"kin_priors": {"circle-of-readers": 10.0},
@@ -54,6 +60,8 @@ const KITS: Dictionary = {
 		"signature": "palm_to_soil",
 		"attunement": "mozh",
 		"pattern": "the_table",
+		"pattern_name": "The Table",
+		"pattern_text": "Mozh workings fizzle 5 less. Regain 1 Breath when a creature falls within 3, once a round.",
 		"fizzle_relief": {"mozh": 5.0},
 		"breath_on_nearby_fall": {"radius": 3, "amount": 1},
 		"kin_priors": {"ssae-seeders": 10.0},
@@ -63,6 +71,8 @@ const KITS: Dictionary = {
 		"signature": "",
 		"attunement": "khash",
 		"pattern": "heat_blood",
+		"pattern_name": "Heat-Blood",
+		"pattern_text": "Khash workings fizzle 5 less. Burning deals you half damage.",
 		"fizzle_relief": {"khash": 5.0},
 		"imposition_damage": {"burning": 0.5},
 		"kin_priors": {"ledger-party": 10.0, "the-restoration": -10.0},
@@ -99,6 +109,13 @@ const IMPOSITIONS: Array[String] = [
 const SCARS_ORDER: Array[String] = [
 	"burning", "decaying", "blinded", "muted", "weighted", "shocked", "exposed", "overgrown", "soaked",
 ]
+
+## The vault's names for the factions a Kin prior moves.
+const FACTION_NAMES: Dictionary = {
+	"hospice-chain": "Hospice Chain", "solar-legature": "Solar Legature",
+	"shattersteel-concord": "Shattersteel Concord", "circle-of-readers": "Circle of Readers",
+	"ssae-seeders": "Ssae-Seeders", "ledger-party": "Ledger Party", "the-restoration": "the Restoration",
+}
 
 ## Vault people ids by the words a `race` string uses. Pre-kit saves and the authored
 ## recruits carry only a display string ("Ash-Bound Kes'reth", "Kaan Deepkin"); this reads the
@@ -271,3 +288,45 @@ static func apply_pattern_start(member: PartyMember) -> void:
 	if member == null:
 		return
 	member.shelved_years = mini(maxi(member.shelved_years, starting_years(member)), maxi(year_cap(member), 0))
+
+
+## The command a Signature id names (`CombatAction.ancestry_signature`), or null.
+static func signature_action(signature: StringName) -> CombatAction:
+	if signature.is_empty():
+		return null
+	for action: CombatAction in CombatActionCatalog.all():
+		if action.ancestry_signature == signature:
+			return action
+	return null
+
+
+## The Inheritance as the chargen plate and the character sheet show it: one row per part,
+## `{"part", "name", "text"}`, in the order Signature, Blood, Pattern, Kin. Empty for a people
+## with no ratified kit.
+static func inheritance_lines(ancestry_id: String, culture_id: String = "") -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
+	var kit := kit_for(ancestry_id, culture_id)
+	if kit.is_empty():
+		return lines
+	var action := signature_action(StringName(str(kit.get("signature", ""))))
+	if action != null:
+		lines.append({"part": "Signature", "name": action.display_name, "text": action.description})
+	var blood := PackedStringArray()
+	for skill_id: String in blood_skills(ancestry_id):
+		blood.append(DramgidSchema.skill_label(skill_id))
+	var bonus := int(ChargenData.ancestry_by_id(ancestry_id).get("creation_bonus_points", 0))
+	if not blood.is_empty():
+		lines.append({"part": "Blood", "name": ", ".join(blood), "text": "Starts Trained."})
+	elif bonus > 0:
+		lines.append({"part": "Blood", "name": "+%d skill point" % bonus, "text": "At creation."})
+	lines.append({
+		"part": "Pattern", "name": str(kit.get("pattern_name", "")), "text": str(kit.get("pattern_text", "")),
+	})
+	var kin := PackedStringArray()
+	var priors: Dictionary = kit.get("kin_priors", {})
+	for faction: String in priors:
+		var delta := float(priors[faction])
+		kin.append("%s%d %s" % ["+" if delta >= 0.0 else "−", absi(roundi(delta)), str(FACTION_NAMES.get(faction, faction))])
+	if not kin.is_empty():
+		lines.append({"part": "Kin", "name": ", ".join(kin), "text": "Standing when you are created."})
+	return lines

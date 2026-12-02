@@ -268,6 +268,7 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 		calling.theme_type_variation = "MutedLabel"
 		main_column.add_child(calling)
 
+	_render_inheritance(main_column, member)
 	_render_equipped(main_column, member)
 
 	if not member.bio.is_empty():
@@ -309,6 +310,32 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 
 	# --- Perks (#285): picks at levels 2 / 4 / 6 ---
 	_render_perks(side_column, member)
+
+
+## Owner item 53: the people's kit (Signature, Blood, Pattern, Kin), and a Vaerin's Shelved
+## Years. Hidden for a member whose people has no ratified kit yet.
+func _render_inheritance(column: VBoxContainer, member: PartyMember) -> void:
+	var lines := AncestryKits.inheritance_lines(member.ancestry_id, member.culture_id)
+	if lines.is_empty():
+		return
+	column.add_child(_section("Inheritance"))
+	var box := VBoxContainer.new()
+	box.name = "Inheritance"
+	box.theme_type_variation = "LedgerColumn"
+	column.add_child(box)
+	for line: Dictionary in lines:
+		var row := Label.new()
+		row.name = "Inheritance_%s" % str(line["part"])
+		row.text = "%s: %s. %s" % [line["part"], line["name"], line["text"]]
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(row)
+	var cap := AncestryKits.year_cap(member)
+	if cap > 0:
+		var years := Label.new()
+		years.name = "ShelvedYears"
+		years.text = "Shelved Years: %d / %d" % [member.shelved_years, cap]
+		years.theme_type_variation = "MutedLabel"
+		box.add_child(years)
 
 
 ## HP and Breath as the field HUD shows them: a meter with its exact numbers beside it.

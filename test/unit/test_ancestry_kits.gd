@@ -92,6 +92,45 @@ func test_race_strings_read_back_to_people_and_culture() -> void:
 # ─── Chargen and members ────────────────────────────────────────────────────
 
 
+func test_inheritance_lines_name_every_part_and_follow_the_culture() -> void:
+	for ancestry_id: String in ["vael", "kaan", "vaerin", "weftkin", "kes-reth"]:
+		var cultures := ChargenData.culture_ids_for(ancestry_id)
+		var lines := AncestryKits.inheritance_lines(ancestry_id, cultures[0] if not cultures.is_empty() else "")
+		var parts: Array = lines.map(func(line: Dictionary) -> String: return str(line["part"]))
+		assert_array(parts).override_failure_message(ancestry_id).contains_exactly(["Signature", "Blood", "Pattern", "Kin"])
+		for line: Dictionary in lines:
+			assert_str(str(line["name"])).override_failure_message("%s %s" % [ancestry_id, line]).is_not_empty()
+			assert_str(str(line["text"])).override_failure_message("%s %s" % [ancestry_id, line]).is_not_empty()
+	assert_str(str(AncestryKits.inheritance_lines("kes-reth", "mirror-veil")[0]["name"])).is_equal("Mirrored Scars")
+	assert_str(str(AncestryKits.inheritance_lines("kes-reth", "ash-bound")[0]["name"])).is_equal("Cinder-Ink")
+	assert_str(str(AncestryKits.inheritance_lines("vael", "keepers")[3]["name"])).is_equal("+10 Hospice Chain")
+	assert_str(str(AncestryKits.inheritance_lines("vael", "marchers")[3]["name"])).is_equal("+10 Solar Legature")
+	assert_str(str(AncestryKits.inheritance_lines("vael", "keepers")[1]["name"])).is_equal("+1 skill point")
+	assert_array(AncestryKits.inheritance_lines("ghorr")).is_empty()
+
+
+func test_every_kin_faction_has_a_display_name() -> void:
+	for ancestry_id: String in AncestryKits.KITS:
+		var rows: Array = [AncestryKits.KITS[ancestry_id]]
+		rows.append_array((AncestryKits.KITS[ancestry_id] as Dictionary).get("cultures", {}).values())
+		for row: Dictionary in rows:
+			for faction: String in (row.get("kin_priors", {}) as Dictionary):
+				assert_bool(AncestryKits.FACTION_NAMES.has(faction)).override_failure_message(faction).is_true()
+
+
+func test_an_ash_bound_roll_draws_a_kes_reth_likeness() -> void:
+	var build := ChargenBuild.new()
+	build.select_ancestry("kes-reth")
+	assert_bool(build.select_culture("ash-bound")).is_true()
+	var pool := ChargenRandomizer._likenesses_for_build(build)
+	assert_bool(pool.is_empty()).is_false()
+	for entry: Dictionary in pool:
+		assert_str(ChargenRandomizer.likeness_people(entry)).override_failure_message(str(entry)).is_equal("kes-reth")
+	build.select_ancestry("kaan")
+	for entry: Dictionary in ChargenRandomizer._likenesses_for_build(build):
+		assert_str(str(entry["label"])).starts_with("Kaan ")
+
+
 func test_blood_starts_trained_at_creation() -> void:
 	var expected := {"kaan": "brace", "vaerin": "recall", "weftkin": "sounding", "kes-reth": "undertone"}
 	for ancestry_id: String in expected:

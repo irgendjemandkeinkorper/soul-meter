@@ -345,6 +345,18 @@ This kit is written so dragon encounters and the Wingward College have rules to 
 - Radii in tiles go through `GridMetric.reach` (on hexes, 6 tiles is 12 hexes). The Table now
   does the same.
 
+**Step 3 of 4, chargen and the sheet — built 2026-12-02.**
+
+- Origin tab: a Vael or Kes'reth gets a CULTURE row (Keepers or Marchers; Mirror-Veil or
+  Ash-Bound) with a one-line summary from the vault. Picking a people sets its first culture.
+- The plate under the people's art lists the Inheritance: Signature, Blood, Pattern, Kin
+  (`AncestryKits.inheritance_lines`). It fits at 1920x1080 and 1366x768.
+- The identity line and the member's `race` use the culture's spelling ("Ash-Bound Kes'reth").
+- The character sheet shows the same four rows under Attributes, and a Vaerin's Shelved Years
+  ("Shelved Years: 3 / 5"). A people with no ratified kit shows no Inheritance section.
+- The Kes'reth row is now "Kes'reth"; the randomizer matches likenesses by people, so an
+  Ash-Bound roll still draws a Kes'reth likeness.
+
 **Not built yet:**
 
 - Gaining a Shelved Year from a written record (Recall success on an authored lore object).
@@ -352,14 +364,14 @@ This kit is written so dragon encounters and the Wingward College have rules to 
 - The reaction half of Mirrored Scars ("when an Imposition lands on you").
 - Kaan's Weighted and Decaying rows. Combat applies neither Imposition yet; the rows take
   effect when those Impositions are built.
-- Step 3: the culture picker (until then, a Vael is a Keeper and
-  a Kes'reth is Mirror-Veil). Step 4: Dom reactivity.
+- Step 4: Dom reactivity.
 
 **Found while building:**
 
 - Three Chapter 1 companions are of peoples with no ratified kit: Wyneth (Ghorr), Korrath
   (Orthos) and Maura (Snarlin). They have an ancestry id and no kit. Asked in item 53.
 - Ash-Bound Kes'reth have no chargen likeness. The randomizer gives them a Mirror-Veil one.
+  The Origin plate also shows the one Kes'reth image (a Mirror-Veil city) for both cultures.
   Art belongs to item 28.
 
 ## 5. New plumbing this needs

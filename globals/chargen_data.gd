@@ -22,7 +22,7 @@ const ATTRIBUTE_BUDGET := DramgidSchema.ATTRIBUTE_BUDGET
 ## (Weftkin: "innate Weft-Sensing training" → sounding Trained).
 ## `trained_skills` is also each kit's Blood (owner item 53, 2026-12-02: Kaan Brace, Vaerin
 ## Recall, Kes'reth Undertone); the rest of the kit is `AncestryKits`. `culture_ids` lists the
-## CULTURES a people picks from; the first is the default until the picker lands.
+## CULTURES a people picks from; the first is the default, and the Origin tab picks another.
 const ANCESTRIES: Array[Dictionary] = [
 	{"id": "vael", "name": "Vael", "leans": "Balanced", "lean_ids": [],
 		"trait": "Extra skill point at creation (generalist).",
@@ -36,8 +36,8 @@ const ANCESTRIES: Array[Dictionary] = [
 	{"id": "weftkin", "name": "Weftkin", "leans": "Intuition / Decorum", "lean_ids": ["intuition", "decorum"],
 		"trait": "Innate Weft-Sensing training (Sounding starts Trained).",
 		"creation_bonus_points": 0, "trained_skills": ["sounding"], "culture_ids": []},
-	{"id": "kes-reth", "name": "Kes'reth (Mirror-Veil)", "leans": "Decorum / Grit", "lean_ids": ["decorum", "grit"],
-		"trait": "Mirrored Scars — once per encounter, spend vitality to negate one Discord-inflicted condition.",
+	{"id": "kes-reth", "name": "Kes'reth", "leans": "Decorum / Grit", "lean_ids": ["decorum", "grit"],
+		"trait": "Two cultures, two bodies: Mirror-Veil or Ash-Bound.",
 		"creation_bonus_points": 0, "trained_skills": ["undertone"], "culture_ids": ["mirror-veil", "ash-bound"]},
 ]
 
@@ -45,10 +45,14 @@ const ANCESTRIES: Array[Dictionary] = [
 ## the kit's Kin; a Kes'reth culture swaps its Signature and the body they are born in.
 ## `race` is the display string the member carries (the recruits' spelling).
 const CULTURES: Array[Dictionary] = [
-	{"id": "keepers", "ancestry_id": "vael", "name": "Keepers", "race": "Vael"},
-	{"id": "marchers", "ancestry_id": "vael", "name": "Marchers", "race": "Vael"},
-	{"id": "mirror-veil", "ancestry_id": "kes-reth", "name": "Mirror-Veil", "race": "Mirror-Veil Kes'reth"},
-	{"id": "ash-bound", "ancestry_id": "kes-reth", "name": "Ash-Bound", "race": "Ash-Bound Kes'reth"},
+	{"id": "keepers", "ancestry_id": "vael", "name": "Keepers", "race": "Vael",
+		"summary": "Ledger-Vael of Deivel Zeit. Grief admitted and written down: every family keeps a Name-Ledger."},
+	{"id": "marchers", "ancestry_id": "vael", "name": "Marchers", "race": "Vael",
+		"summary": "Solar Vael of Solmarch. Grief refused and garrisoned: no ledgers of the dead, only the held course."},
+	{"id": "mirror-veil", "ancestry_id": "kes-reth", "name": "Mirror-Veil", "race": "Mirror-Veil Kes'reth",
+		"summary": "Of Vervulling. Mirror-bodied, with a physiology of memory-recovery."},
+	{"id": "ash-bound", "ancestry_id": "kes-reth", "name": "Ash-Bound", "race": "Ash-Bound Kes'reth",
+		"summary": "Of Karrn-Vash. Heat-blood and engraving: defiance made flesh."},
 ]
 
 ## The five worked-example Backgrounds (character-creation.md). Skill packages are set

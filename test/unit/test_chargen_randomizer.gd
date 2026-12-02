@@ -35,14 +35,11 @@ func test_200_seeds_pass_confirm_validation_spend_every_point_and_vary_every_cho
 			assert_bool(build.purchasable_skills().has(skill_id)).is_true()
 			assert_bool(build.preview_percent(skill_id) <= Advancement.EFFECTIVE_CAP).is_true()
 		assert_str(build.display_name).is_equal("Sera")
-		var people := str(ChargenData.likeness_by_id(build.likeness_id)["label"]).get_slice(" ", 0)
-		var ancestry_name := ""
-		for entry: Dictionary in ChargenData.ANCESTRIES:
-			if entry["id"] == build.ancestry_id:
-				ancestry_name = str(entry["name"])
-		assert_bool(ancestry_name.contains(people)).override_failure_message(
-			"seed %d: likeness %s outside ancestry %s" % [seed_value, build.likeness_id, ancestry_name]
-		).is_true()
+		# A likeness label opens with its people or culture; Ash-Bound borrow the Mirror-Veil ones.
+		var people := ChargenRandomizer.likeness_people(ChargenData.likeness_by_id(build.likeness_id))
+		assert_str(people).override_failure_message(
+			"seed %d: likeness %s outside people %s" % [seed_value, build.likeness_id, build.ancestry_id]
+		).is_equal(build.ancestry_id)
 		var choices := {
 			"ancestry": build.ancestry_id, "culture": build.culture_id, "discipline": build.discipline_id,
 			"class": build.class_id, "kit": build.kit_skill,
@@ -160,8 +157,8 @@ func test_roll_tab_name_keeps_the_likeness_within_the_people() -> void:
 		rng.seed = seed_value
 		var current := ChargenRandomizer.roll(rng, _named(""))
 		var rolled := ChargenRandomizer.roll_tab(rng, current, &"name")
-		var people := str(ChargenData.likeness_by_id(rolled.likeness_id)["label"]).get_slice(" ", 0)
-		assert_str(str(ChargenData.ancestry_by_id(rolled.ancestry_id)["name"])).contains(people)
+		var people := ChargenRandomizer.likeness_people(ChargenData.likeness_by_id(rolled.likeness_id))
+		assert_str(people).is_equal(rolled.ancestry_id)
 		assert_str(rolled.display_name).is_empty()
 
 
