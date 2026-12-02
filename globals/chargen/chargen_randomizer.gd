@@ -9,6 +9,9 @@ static func roll(rng: RandomNumberGenerator, current: ChargenBuild) -> ChargenBu
 	var result := ChargenBuild.new()
 	var ancestry: Dictionary = ChargenData.ANCESTRIES[rng.randi_range(0, ChargenData.ANCESTRIES.size() - 1)]
 	result.select_ancestry(str(ancestry["id"]))
+	var cultures := ChargenData.culture_ids_for(result.ancestry_id)
+	if not cultures.is_empty():
+		result.select_culture(cultures[rng.randi_range(0, cultures.size() - 1)])
 	result.select_discipline(str(ChargenData.DISCIPLINES[rng.randi_range(0, ChargenData.DISCIPLINES.size() - 1)]["id"]))
 	var classes: Array[Dictionary] = []
 	for entry: Dictionary in ClassCatalog.ALL:
@@ -39,7 +42,7 @@ static func roll(rng: RandomNumberGenerator, current: ChargenBuild) -> ChargenBu
 	result.display_name = current.display_name
 	result.epithet = current.epithet
 	result.flaw = current.flaw
-	var likenesses := _likenesses_for(str(ancestry["name"]))
+	var likenesses := _likenesses_for_build(result)
 	result.likeness_id = str(likenesses[rng.randi_range(0, likenesses.size() - 1)]["id"])
 
 	# Buy last: changing ancestry, kit, elements, attributes or background refunds
@@ -59,6 +62,7 @@ static func roll_tab(rng: RandomNumberGenerator, current: ChargenBuild, tab_id: 
 	match tab_id:
 		&"origin":
 			result.select_ancestry(fresh.ancestry_id)
+			result.select_culture(fresh.culture_id)
 			result.select_background(fresh.background_id)
 		&"calling":
 			result.select_discipline(fresh.discipline_id)
@@ -76,8 +80,7 @@ static func roll_tab(rng: RandomNumberGenerator, current: ChargenBuild, tab_id: 
 					result.refund(skill_id)
 			spend_creation_points(rng, result)
 		&"name":
-			var ancestry_name := str(ChargenData.ancestry_by_id(result.ancestry_id).get("name", ""))
-			var likenesses := _likenesses_for(ancestry_name)
+			var likenesses := _likenesses_for_build(result)
 			result.likeness_id = str(likenesses[rng.randi_range(0, likenesses.size() - 1)]["id"])
 	return result
 
@@ -95,12 +98,22 @@ static func spend_creation_points(rng: RandomNumberGenerator, result: ChargenBui
 		result.buy(affordable[rng.randi_range(0, affordable.size() - 1)])
 
 
-## Likeness labels open with their people ("Kaan Liftwright"); keep the rolled likeness
-## within the rolled ancestry, falling back to the whole gallery if none match.
-static func _likenesses_for(ancestry_name: String) -> Array[Dictionary]:
+## Likeness labels open with their people ("Kaan Liftwright"). The roll keeps the likeness
+## within the rolled culture, else within its people (Ash-Bound Kes'reth has no likeness of
+## its own yet and borrows the Mirror-Veil ones), else falls back to the whole gallery.
+static func _likenesses_for_build(build: ChargenBuild) -> Array[Dictionary]:
+	var names := [build.race_display(), str(ChargenData.ancestry_by_id(build.ancestry_id).get("name", ""))]
+	for name: String in names:
+		var matches := _likenesses_matching(name)
+		if not matches.is_empty():
+			return matches
+	return ChargenData.LIKENESSES
+
+
+static func _likenesses_matching(ancestry_name: String) -> Array[Dictionary]:
 	var matches: Array[Dictionary] = []
 	for entry: Dictionary in ChargenData.LIKENESSES:
 		var people := str(entry["label"]).get_slice(" ", 0)
 		if ancestry_name.contains(people):
 			matches.append(entry)
-	return matches if not matches.is_empty() else ChargenData.LIKENESSES
+	return matches

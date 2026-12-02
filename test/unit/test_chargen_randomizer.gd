@@ -44,7 +44,7 @@ func test_200_seeds_pass_confirm_validation_spend_every_point_and_vary_every_cho
 			"seed %d: likeness %s outside ancestry %s" % [seed_value, build.likeness_id, ancestry_name]
 		).is_true()
 		var choices := {
-			"ancestry": build.ancestry_id, "discipline": build.discipline_id,
+			"ancestry": build.ancestry_id, "culture": build.culture_id, "discipline": build.discipline_id,
 			"class": build.class_id, "kit": build.kit_skill,
 			"major": build.major_element, "minor": build.minor_element,
 			"mastery": build.mastery_element, "attributes": str(build.attributes),

@@ -983,6 +983,12 @@ func _make_member(
 	member.min_infamy = min_infamy
 	member.patron = patron
 	member.vault_id = vault_id
+	# Ancestry Inheritances (owner item 53): the authored roster spells its people only in
+	# `race`, so the kit reads the people and culture from it and grants the Blood skill.
+	var ancestry := AncestryKits.infer_from_race(race)
+	member.ancestry_id = str(ancestry["ancestry_id"])
+	member.culture_id = str(ancestry["culture_id"])
+	AncestryKits.apply_blood(member)
 	return member
 
 
@@ -1011,6 +1017,9 @@ func apply_created_character(member: PartyMember) -> void:
 	else:
 		party[0] = member
 	set_flag(CREATED_CHARACTER_FLAG, true)
+	# Kin (owner item 53): the player character's people bring their faction priors. Only the
+	# player's own creation writes them; a custom recruit's people move no standing.
+	AncestryKits.record_kin_priors(member, Reputation)
 	party_changed.emit()
 
 

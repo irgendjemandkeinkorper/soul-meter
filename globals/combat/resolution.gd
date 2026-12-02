@@ -828,6 +828,7 @@ static func _fizzle_percent(
 		bool(inputs.get("mastery", false)),
 		str(inputs.get("patron", "")),
 		float(inputs.get("tone_bonus", 0.0)) if with_tone else 0.0,
+		float(inputs.get("ancestry_relief", 0.0)),
 	)
 	service.free()
 	return percent

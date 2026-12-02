@@ -215,6 +215,10 @@ const IMPOSITIONS_SAVE_KEY := "__impositions__"
 var _blindside: Dictionary = {}
 var _feast: Dictionary = {}
 const VEKH_SAVE_KEY := "__vekh__"
+## Ancestry Inheritances (owner item 53): per-battle kit state. `_table_fed` is combat id → the
+## round a Weftkin last regained Breath from The Table (once per round).
+var _table_fed: Dictionary = {}
+const ANCESTRY_SAVE_KEY := "__ancestry__"
 ## Physical material on the board (yard timber, stone control): reaction-matrix step 1.
 var material := MaterialField.new()
 const MATERIALS_SAVE_KEY := "__materials__"
@@ -479,6 +483,7 @@ func start(
 	_refrain_uses.clear()
 	_blindside.clear()
 	_feast.clear()
+	_table_fed.clear()
 	material.reset()
 	_holds.clear()
 	_locked_intents.clear()
@@ -2775,6 +2780,12 @@ func _fizzle_context(actor: BattleActor, options: Dictionary, elements: Array = 
 		and not elements.is_empty()
 	):
 		context["tone_bonus"] = skill_check_service.tone_bonus_for(actor.source_member, elements)
+	# Ancestry Inheritances (owner item 53): the caster's Pattern attunement takes points off
+	# the fizzle. Caster side only; the actor's target-side `element_id` is never set by it.
+	if actor.source_member != null and not context.has("ancestry_relief") and not elements.is_empty():
+		var relief := AncestryKits.fizzle_relief(actor.source_member, elements)
+		if relief > 0.0:
+			context["ancestry_relief"] = relief
 	return context
 
 
@@ -2998,6 +3009,33 @@ func _notify_combatant_fell(target_id: StringName) -> void:
 	_check_holds()
 	for observer: BattleActor in allies + enemies:
 		_class_resource_of(observer).on_combatant_fell(target_id)
+	_feed_the_table(target_id)
+
+
+## Weftkin's The Table (owner item 53): when any creature falls within the kit's radius, a
+## living Weftkin regains Breath, at most once per round. "Everything is food for what comes
+## next." A full Breath pool gains nothing and does not use the round.
+func _feed_the_table(fallen_id: StringName) -> void:
+	var fallen := _actor_by_id(String(fallen_id))
+	var at: Variant = _actor_cell(fallen)
+	if not (at is Vector2i):
+		return
+	for observer: BattleActor in allies + enemies:
+		if observer == fallen or not observer.is_alive():
+			continue
+		var table := AncestryKits.breath_on_nearby_fall(observer)
+		if table.is_empty():
+			continue
+		var key := String(observer.combat_id)
+		if int(_table_fed.get(key, -1)) == round_number:
+			continue
+		var here: Variant = _actor_cell(observer)
+		if not (here is Vector2i):
+			continue
+		if GridMetric.distance(here as Vector2i, at as Vector2i) > int(table.get("radius", 0)):
+			continue
+		if _restore_breath(observer, observer, int(table.get("amount", 0))) > 0:
+			_table_fed[key] = round_number
 
 
 func _game_state() -> Node:
@@ -4689,8 +4727,20 @@ func _apply_hazard(actor: BattleActor, cell: Vector2i) -> Dictionary:
 func _apply_burning(target: BattleActor, source_id: StringName) -> Dictionary:
 	var outcome: Dictionary = FireField.apply_burning(target, source_id)
 	if bool(outcome.get("applied", false)):
+		_adjust_by_ancestry(target, FireField.IMPOSITION_BURNING, "remaining_ticks")
 		_emit_event(&"burning_applied", _actor_by_id(source_id), target, outcome)
 	return outcome
+
+
+## Ancestry Inheritances (owner item 53): a people's Pattern may lengthen or shorten an
+## imposition on its own body (Kaan: Burning one tick shorter). It never removes the
+## imposition outright; the shortest it lasts is one tick or checkpoint.
+func _adjust_by_ancestry(target: BattleActor, imposition_id: String, counter_key: String) -> void:
+	var delta := AncestryKits.imposition_rounds_delta(target, imposition_id)
+	if delta == 0 or not target.impositions.has(imposition_id):
+		return
+	var entry: Dictionary = target.impositions[imposition_id]
+	entry[counter_key] = maxi(int(entry.get(counter_key, 1)) + delta, 1)
 
 
 func _apply_douse(actor: BattleActor, target: BattleActor) -> Dictionary:
@@ -4820,7 +4870,10 @@ func _fire_checkpoint(completed_round: int) -> void:
 		var source := _actor_by_id(FireField.burn_source_id(actor))
 		if source == null:
 			source = actor
-		var write := _materialize_write({"kind": "dot", "amount": FireField.BURN_TICK_DAMAGE}, actor)
+		var burn := AncestryKits.imposition_damage(
+			actor, FireField.IMPOSITION_BURNING, FireField.BURN_TICK_DAMAGE
+		)
+		var write := _materialize_write({"kind": "dot", "amount": burn}, actor)
 		_apply_resolution_writes(source, actor, {"writes": [write]}, false, &"dot")
 		var remaining: int = FireField.consume_burn_tick(actor)
 		_emit_event(&"burn_tick", source, actor, {
@@ -6006,6 +6059,8 @@ func class_resources_to_dict() -> Dictionary:
 		result[JAMS_SAVE_KEY] = _jam_log.duplicate(true)
 	if not _blindside.is_empty() or not _feast.is_empty():
 		result[VEKH_SAVE_KEY] = {"blindside": _blindside.duplicate(true), "feast": _feast.duplicate(true)}
+	if not _table_fed.is_empty():
+		result[ANCESTRY_SAVE_KEY] = {"table_fed": _table_fed.duplicate(true)}
 	if not material.is_empty():
 		result[MATERIALS_SAVE_KEY] = material.to_dict()
 	if not _holds.is_empty():
@@ -6058,6 +6113,9 @@ func restore_class_resources(data: Dictionary) -> void:
 	if vekh is Dictionary:
 		_blindside = ((vekh as Dictionary).get("blindside", {}) as Dictionary).duplicate(true)
 		_feast = ((vekh as Dictionary).get("feast", {}) as Dictionary).duplicate(true)
+	var ancestry_state: Variant = data.get(ANCESTRY_SAVE_KEY, {})
+	if ancestry_state is Dictionary:
+		_table_fed = ((ancestry_state as Dictionary).get("table_fed", {}) as Dictionary).duplicate(true)
 	var impositions: Variant = data.get(IMPOSITIONS_SAVE_KEY, {})
 	if impositions is Dictionary:
 		for actor: BattleActor in allies + enemies:

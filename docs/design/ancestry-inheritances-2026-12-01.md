@@ -304,6 +304,35 @@ This kit is written so dragon encounters and the Wingward College have rules to 
 
 ---
 
+## 4a. Build status (branch `claude/ancestry-kits`)
+
+**Step 1 of 4, data and passives — built 2026-12-02.**
+
+- Kit table: `globals/ancestry/ancestry_kits.gd` (`AncestryKits`). Cultures: `ChargenData.CULTURES`.
+- Members carry `ancestry_id` and `culture_id`. A save from before them reads both out of `race`
+  and gains its people's Blood skill. The authored recruits get theirs the same way.
+- Blood: Kaan Brace, Vaerin Recall, Kes'reth Undertone (Weftkin Sounding and Vael's point were
+  already live).
+- Pattern: the attunement fizzle relief (forecast and commit), Kaan's shorter Burning,
+  Kes'reth's half Burning damage (rounded down, at least 1), Weftkin's The Table.
+- Kin: written once, through `Reputation.record`, when the player character is created. A
+  custom recruit's people move no standing.
+
+**Not built yet:**
+
+- Vaerin's The Fading (Shelved Years). It needs a spend choice in combat, so it comes with step 2.
+- Kaan's Weighted and Decaying rows. Combat applies neither Imposition yet; the rows take
+  effect when those Impositions are built.
+- Step 2: the five Signatures. Step 3: the culture picker (until then, a Vael is a Keeper and
+  a Kes'reth is Mirror-Veil). Step 4: Dom reactivity.
+
+**Found while building:**
+
+- Three Chapter 1 companions are of peoples with no ratified kit: Wyneth (Ghorr), Korrath
+  (Orthos) and Maura (Snarlin). They have an ancestry id and no kit. Asked in item 53.
+- Ash-Bound Kes'reth have no chargen likeness. The randomizer gives them a Mirror-Veil one.
+  Art belongs to item 28.
+
 ## 5. New plumbing this needs
 
 Already usable: `trained_skills`, `creation_bonus_points`, `apply_defining_effect`,

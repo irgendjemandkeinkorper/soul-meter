@@ -10,6 +10,8 @@ var _original_party: Array[PartyMember]
 var _original_flags: Dictionary
 var _original_custom_recruits: Array[PartyMember]
 var _original_skills: Dictionary
+## ACCEPT writes the hero's Kin priors (owner item 53) into the live ledger; restored after.
+var _original_reputation: Dictionary
 
 
 func before_test() -> void:
@@ -17,6 +19,7 @@ func before_test() -> void:
 	_original_flags = GameState.flags.duplicate(true)
 	_original_custom_recruits = GameState.custom_recruits.duplicate()
 	_original_skills = GameState.skills.duplicate(true)
+	_original_reputation = Reputation.to_dict()
 
 
 func after_test() -> void:
@@ -24,6 +27,7 @@ func after_test() -> void:
 	GameState.flags = _original_flags
 	GameState.custom_recruits = _original_custom_recruits
 	GameState.skills = _original_skills
+	Reputation.from_dict(_original_reputation)
 	UIManager.close_all()
 
 

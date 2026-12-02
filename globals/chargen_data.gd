@@ -20,22 +20,35 @@ const ATTRIBUTE_BUDGET := DramgidSchema.ATTRIBUTE_BUDGET
 ## delta is applied. The two traits that ARE mechanical in canon are data:
 ## `creation_bonus_points` (Vael: "extra skill point at creation") and `trained_skills`
 ## (Weftkin: "innate Weft-Sensing training" → sounding Trained).
+## `trained_skills` is also each kit's Blood (owner item 53, 2026-12-02: Kaan Brace, Vaerin
+## Recall, Kes'reth Undertone); the rest of the kit is `AncestryKits`. `culture_ids` lists the
+## CULTURES a people picks from; the first is the default until the picker lands.
 const ANCESTRIES: Array[Dictionary] = [
 	{"id": "vael", "name": "Vael", "leans": "Balanced", "lean_ids": [],
 		"trait": "Extra skill point at creation (generalist).",
-		"creation_bonus_points": 1, "trained_skills": []},
+		"creation_bonus_points": 1, "trained_skills": [], "culture_ids": ["keepers", "marchers"]},
 	{"id": "kaan", "name": "Kaan", "leans": "Muster / Grit", "lean_ids": ["muster", "grit"],
 		"trait": "Vulnerable to Mozh-adjacent effects; resistant to physical Discord.",
-		"creation_bonus_points": 0, "trained_skills": []},
+		"creation_bonus_points": 0, "trained_skills": ["brace"], "culture_ids": []},
 	{"id": "vaerin", "name": "Vaerin", "leans": "Reason / Intuition", "lean_ids": ["reason", "intuition"],
 		"trait": "Access to the Fading resource regardless of class.",
-		"creation_bonus_points": 0, "trained_skills": []},
+		"creation_bonus_points": 0, "trained_skills": ["recall"], "culture_ids": []},
 	{"id": "weftkin", "name": "Weftkin", "leans": "Intuition / Decorum", "lean_ids": ["intuition", "decorum"],
 		"trait": "Innate Weft-Sensing training (Sounding starts Trained).",
-		"creation_bonus_points": 0, "trained_skills": ["sounding"]},
+		"creation_bonus_points": 0, "trained_skills": ["sounding"], "culture_ids": []},
 	{"id": "kes-reth", "name": "Kes'reth (Mirror-Veil)", "leans": "Decorum / Grit", "lean_ids": ["decorum", "grit"],
 		"trait": "Mirrored Scars — once per encounter, spend vitality to negate one Discord-inflicted condition.",
-		"creation_bonus_points": 0, "trained_skills": []},
+		"creation_bonus_points": 0, "trained_skills": ["undertone"], "culture_ids": ["mirror-veil", "ash-bound"]},
+]
+
+## The cultures a people picks at creation (owner item 53, 2026-12-02). A Vael culture swaps
+## the kit's Kin; a Kes'reth culture swaps its Signature and the body they are born in.
+## `race` is the display string the member carries (the recruits' spelling).
+const CULTURES: Array[Dictionary] = [
+	{"id": "keepers", "ancestry_id": "vael", "name": "Keepers", "race": "Vael"},
+	{"id": "marchers", "ancestry_id": "vael", "name": "Marchers", "race": "Vael"},
+	{"id": "mirror-veil", "ancestry_id": "kes-reth", "name": "Mirror-Veil", "race": "Mirror-Veil Kes'reth"},
+	{"id": "ash-bound", "ancestry_id": "kes-reth", "name": "Ash-Bound", "race": "Ash-Bound Kes'reth"},
 ]
 
 ## The five worked-example Backgrounds (character-creation.md). Skill packages are set
@@ -160,6 +173,21 @@ static func ancestry_by_id(id: String) -> Dictionary:
 		if entry["id"] == id:
 			return entry
 	return {}
+
+
+static func culture_by_id(id: String) -> Dictionary:
+	for entry in CULTURES:
+		if entry["id"] == id:
+			return entry
+	return {}
+
+
+## The culture ids a people picks from, in table order (empty for a people with none).
+static func culture_ids_for(ancestry_id: String) -> PackedStringArray:
+	var ids := PackedStringArray()
+	for culture_id: Variant in ancestry_by_id(ancestry_id).get("culture_ids", []):
+		ids.append(str(culture_id))
+	return ids
 
 
 static func discipline_by_id(id: String) -> Dictionary:
