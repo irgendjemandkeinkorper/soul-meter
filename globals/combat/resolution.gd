@@ -92,6 +92,12 @@ static func accuracy_breakdown(context: Dictionary) -> Dictionary:
 			if injury_term is Dictionary:
 				modifiers.append({"id": "injury", "label": str((injury_term as Dictionary).get("label", "Injury")),
 					"percentage_points": int((injury_term as Dictionary).get("percentage_points", 0))})
+		# Ancestry Signature terms the controller lists (Greed for Truth, owner item 53).
+		for signature_term: Variant in context.get("signature_modifiers", []):
+			if signature_term is Dictionary:
+				var term := signature_term as Dictionary
+				modifiers.append({"id": str(term.get("id", "signature")), "label": str(term.get("label", "Signature")),
+					"percentage_points": int(term.get("percentage_points", 0))})
 	var raw := base
 	for modifier: Dictionary in modifiers:
 		raw += int(modifier["percentage_points"])
@@ -193,6 +199,15 @@ static func resolve(context: Dictionary) -> Dictionary:
 			fizzle_tone_relief = 0.0
 		fizzle_roll = _deterministic_fizzle_roll(context, ability_id, unit, target)
 		fizzled = fizzle_roll <= fizzle_percent
+	# Nole's Tense (owner item 53): a readied Vael rolls one failed roll again and keeps the new
+	# one. The fizzle comes first; a working that no longer fizzles can still reroll nothing else.
+	var rerolled: Dictionary = {}
+	var reroll_failure := bool(context.get("reroll_failure", false))
+	if fizzled and reroll_failure and not fizzle_overridden:
+		var first_fizzle := fizzle_roll
+		fizzle_roll = _deterministic_reroll(context, "fizzle", ability_id, unit, target)
+		fizzled = fizzle_roll <= fizzle_percent
+		rerolled = {"roll": "fizzle", "first": first_fizzle, "second": fizzle_roll}
 	# Second Casting (#285 slice 4): the resource offers to turn THIS fizzle into a success after
 	# the fact. Same context at forecast and commit, so both read the conversion.
 	var second_cast := false
@@ -204,6 +219,10 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var breath_before := maxi(int(unit.get("breath", 0)), 0)
 	var breath_spent := mini(breath_cost, breath_before) if is_spell else 0
 	var soul_overreach := maxi(breath_cost - breath_spent, 0) if is_spell else 0
+	# Vaerin's The Fading (owner item 53): a Shelved Year pays the overreach in place of Soul.
+	var fading_year := soul_overreach > 0 and bool(context.get("fading_year", false))
+	if fading_year:
+		soul_overreach = 0
 	var soul_before := maxf(float(context.get("soul_meter", 0.0)), 0.0)
 	if is_spell and soul_before < float(soul_overreach):
 		return _blocked(
@@ -252,6 +271,11 @@ static func resolve(context: Dictionary) -> Dictionary:
 		else:
 			hit_roll = _deterministic_hit_roll(context, ability_id, unit, target)
 			hit = hit_roll <= hit_chance
+			if not hit and reroll_failure and rerolled.is_empty():
+				var first_hit := hit_roll
+				hit_roll = _deterministic_reroll(context, "hit", ability_id, unit, target)
+				hit = hit_roll <= hit_chance
+				rerolled = {"roll": "hit", "first": first_hit, "second": hit_roll}
 	var critical := (
 		to_hit_enabled and hit and not fizzled and hit_roll > 0
 		and hit_roll <= critical_threshold(hit_chance)
@@ -598,6 +622,8 @@ static func resolve(context: Dictionary) -> Dictionary:
 		"casting_gate": casting_gate.duplicate(true),
 		"writes": writes,
 		"fizzle_overridden": fizzle_overridden,
+		"rerolled": rerolled,
+		"fading_year": fading_year,
 		"hidden_draw": draw_result,
 		"second_cast": second_cast,
 		"reveal": bool(context.get("reveal", false)),
@@ -727,6 +753,25 @@ static func _deterministic_injury_roll(
 	context: Dictionary, ability_id: String, unit: Dictionary, target: Dictionary
 ) -> int:
 	var key := "injury|%d|%d|%s|%s|%s|%s" % [
+		int(context.get("seed", 0)),
+		int(context.get("tick", 0)),
+		str(context.get("battle_id", "")),
+		ability_id,
+		str(unit.get("id", "")),
+		str(target.get("id", "")),
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(_fight_key(context, key))
+	return rng.randi_range(1, 100)
+
+
+## Nole's Tense: the second roll of a failed `roll` ("hit" or "fizzle"), keyed apart from the
+## first so forecast and commit agree on it.
+static func _deterministic_reroll(
+	context: Dictionary, roll: String, ability_id: String, unit: Dictionary, target: Dictionary
+) -> int:
+	var key := "nole|%s|%d|%d|%s|%s|%s|%s" % [
+		roll,
 		int(context.get("seed", 0)),
 		int(context.get("tick", 0)),
 		str(context.get("battle_id", "")),

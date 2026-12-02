@@ -356,6 +356,7 @@ func to_party_member() -> PartyMember:
 	member.race = race_display()
 	member.ancestry_id = ancestry_id
 	member.culture_id = culture_id
+	AncestryKits.apply_pattern_start(member)
 	member.char_class = ClassCatalog.display_class(class_id)
 	member.discipline = discipline_id
 	member.patron = str(class_entry.get("patron", ""))

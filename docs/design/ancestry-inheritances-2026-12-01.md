@@ -318,12 +318,41 @@ This kit is written so dragon encounters and the Wingward College have rules to 
 - Kin: written once, through `Reputation.record`, when the player character is created. A
   custom recruit's people move no standing.
 
+**Step 2 of 4, the Signatures — built 2026-12-02.**
+
+- Six commands (`data/combat/actions/80_*.tres` to `85_*.tres`), each with
+  `CombatAction.ancestry_signature`. Only the people (and culture) that owns one sees it; the
+  bar files it as "not in kit" for everyone else and gives it its own slot. Once a battle.
+- Nole's Tense, Cinder-Ink: readied for 0 AP on your turn, then fire by themselves (item 53 f).
+  Nole's Tense rolls a failed fizzle or to-hit roll again (`Resolution`, `reroll_failure`).
+  Cinder-Ink keeps a Guard from Unseat, an Aftertone or Tempo a foe's working strips, and pays
+  10% of maximum HP (at least 3); it does not fire if the price would kill.
+- Settle: spends every AP; +4 defense, no shove or pull, no Imposition (Burning, Soaked,
+  Blinded, Exposed are refused) until the Kaan's next turn.
+- Under charge time (every field fight), each action ends the turn. Settle then costs the
+  most an action can (60 charge), and the 0 AP Signatures cost no charge and keep the turn
+  (item 53 j).
+- Greed for Truth: the weakness scan plus a signature read on one enemy in sight; the
+  Vaerin's next attack on it gets +10 to-hit (a named term in the forecast).
+- Palm to Soil: tears the Veil and reads the signature of every enemy within 6; until the
+  Weftkin's next turn, an ally within 6 reads as "front" to any attacker (no flank, no Open Seam).
+- Mirrored Scars: 0 AP on your turn; pays 10% of maximum HP (at least 3) to remove one
+  Imposition, Burning first (item 53 g).
+- The Fading: `PartyMember.shelved_years` (saved; a Vaerin starts with 3, at most 5). The
+  first overreach of a battle is paid with a Year instead of Soul (item 53 h).
+- Mid-battle saves keep every Signature state under `__ancestry__`; Settle's defense is
+  re-derived on restore, never saved twice.
+- Radii in tiles go through `GridMetric.reach` (on hexes, 6 tiles is 12 hexes). The Table now
+  does the same.
+
 **Not built yet:**
 
-- Vaerin's The Fading (Shelved Years). It needs a spend choice in combat, so it comes with step 2.
+- Gaining a Shelved Year from a written record (Recall success on an authored lore object).
+- Nole's Tense on the Defining Strike's skill check (it covers to-hit and fizzle rolls).
+- The reaction half of Mirrored Scars ("when an Imposition lands on you").
 - Kaan's Weighted and Decaying rows. Combat applies neither Imposition yet; the rows take
   effect when those Impositions are built.
-- Step 2: the five Signatures. Step 3: the culture picker (until then, a Vael is a Keeper and
+- Step 3: the culture picker (until then, a Vael is a Keeper and
   a Kes'reth is Mirror-Veil). Step 4: Dom reactivity.
 
 **Found while building:**

@@ -46,6 +46,7 @@ const KITS: Dictionary = {
 		"attunement": "sul",
 		"pattern": "the_fading",
 		"fizzle_relief": {"sul": 5.0},
+		"shelved_years": {"start": 3, "max": 5},
 		"kin_priors": {"circle-of-readers": 10.0},
 		"kin_cause": "Born Vaerin",
 	},
@@ -72,6 +73,32 @@ const KITS: Dictionary = {
 		},
 	},
 }
+
+## Signature ids, as a command's `CombatAction.ancestry_signature` names them.
+const SIGNATURE_NOLES_TENSE := &"noles_tense"
+const SIGNATURE_SETTLE := &"settle"
+const SIGNATURE_GREED_FOR_TRUTH := &"greed_for_truth"
+const SIGNATURE_PALM_TO_SOIL := &"palm_to_soil"
+const SIGNATURE_MIRRORED_SCARS := &"mirrored_scars"
+const SIGNATURE_CINDER_INK := &"cinder_ink"
+## Signature numbers (TUNABLE): Settle's defense, Greed for Truth's to-hit, Palm to Soil's
+## radius in authored tiles (`GridMetric.reach` converts it on hexes).
+const SETTLE_DEFENSE := 4
+const GREED_TO_HIT := 10
+const PALM_RADIUS := 6
+## Reactions. Combat has no prompt between an enemy's roll and its result, so a reaction is
+## readied on your own turn for 0 AP and fires by itself at its first trigger. PROVISIONAL
+## reading of "reaction" (owner item 53).
+const READIED_SIGNATURES: Array[StringName] = [SIGNATURE_NOLES_TENSE, SIGNATURE_CINDER_INK]
+## The nine Impositions ("Discord", item 53 e). Combat applies four of them today.
+const IMPOSITIONS: Array[String] = [
+	"exposed", "overgrown", "soaked", "weighted", "blinded", "decaying", "burning", "muted", "shocked",
+]
+## The order Mirrored Scars takes an Imposition off when more than one holds: the one that
+## hurts first. PROVISIONAL.
+const SCARS_ORDER: Array[String] = [
+	"burning", "decaying", "blinded", "muted", "weighted", "shocked", "exposed", "overgrown", "soaked",
+]
 
 ## Vault people ids by the words a `race` string uses. Pre-kit saves and the authored
 ## recruits carry only a display string ("Ash-Bound Kes'reth", "Kaan Deepkin"); this reads the
@@ -202,3 +229,45 @@ static func record_kin_priors(member: PartyMember, reputation: Node) -> int:
 		reputation.record("player", faction, float(priors[faction]), cause)
 		written += 1
 	return written
+
+
+## The Signature a member's kit carries (`&""` with no kit).
+static func signature_of(member: PartyMember) -> StringName:
+	return StringName(str(member_kit(member).get("signature", "")))
+
+
+## True when this combatant may use `signature` at all: its people and culture carry it.
+static func carries_signature(actor: BattleActor, signature: StringName) -> bool:
+	return actor != null and not signature.is_empty() and signature_of(actor.source_member) == signature
+
+
+## The health a Kes'reth pays for a Signature: 10% of maximum HP, at least 3.
+static func signature_hp_cost(actor: BattleActor) -> int:
+	return 0 if actor == null else maxi(floori(actor.max_hp * 0.1), 3)
+
+
+## The Imposition Mirrored Scars would take off this combatant, or "" when none holds.
+static func scars_target(actor: BattleActor) -> String:
+	if actor == null:
+		return ""
+	for imposition_id: String in SCARS_ORDER:
+		if actor.impositions.has(imposition_id):
+			return imposition_id
+	return ""
+
+
+## Vaerin's The Fading: the Shelved Years a new member of this people starts with.
+static func starting_years(member: PartyMember) -> int:
+	return int((member_kit(member).get("shelved_years", {}) as Dictionary).get("start", 0))
+
+
+## The most Shelved Years this member can hold (0 for a people without The Fading).
+static func year_cap(member: PartyMember) -> int:
+	return int((member_kit(member).get("shelved_years", {}) as Dictionary).get("max", 0))
+
+
+## Sets a new member's Pattern resources (Vaerin: 3 Shelved Years). Safe on a legacy member.
+static func apply_pattern_start(member: PartyMember) -> void:
+	if member == null:
+		return
+	member.shelved_years = mini(maxi(member.shelved_years, starting_years(member)), maxi(year_cap(member), 0))

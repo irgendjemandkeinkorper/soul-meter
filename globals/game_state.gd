@@ -989,6 +989,7 @@ func _make_member(
 	member.ancestry_id = str(ancestry["ancestry_id"])
 	member.culture_id = str(ancestry["culture_id"])
 	AncestryKits.apply_blood(member)
+	AncestryKits.apply_pattern_start(member)
 	return member
 
 
