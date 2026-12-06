@@ -555,7 +555,12 @@ func test_command_tiles_show_glyphs_and_a_hover_card() -> void:
 	strike.mouse_entered.emit()
 	var card := bar.command_card_text()
 	assert_str(str(card.get("title", ""))).is_equal("Strike")
-	assert_str(str(card.get("stats", ""))).starts_with("%d AP" % _action("strike").ap_cost)
+	# #668: the card leads with the cost on the fight's own clock, the scheduler's own quote.
+	var mode := str(Battle.controller.snapshot().get("scheduler_mode", ""))
+	var quote := Battle.controller.scheduler.quote(Battle.controller.scheduler.active_actor(), _action("strike"))
+	var cost := ("%d AP" if mode == "ap_round" else "%d CT") % quote
+	assert_str(Battle.action_cost_text(_action("strike"))).is_equal(cost)
+	assert_str(str(card.get("stats", ""))).starts_with(cost)
 	assert_str(str(card.get("reach", ""))).contains("melee")
 	assert_str(str(card.get("effect", ""))).is_not_empty()
 	var card_node := bar.find_child("CommandCard", true, false) as Control

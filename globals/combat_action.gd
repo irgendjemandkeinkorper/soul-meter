@@ -131,7 +131,7 @@ static func from_context_row(row: Dictionary) -> CombatAction:
 
 
 func summary() -> String:
-	var costs: Array[String] = ["%d AP" % ap_cost]
+	var costs: Array[String] = [CombatRules.default_ct_text(self)]
 	if breath_cost > 0:
 		costs.append("%d Breath" % breath_cost)
 	if not is_zero_approx(soul_cost):

@@ -91,5 +91,23 @@ func charge_cost_for(action: CombatAction) -> int:
 	return clampi(converted, minimum_action_ct_cost, maximum_action_ct_cost)
 
 
+const DEFAULT_RULES_PATH := "res://data/combat/combat_rules.tres"
+static var _default_rules: CombatRules = null
+
+
+## The shipped ruleset, loaded once, for prices shown outside a fight (chargen, summaries).
+static func default_rules() -> CombatRules:
+	if _default_rules == null:
+		_default_rules = load(DEFAULT_RULES_PATH) as CombatRules
+	return _default_rules
+
+
+## #668: an action's cost outside a fight, as charge time prices it ("30 CT"). Every Chapter One
+## fight runs charge time since #655.
+static func default_ct_text(action: CombatAction) -> String:
+	var rules := default_rules()
+	return "%d CT" % (rules.charge_cost_for(action) if rules != null else 0)
+
+
 static func maximum_of(value: int, floor_value: int) -> int:
 	return maxi(value, floor_value)
