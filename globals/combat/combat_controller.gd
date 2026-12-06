@@ -215,6 +215,21 @@ const IMPOSITIONS_SAVE_KEY := "__impositions__"
 var _blindside: Dictionary = {}
 var _feast: Dictionary = {}
 const VEKH_SAVE_KEY := "__vekh__"
+## Ancestry Inheritances (owner item 53): per-battle kit state. `_table_fed` is combat id → the
+## round a Weftkin last regained Breath from The Table (once per round).
+var _table_fed: Dictionary = {}
+## Signatures (once a battle). `_signature_used`: combat id → the Signature it spent.
+## `_signature_ready`: combat id → a readied reaction waiting on its trigger. `_settled` and
+## `_palm_wards`: combat ids whose Settle or Palm to Soil holds until their next turn.
+## `_greed_marks`: combat id → the enemy its next attack reads with Greed for Truth.
+## `_fading_spent`: combat ids that paid an overreach with a Shelved Year this battle.
+var _signature_used: Dictionary = {}
+var _signature_ready: Dictionary = {}
+var _settled: Dictionary = {}
+var _palm_wards: Dictionary = {}
+var _greed_marks: Dictionary = {}
+var _fading_spent: Dictionary = {}
+const ANCESTRY_SAVE_KEY := "__ancestry__"
 ## Physical material on the board (yard timber, stone control): reaction-matrix step 1.
 var material := MaterialField.new()
 const MATERIALS_SAVE_KEY := "__materials__"
@@ -479,11 +494,19 @@ func start(
 	_refrain_uses.clear()
 	_blindside.clear()
 	_feast.clear()
+	_table_fed.clear()
+	_signature_used.clear()
+	_signature_ready.clear()
+	_settled.clear()
+	_palm_wards.clear()
+	_greed_marks.clear()
+	_fading_spent.clear()
 	material.reset()
 	_holds.clear()
 	_locked_intents.clear()
 	for combatant: BattleActor in allies + enemies:
 		combatant.impositions.clear()
+		combatant.signature_defense_bonus = 0
 	_assign_combat_ids(allies, &"ally", encounter_id)
 	_assign_combat_ids(enemies, &"enemy", encounter_id)
 	_admission_ordinal = {&"ally": allies.size(), &"enemy": enemies.size()}
@@ -708,6 +731,10 @@ func query_action_for(
 		)
 		if not command_refusal.is_empty():
 			return _kit_blocked(command_refusal)
+	if not action.ancestry_signature.is_empty():
+		var signature_gate := _query_signature(actor, action)
+		if not bool(signature_gate.get("allowed", false)):
+			return signature_gate
 	if action.requires_ally_target():
 		if target == null or not target.is_alive() or not _friends_of(actor).has(target):
 			return _blocked(&"no_target", "%s requires an explicit living ally target." % action.display_name, {"type": &"living_ally"})
@@ -843,6 +870,7 @@ func _commit_for(
 	committed_action = CalledShot.priced_action(
 		committed_action, StringName(str(options.get("aim_location", "")))
 	)
+	committed_action = _priced_signature_action(actor, committed_action)
 	var commit_result := scheduler.commit(actor, committed_action)
 	if not bool(commit_result.get("allowed", false)):
 		# query_action() already validated affordability via the same gate, so this is a
@@ -1237,7 +1265,7 @@ func _price_reachable(actor: BattleActor, raw_budget: int) -> Array[Dictionary]:
 	if scheduler != null and not bool(scheduler.can_act(actor).get("allowed", false)):
 		_last_reach_stamp = {"board_free": true}
 		return reachable
-	var ct_budget := int(float(raw_budget) / CombatInjury.move_cost_multiplier(actor))
+	var ct_budget := int(float(raw_budget) / maxf(_move_cost_multiplier(actor), 0.01))
 	# Every quote below starts from the actor's cell: one shared search, not one per cell (#282).
 	var memo := battlefield.has_method("begin_path_memo")
 	if memo:
@@ -1666,6 +1694,7 @@ static func calculate_damage(
 			"last_cast_element": attacker.last_cast_element,
 			"hit": bool(attacker.defining_effects.get("hit", false)),
 		}
+	unit_context.merge(arms_terms(attacker))
 	if resolution_context.has("weakness_id"):
 		unit_context["weakness_id"] = resolution_context["weakness_id"]
 		unit_context["weakness"] = resolution_context.get("weakness", {}).duplicate(true)
@@ -1787,6 +1816,7 @@ func _drive_scheduler() -> void:
 		if not is_continuation:
 			release_accord_context(actor)
 			_pay_hold_upkeep(actor)
+			_expire_signature_holds(actor)
 			if not bool(scheduler.can_act(actor).get("allowed", false)):
 				_last_turn_actor = actor
 				continue
@@ -2350,7 +2380,7 @@ func _enemy_position_score(
 func _enemy_move_budget(actor: BattleActor) -> int:
 	return int(
 		float(rules.maximum_action_ct_cost if rules != null else 0)
-		/ CombatInjury.move_cost_multiplier(actor)
+		/ maxf(_move_cost_multiplier(actor), 0.01)
 	)
 
 
@@ -2551,7 +2581,7 @@ func _quote_move(
 		"ap_cost": priced_action.ap_cost,
 		"ct_cost": priced_action.ct_cost,
 		"affordability": _can_afford(actor, priced_action),
-		"modifiers": CombatInjury.move_cost_modifiers(actor),
+		"modifiers": _move_cost_modifiers(actor),
 	}
 	if in_pass:
 		_move_quotes[key] = quote
@@ -2561,7 +2591,21 @@ func _quote_move(
 func _injured_move_ct(actor: BattleActor, path_ct: int) -> int:
 	if actor == null:
 		return path_ct
-	return maxi(1, ceili(float(path_ct) * CombatInjury.move_cost_multiplier(actor)))
+	return maxi(1, ceili(float(path_ct) * _move_cost_multiplier(actor)))
+
+
+## Injuries and the Discipline's footwork (S4) price a path together; NPCs pay the same rule.
+func _move_cost_modifiers(actor: BattleActor) -> Array[Dictionary]:
+	var modifiers := CombatInjury.move_cost_modifiers(actor)
+	modifiers.append_array(DisciplineProfile.move_cost_modifiers(actor))
+	return modifiers
+
+
+func _move_cost_multiplier(actor: BattleActor) -> float:
+	var percent := 0
+	for modifier: Dictionary in _move_cost_modifiers(actor):
+		percent += int(modifier["percent"])
+	return maxf(0.0, 1.0 + float(percent) / 100.0)
 
 
 func _apply_action(
@@ -2611,7 +2655,8 @@ func _apply_action(
 			result["outcome_id"] = action.outcome_id
 			result["message"] = "%s chooses %s." % [actor.display_name, action.display_name]
 		CombatAction.Kind.PASS:
-			pass
+			if not action.ancestry_signature.is_empty():
+				result.merge(_apply_signature(actor, target, action), true)
 	if action.kind != CombatAction.Kind.RESOLUTION:
 		if action.balance_shift != 0:
 			_change_balance(action.balance_shift, actor)
@@ -2787,6 +2832,12 @@ func _fizzle_context(actor: BattleActor, options: Dictionary, elements: Array = 
 		and not elements.is_empty()
 	):
 		context["tone_bonus"] = skill_check_service.tone_bonus_for(actor.source_member, elements)
+	# Ancestry Inheritances (owner item 53): the caster's Pattern attunement takes points off
+	# the fizzle. Caster side only; the actor's target-side `element_id` is never set by it.
+	if actor.source_member != null and not context.has("ancestry_relief") and not elements.is_empty():
+		var relief := AncestryKits.fizzle_relief(actor.source_member, elements)
+		if relief > 0.0:
+			context["ancestry_relief"] = relief
 	return context
 
 
@@ -2895,6 +2946,9 @@ func _apply_resolution_writes(
 	apply_tile_writes: bool = true,
 	cause: StringName = &"attack",
 ) -> void:
+	# Cinder-Ink (owner item 53): holders whose Aftertone a foe's write failed to strip; the
+	# matching `aftertone_spent` is then not counted either.
+	var kept_by_ink: Dictionary = {}
 	for write: Dictionary in resolution.get("writes", []):
 		match StringName(write.get("kind", "")):
 			&"hp":
@@ -2936,15 +2990,28 @@ func _apply_resolution_writes(
 				actor.breath = int(write.get("after", actor.breath))
 			&"aftertones":
 				var aftertone_actor := _actor_by_id(str(write.get("target_id", actor.combat_id)))
-				if aftertone_actor != null:
+				if (
+					aftertone_actor != null
+					and _aftertone_writes(write, aftertone_actor.aftertones).size() < aftertone_actor.aftertones.size()
+					and _cinder_ink_keeps(aftertone_actor, actor, "aftertone")
+				):
+					kept_by_ink[String(aftertone_actor.combat_id)] = true
+				elif aftertone_actor != null:
 					var removed := maxi(0, aftertone_actor.aftertones.size() - _aftertone_writes(write, aftertone_actor.aftertones).size())
 					aftertone_actor.aftertones = _aftertone_writes(write, aftertone_actor.aftertones)
 					spent_aftertones += removed
 			&"tempo":
 				var tempo_actor := _actor_by_id(str(write.get("target_id", actor.combat_id)))
-				if tempo_actor != null:
+				if (
+					tempo_actor != null and int(write.get("after", tempo_actor.tempo)) < tempo_actor.tempo
+					and _cinder_ink_keeps(tempo_actor, actor, "tempo")
+				):
+					pass
+				elif tempo_actor != null:
 					tempo_actor.tempo = int(write.get("after", tempo_actor.tempo))
 			&"aftertone_spent":
+				if kept_by_ink.has(str(write.get("target_id", ""))):
+					continue
 				spent_aftertones += int(write.get("count", 1))
 				if write.has("consumed"):
 					_check_holds("consumed")
@@ -3010,6 +3077,287 @@ func _notify_combatant_fell(target_id: StringName) -> void:
 	_check_holds()
 	for observer: BattleActor in allies + enemies:
 		_class_resource_of(observer).on_combatant_fell(target_id)
+	_feed_the_table(target_id)
+
+
+## Weftkin's The Table (owner item 53): when any creature falls within the kit's radius, a
+## living Weftkin regains Breath, at most once per round. "Everything is food for what comes
+## next." A full Breath pool gains nothing and does not use the round.
+func _feed_the_table(fallen_id: StringName) -> void:
+	var fallen := _actor_by_id(String(fallen_id))
+	var at: Variant = _actor_cell(fallen)
+	if not (at is Vector2i):
+		return
+	for observer: BattleActor in allies + enemies:
+		if observer == fallen or not observer.is_alive():
+			continue
+		var table := AncestryKits.breath_on_nearby_fall(observer)
+		if table.is_empty():
+			continue
+		var key := String(observer.combat_id)
+		if int(_table_fed.get(key, -1)) == round_number:
+			continue
+		var here: Variant = _actor_cell(observer)
+		if not (here is Vector2i):
+			continue
+		if GridMetric.distance(here as Vector2i, at as Vector2i) > GridMetric.reach(int(table.get("radius", 0))):
+			continue
+		if _restore_breath(observer, observer, int(table.get("amount", 0))) > 0:
+			_table_fed[key] = round_number
+
+
+## Ancestry Signatures (owner item 53): who may use one, and whether it is still unspent. A
+## combatant of another people gets `not_your_people`, which the bar treats as "not in kit".
+func _query_signature(actor: BattleActor, action: CombatAction) -> Dictionary:
+	var signature := String(action.ancestry_signature)
+	if not AncestryKits.carries_signature(actor, action.ancestry_signature):
+		return _blocked(
+			&"not_your_people", "%s is not %s's Signature." % [action.display_name, actor.display_name],
+			{"type": &"ancestry_signature", "signature": signature},
+		)
+	var key := String(actor.combat_id)
+	if str(_signature_ready.get(key, "")) == signature:
+		return _blocked(
+			&"signature_readied", "%s is readied; it fires by itself." % action.display_name,
+			{"type": &"signature_trigger", "signature": signature},
+		)
+	if _signature_used.has(key):
+		return _blocked(
+			&"signature_spent", "%s has already used %s this battle." % [actor.display_name, action.display_name],
+			{"type": &"once_per_battle", "signature": signature},
+		)
+	if action.ancestry_signature == AncestryKits.SIGNATURE_MIRRORED_SCARS:
+		if AncestryKits.scars_target(actor).is_empty():
+			return _blocked(
+				&"no_imposition", "No Imposition holds on %s." % actor.display_name, {"type": &"imposition"}
+			)
+		var cost := AncestryKits.signature_hp_cost(actor)
+		if actor.hp <= cost:
+			return _blocked(
+				&"hp", "%s costs %d HP; %s has %d." % [action.display_name, cost, actor.display_name, actor.hp],
+				{"type": &"hp", "minimum": cost + 1},
+			)
+	return _allowed()
+
+
+## Settle spends every AP the actor still holds (at least its authored 1). Under charge time,
+## where every action ends the turn, it costs the most an action can (PROVISIONAL, item 53 j):
+## the longest wait, and the hold lasts until that later turn.
+func _priced_signature_action(actor: BattleActor, action: CombatAction) -> CombatAction:
+	if action == null or action.ancestry_signature != AncestryKits.SIGNATURE_SETTLE:
+		return action
+	var priced := action.duplicate(true) as CombatAction
+	priced.ap_cost = maxi(actor.action_points, maxi(action.ap_cost, 1))
+	if rules != null:
+		priced.ct_cost = rules.maximum_action_ct_cost
+	return priced
+
+
+func _apply_signature(actor: BattleActor, target: BattleActor, action: CombatAction) -> Dictionary:
+	var key := String(actor.combat_id)
+	var signature := action.ancestry_signature
+	var out := {"signature": String(signature)}
+	if AncestryKits.READIED_SIGNATURES.has(signature):
+		_signature_ready[key] = String(signature)
+		out["readied"] = true
+		out["message"] = "%s readies %s." % [actor.display_name, action.display_name]
+		_emit_event(&"signature_readied", actor, null, out.duplicate(true))
+		return out
+	_signature_used[key] = String(signature)
+	if signature == AncestryKits.SIGNATURE_SETTLE:
+		_settled[key] = true
+		actor.signature_defense_bonus = AncestryKits.SETTLE_DEFENSE
+		out["defense_bonus"] = AncestryKits.SETTLE_DEFENSE
+		out["message"] = "%s settles: +%d defense, cannot be moved, and no Imposition holds until %s's next turn." % [
+			actor.display_name, AncestryKits.SETTLE_DEFENSE, actor.display_name,
+		]
+	elif signature == AncestryKits.SIGNATURE_GREED_FOR_TRUTH:
+		_discover_by_scan(target)
+		out["revealed"] = _reveal_signature(actor, target)
+		_greed_marks[key] = String(target.combat_id)
+		var read := {
+			"target_id": String(target.combat_id),
+			"element": String(target.element_id),
+			"resists": Array(_scanned_resistances(target)),
+			"weaknesses": Array(_scanned_weaknesses(target)),
+		}
+		out["read"] = read
+		out["message"] = "%s reads %s. Attunement: %s. Resists: %s. Weaknesses: %s." % [
+			actor.display_name, target.display_name,
+			_listed([String(target.element_id).capitalize()] if not target.element_id.is_empty() else []),
+			_listed(read["resists"]), _listed(read["weaknesses"]),
+		]
+	elif signature == AncestryKits.SIGNATURE_PALM_TO_SOIL:
+		var revealed: Array[String] = []
+		var here: Variant = _actor_cell(actor)
+		for foe: BattleActor in _living(_foes_of(actor)):
+			var there: Variant = _actor_cell(foe)
+			if here is Vector2i and there is Vector2i and GridMetric.distance(
+				here as Vector2i, there as Vector2i
+			) <= GridMetric.reach(AncestryKits.PALM_RADIUS):
+				_reveal_signature(actor, foe)
+				revealed.append(String(foe.combat_id))
+		_palm_wards[key] = true
+		out["revealed"] = revealed
+		out["message"] = "%s lays a palm to the soil: %d %s read. Allies within %s cannot be flanked until %s's next turn." % [
+			actor.display_name, revealed.size(), "enemy" if revealed.size() == 1 else "enemies",
+			GridMetric.steps_text(GridMetric.reach(AncestryKits.PALM_RADIUS)), actor.display_name,
+		]
+	elif signature == AncestryKits.SIGNATURE_MIRRORED_SCARS:
+		var removed := AncestryKits.scars_target(actor)
+		var cost := AncestryKits.signature_hp_cost(actor)
+		actor.impositions.erase(removed)
+		actor.hp = maxi(actor.hp - cost, 1)
+		out["removed"] = removed
+		out["hp_paid"] = cost
+		out["message"] = "%s pays %d HP to the mirror; %s is gone." % [
+			actor.display_name, cost, removed.capitalize(),
+		]
+	_emit_event(&"signature_used", actor, target, out.duplicate(true))
+	return out
+
+
+static func _listed(names: Array) -> String:
+	var words := PackedStringArray()
+	for name: Variant in names:
+		words.append(str(name))
+	return "none" if words.is_empty() else ", ".join(words)
+
+
+## "Until your next turn" ends here: Settle's defense and hold, Palm to Soil's flank ward.
+func _expire_signature_holds(actor: BattleActor) -> void:
+	var key := String(actor.combat_id)
+	if _settled.erase(key):
+		actor.signature_defense_bonus = 0
+		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_SETTLE)})
+	if _palm_wards.erase(key):
+		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_PALM_TO_SOIL)})
+
+
+## Settle: no Imposition can be applied to a settled combatant. `{}` lets it land; otherwise
+## the refusal is the apply call's outcome (`applied` false).
+func _imposition_refused(target: BattleActor, imposition_id: String, source_id: StringName) -> Dictionary:
+	if target == null or not _settled.has(String(target.combat_id)):
+		return {}
+	var refused := {
+		"applied": false, "refreshed": false, "reason": "settled", "imposition_id": imposition_id,
+	}
+	_emit_event(&"imposition_refused", _actor_by_id(source_id), target, refused)
+	return refused
+
+
+## Palm to Soil: a target within the radius of a warding friend (itself included) cannot be
+## flanked.
+func _flank_warded(target: BattleActor) -> bool:
+	if target == null or _palm_wards.is_empty():
+		return false
+	var at: Variant = _actor_cell(target)
+	if not (at is Vector2i):
+		return false
+	for holder: BattleActor in _friends_of(target):
+		if holder == null or not holder.is_alive() or not _palm_wards.has(String(holder.combat_id)):
+			continue
+		var here: Variant = _actor_cell(holder)
+		if here is Vector2i and GridMetric.distance(
+			here as Vector2i, at as Vector2i
+		) <= GridMetric.reach(AncestryKits.PALM_RADIUS):
+			return true
+	return false
+
+
+## The Signature terms a resolution reads. Same call at forecast and commit, so both agree:
+## Greed for Truth's to-hit, a readied Nole's Tense, and a Shelved Year for an overreach.
+func _add_signature_terms(context: Dictionary, actor: BattleActor, target: BattleActor) -> void:
+	var key := String(actor.combat_id)
+	if str(_greed_marks.get(key, "")) == String(target.combat_id):
+		context["signature_modifiers"] = [{
+			"id": "greed_for_truth", "label": "Greed for Truth",
+			"percentage_points": AncestryKits.GREED_TO_HIT,
+		}]
+	if str(_signature_ready.get(key, "")) == String(AncestryKits.SIGNATURE_NOLES_TENSE):
+		context["reroll_failure"] = true
+	if _fading_ready(actor):
+		context["fading_year"] = true
+
+
+## Vaerin's The Fading: once a battle, a Shelved Year pays an overreach in place of Soul.
+func _fading_ready(actor: BattleActor) -> bool:
+	if actor == null or actor.source_member == null or not _pays_soul(actor):
+		return false
+	if _fading_spent.has(String(actor.combat_id)):
+		return false
+	return AncestryKits.year_cap(actor.source_member) > 0 and actor.source_member.shelved_years > 0
+
+
+## After an attack or working commits: spends a Nole's Tense that rolled again, a Greed for
+## Truth mark the attack used, and the Shelved Year that paid an overreach. Returns the words
+## the log line adds ("" when none applied).
+func _settle_signature_rolls(actor: BattleActor, pending_hits: Array[Dictionary]) -> String:
+	var key := String(actor.combat_id)
+	var notes := PackedStringArray()
+	var reroll: Dictionary = {}
+	var year_paid := false
+	for pending: Dictionary in pending_hits:
+		var resolved: Dictionary = pending["resolution"]
+		if reroll.is_empty():
+			reroll = (resolved.get("rerolled", {}) as Dictionary).duplicate(true)
+		year_paid = year_paid or bool(resolved.get("fading_year", false))
+		if str(_greed_marks.get(key, "")) == String((pending["target"] as BattleActor).combat_id):
+			_greed_marks.erase(key)
+	if not reroll.is_empty() and str(_signature_ready.get(key, "")) == String(AncestryKits.SIGNATURE_NOLES_TENSE):
+		_signature_ready.erase(key)
+		_signature_used[key] = String(AncestryKits.SIGNATURE_NOLES_TENSE)
+		var fired := {"signature": String(AncestryKits.SIGNATURE_NOLES_TENSE), "rerolled": reroll}
+		_emit_event(&"signature_fired", actor, null, fired)
+		notes.append("Nole's Tense: the failed %s roll is rolled again (%d, then %d)." % [
+			str(reroll.get("roll", "")), int(reroll.get("first", 0)), int(reroll.get("second", 0)),
+		])
+	if year_paid and _fading_ready(actor):
+		_fading_spent[key] = true
+		actor.source_member.shelved_years = maxi(actor.source_member.shelved_years - 1, 0)
+		_emit_event(&"shelved_year_spent", actor, null, {"years": actor.source_member.shelved_years})
+		notes.append("A Shelved Year pays the overreach; %d %s left." % [
+			actor.source_member.shelved_years, "remains" if actor.source_member.shelved_years == 1 else "remain",
+		])
+	return " ".join(notes)
+
+
+## Ash-Bound's Cinder-Ink: a readied holder keeps what a foe's effect would strip (`what`:
+## "guard", "aftertone", "tempo") and pays 10% of maximum HP. It does not fire when the payment
+## would leave the holder at 0.
+func _cinder_ink_keeps(holder: BattleActor, source: BattleActor, what: String) -> bool:
+	if holder == null or source == null or not _foes_of(holder).has(source):
+		return false
+	var key := String(holder.combat_id)
+	if str(_signature_ready.get(key, "")) != String(AncestryKits.SIGNATURE_CINDER_INK):
+		return false
+	var cost := AncestryKits.signature_hp_cost(holder)
+	if holder.hp <= cost:
+		return false
+	holder.hp -= cost
+	_signature_ready.erase(key)
+	_signature_used[key] = String(AncestryKits.SIGNATURE_CINDER_INK)
+	_emit_event(&"signature_fired", holder, source, {
+		"signature": String(AncestryKits.SIGNATURE_CINDER_INK), "kept": what, "hp_paid": cost,
+		"message": "%s's Cinder-Ink holds: the %s stays, for %d HP." % [holder.display_name, what.capitalize().to_lower(), cost],
+	})
+	return true
+
+
+## The Signature state presentation reads for one combatant.
+func signature_state(actor: BattleActor) -> Dictionary:
+	if actor == null:
+		return {}
+	var key := String(actor.combat_id)
+	return {
+		"signature": String(AncestryKits.signature_of(actor.source_member)),
+		"used": _signature_used.has(key),
+		"readied": str(_signature_ready.get(key, "")),
+		"settled": _settled.has(key),
+		"warding": _palm_wards.has(key),
+		"greed_target": str(_greed_marks.get(key, "")),
+		"year_spent": _fading_spent.has(key),
+	}
 
 
 func _game_state() -> Node:
@@ -3091,11 +3439,15 @@ func _resolve_attack(
 				"cover_bonus": int(terms["cover_bonus"]),
 				"flank_bonus": int(terms["flank_bonus"]),
 			})
+	var message := _attack_message(actor, target, action, committed_resolution, total_damage)
+	var signature_note := _settle_signature_rolls(actor, pending_hits)
+	if not signature_note.is_empty():
+		message = "%s %s" % [message, signature_note]
 	return {
 		"damage": total_damage,
 		"resolution": committed_resolution,
 		"positioning": positional_results,
-		"message": _attack_message(actor, target, action, committed_resolution, total_damage),
+		"message": message,
 	}
 
 
@@ -3110,6 +3462,43 @@ func _attack_message(
 	if bool(resolution.get("critical", false)):
 		return "%s uses %s: critical hit for %d damage." % [actor.display_name, action.display_name, damage]
 	return "%s uses %s for %d damage." % [actor.display_name, action.display_name, damage]
+
+
+## Calling and measures S3 (F3c §4.1): the Kit's ARMS skill for a weapon attack, as
+## `{"arms_percent", "arms_label"}`; {} for a unit without one (enemies, authored companions,
+## a member whose attributes were never set), which therefore hits as every fight did before.
+## `service` is the controller's SkillCheckService; the static legacy path finds the autoload
+## through the tree, and with none (a `--script` harness) the term is left out.
+static func arms_terms(actor: BattleActor, service: SkillCheckService = null) -> Dictionary:
+	var member := actor.source_member if actor != null else null
+	if member == null or member.kit_weapon_skill.is_empty() or member.attributes.is_empty():
+		return {}
+	if service == null:
+		var main_loop := Engine.get_main_loop()
+		if main_loop is SceneTree:
+			service = (main_loop as SceneTree).root.get_node_or_null("SkillCheck") as SkillCheckService
+	if service == null:
+		return {}
+	var percent := service.preview(member.kit_weapon_skill, member)
+	return {
+		"arms_percent": percent,
+		"arms_label": "%s %d%%" % [DramgidSchema.skill_label(member.kit_weapon_skill), roundi(percent)],
+	}
+
+
+## Owner item 51 (e), 2026-12-06: Decorum's Consonance scales spell power. A spell from a member
+## with measures deals +CONSONANCE_PER_POINT damage per Decorum point above
+## CONSONANCE_BASELINE (PROVISIONAL); none below it. Enemies and authored companions, who carry
+## no member measures, cast as before.
+const CONSONANCE_BASELINE := 3
+const CONSONANCE_PER_POINT := 1
+
+
+static func consonance_bonus(actor: BattleActor) -> int:
+	var member := actor.source_member if actor != null else null
+	if member == null or member.attributes.is_empty():
+		return 0
+	return maxi(actor.attribute_value(&"decorum") - CONSONANCE_BASELINE, 0) * CONSONANCE_PER_POINT
 
 
 ## #209 forecast parity: the same Resolution context an actual strike will use — same
@@ -3185,6 +3574,12 @@ func forecast_context(
 		ability_context["breath_cost"] = action.breath_cost
 	if action.no_damage:
 		ability_context["no_damage"] = true
+	# A weapon attack is the branch whose power is the actor's attack: no spell, no cast.
+	var weapon_terms := arms_terms(actor, skill_check_service) if not ability_context.has("is_spell") else {}
+	if ability_context.has("is_spell"):
+		var consonance := consonance_bonus(actor)
+		if consonance > 0:
+			ability_context["consonance_bonus"] = consonance
 	var target_height := 0
 	var target_position: Dictionary = battlefield.describe_position(battlefield.position_of(target))
 	if target_position.has("elevation"):
@@ -3210,7 +3605,7 @@ func forecast_context(
 			"concealed": concealed_until_round >= round_number and actor.side == concealed_side,
 			"last_cast_element": actor.last_cast_element,
 			"hit": bool(actor.defining_effects.get("hit", false)),
-		},
+		}.merged(weapon_terms),
 		"ability": ability_context,
 		"target": {
 			"id": String(target.combat_id),
@@ -3227,6 +3622,7 @@ func forecast_context(
 		"weather": positional_context.get("weather", weather.to_dict()),
 		"facing": positional_context.get("facing", {}),
 		"height_advantage_steps": int(positional_context.get("height_advantage_steps", 0)),
+		"hush_tax": (positional_context.get("hush_tax", {}) as Dictionary).duplicate(),
 		"to_hit_enabled": not positional_context.is_empty(),
 		# Only the player's side spends the Gauge; a class-kit enemy has none, so it cannot
 		# overreach past its Breath.
@@ -3290,10 +3686,17 @@ func forecast_context(
 		injury_modifiers.append_array(CombatInjury.sight_accuracy_modifiers(actor))
 	if not injury_modifiers.is_empty():
 		context["attacker_injury_modifiers"] = injury_modifiers
+	# S4: the Thamshaper's footing, signed so a foe attacking up at one pays it too.
+	if bool(context.get("to_hit_enabled", false)) and battlefield.has_method("elevation_delta"):
+		var footing := DisciplineProfile.footing_modifiers(
+			actor, target, -int(battlefield.call("elevation_delta", actor, target)))
+		if not footing.is_empty():
+			context["discipline_accuracy_modifiers"] = footing
 	if not aim_location.is_empty():
 		context["aim"] = _query_aim(actor, target, action, aim_location)
 		if bool(context["aim"].get("allowed", false)) and context["aim"].has("injury"):
 			context["injury"] = (context["aim"]["injury"] as Dictionary).duplicate(true)
+	_add_signature_terms(context, actor, target)
 	return context
 
 
@@ -3319,10 +3722,18 @@ func forecast_action(
 	if not bool(gate.get("allowed", false)):
 		return gate
 	if not action.class_resource_action.is_empty():
+		var description := action.description
+		var commander := active_actor()
+		if commander != null and commander.class_resource != null:
+			# Calling and measures S1: the authored text names the B11 number; say what this
+			# actor's patron measure makes of it.
+			var note := commander.class_resource.command_note(action.class_resource_action)
+			if not note.is_empty():
+				description = "%s %s" % [description, note]
 		return _allowed({
 			"action_id": action.id, "class_command": true,
 			"ap_cost": action.ap_cost, "ct_cost": action.ct_cost, "soul_cost": action.soul_cost,
-			"damage": 0, "description": action.description,
+			"damage": 0, "description": description,
 		})
 	var actor := active_actor()
 	if gate.has("object"):
@@ -3367,6 +3778,7 @@ func forecast_action(
 			"damage_on_hit": _forecast_damage_on_hit(gate["context"], target),
 			"fizzle_percent": float(card_resolution.get("fizzle_percent", 0.0)),
 			"fizzle_tone_relief": float(card_resolution.get("fizzle_tone_relief", 0.0)),
+			"hush_fizzle_tax": float(card_resolution.get("hush_fizzle_tax", 0.0)),
 			"fizzle_resonance": float(card_resolution.get("fizzle_resonance", 0.0)),
 			"breath_cost": action.breath_cost,
 			"soul_cost": float(gate.get("soul_cost", 0.0)),
@@ -3385,6 +3797,7 @@ func forecast_action(
 			"damage_on_hit": _forecast_damage_on_hit(gate["context"], target),
 			"fizzle_percent": float(cast_resolution.get("fizzle_percent", 0.0)),
 			"fizzle_tone_relief": float(cast_resolution.get("fizzle_tone_relief", 0.0)),
+			"hush_fizzle_tax": float(cast_resolution.get("hush_fizzle_tax", 0.0)),
 			"fizzle_resonance": float(cast_resolution.get("fizzle_resonance", 0.0)),
 			"breath_cost": int(gate.get("breath_cost", 0)),
 			"soul_cost": float(gate.get("soul_cost", 0.0)),
@@ -3505,8 +3918,9 @@ func _positional_terms(actor: BattleActor, target: BattleActor) -> Dictionary:
 	var flank_bonus := battlefield.flank_bonus(actor, target)
 	if not positional_context.is_empty():
 		flank_bonus = 0
-	if LightField.is_blinded(actor):
+	if LightField.is_blinded(actor) or _flank_warded(target):
 		# PROVISIONAL Blinded: the attacker cannot read a facing, so no flank or facing edge.
+		# Palm to Soil (owner item 53): a warded target cannot be flanked; it reads as front.
 		flank_bonus = 0
 		if not positional_context.is_empty():
 			positional_context = positional_context.duplicate(true)
@@ -3547,12 +3961,31 @@ func _positional_resolution_context(actor: BattleActor, target: BattleActor) -> 
 		"source_tile": _tile_context(actor_position["cell"] as Vector2i),
 		"target_tile": _tile_context(target_position["cell"] as Vector2i),
 		"weather": weather.to_dict(),
+		# Owner item 51 (d): a caster standing in any Hushwarden's field pays its tax.
+		"hush_tax": _hush_tax_at(actor_position["cell"] as Vector2i),
 	}
 
 
+func _hush_tax_at(cell: Vector2i) -> Dictionary:
+	var tax := DisciplineProfile.hush_tax(cell, allies, battlefield)
+	if tax.is_empty():
+		tax = DisciplineProfile.hush_tax(cell, enemies, battlefield)
+	return tax
+
+
+## A cell's terrain for resolution. Inside a Hushwarden's field (DisciplineProfile, S4) the
+## copy is hushed; the board's own TileState is never written.
 func _tile_context(cell: Vector2i) -> Dictionary:
 	var tile := tile_state_at(cell)
-	return tile.to_dict() if tile != null else {}
+	if tile == null:
+		return {}
+	var data := tile.to_dict()
+	if not bool(data.get("hush", false)) and (
+		DisciplineProfile.is_hushed(cell, allies, battlefield)
+		or DisciplineProfile.is_hushed(cell, enemies, battlefield)
+	):
+		data["hush"] = true
+	return data
 
 
 func _resolve_defining_strike(
@@ -4110,6 +4543,8 @@ func _attach_class_resources(group: Array[BattleActor]) -> void:
 			var patron: String = actor.source_member.patron if actor.source_member != null else ""
 			actor.class_resource = ClassResourceRegistry.for_patron(patron)
 			if actor.source_member != null:
+				# The patron measure first: a perk that seeds a start value reads the raised cap.
+				actor.class_resource.apply_measure(ClassCatalog.patron_measure_value(actor.source_member))
 				actor.class_resource.apply_perks(actor.source_member.perk_ids)
 				actor.class_resource.receive_carry(actor.source_member.carried_resource)
 				actor.source_member.carried_resource = {}
@@ -4636,12 +5071,17 @@ func _apply_effect_after_attack(
 				_blindside.erase(String(actor.combat_id))
 				_emit_event(&"blindside_spent", actor, target, {"flanked": out["flanked"]})
 		EFFECT_UNSEAT:
-			if hit and target.guarding:
+			if hit and target.guarding and _cinder_ink_keeps(target, actor, "guard"):
+				out["kept"] = "guard"
+			elif hit and target.guarding:
 				target.guarding = false
 				out["unseated"] = true
 				_emit_event(&"unseated", actor, target, {})
 		EFFECT_PUSH:
-			if hit:
+			if hit and _settled.has(String(target.combat_id)):
+				out["pushed"] = false
+				out["held"] = String(AncestryKits.SIGNATURE_SETTLE)
+			elif hit:
 				var push := _query_effect_target(actor, target, action)
 				if push.has("push_destination"):
 					var away: Vector2i = push["push_destination"]
@@ -4652,7 +5092,10 @@ func _apply_effect_after_attack(
 						_emit_event(&"combatant_pushed", actor, target, {"cell": out["pushed_to"]})
 						out["hazard"] = _apply_hazard(target, away)
 		EFFECT_PULL:
-			if hit:
+			if hit and _settled.has(String(target.combat_id)):
+				out["pulled"] = false
+				out["held"] = String(AncestryKits.SIGNATURE_SETTLE)
+			elif hit:
 				var geometry := _query_effect_target(actor, target, action)
 				if geometry.has("pull_destination"):
 					var destination: Vector2i = geometry["pull_destination"]
@@ -4699,16 +5142,33 @@ func _apply_hazard(actor: BattleActor, cell: Vector2i) -> Dictionary:
 
 
 func _apply_burning(target: BattleActor, source_id: StringName) -> Dictionary:
+	var refused := _imposition_refused(target, FireField.IMPOSITION_BURNING, source_id)
+	if not refused.is_empty():
+		return refused
 	var outcome: Dictionary = FireField.apply_burning(target, source_id)
 	if bool(outcome.get("applied", false)):
+		_adjust_by_ancestry(target, FireField.IMPOSITION_BURNING, "remaining_ticks")
 		_emit_event(&"burning_applied", _actor_by_id(source_id), target, outcome)
 	return outcome
 
 
+## Ancestry Inheritances (owner item 53): a people's Pattern may lengthen or shorten an
+## imposition on its own body (Kaan: Burning one tick shorter). It never removes the
+## imposition outright; the shortest it lasts is one tick or checkpoint.
+func _adjust_by_ancestry(target: BattleActor, imposition_id: String, counter_key: String) -> void:
+	var delta := AncestryKits.imposition_rounds_delta(target, imposition_id)
+	if delta == 0 or not target.impositions.has(imposition_id):
+		return
+	var entry: Dictionary = target.impositions[imposition_id]
+	entry[counter_key] = maxi(int(entry.get(counter_key, 1)) + delta, 1)
+
+
 func _apply_douse(actor: BattleActor, target: BattleActor) -> Dictionary:
 	var cleared: bool = FireField.clear_burning(target)
-	FireField.apply_soaked(target)
-	var outcome := {"cleared": cleared, "soaked": true}
+	var soaked := _imposition_refused(target, FireField.IMPOSITION_SOAKED, actor.combat_id).is_empty()
+	if soaked:
+		FireField.apply_soaked(target)
+	var outcome := {"cleared": cleared, "soaked": soaked}
 	_emit_event(&"doused", actor, target, outcome)
 	return outcome
 
@@ -4832,7 +5292,10 @@ func _fire_checkpoint(completed_round: int) -> void:
 		var source := _actor_by_id(FireField.burn_source_id(actor))
 		if source == null:
 			source = actor
-		var write := _materialize_write({"kind": "dot", "amount": FireField.BURN_TICK_DAMAGE}, actor)
+		var burn := AncestryKits.imposition_damage(
+			actor, FireField.IMPOSITION_BURNING, FireField.BURN_TICK_DAMAGE
+		)
+		var write := _materialize_write({"kind": "dot", "amount": burn}, actor)
 		_apply_resolution_writes(source, actor, {"writes": [write]}, false, &"dot")
 		var remaining: int = FireField.consume_burn_tick(actor)
 		_emit_event(&"burn_tick", source, actor, {
@@ -5036,6 +5499,9 @@ func _signatures_visible(actor: BattleActor, exposed: Variant = null) -> bool:
 
 
 func _apply_exposed(target: BattleActor, source_id: StringName, checkpoints: int) -> Dictionary:
+	var refused := _imposition_refused(target, LightField.IMPOSITION_EXPOSED, source_id)
+	if not refused.is_empty():
+		return refused
 	var outcome: Dictionary = LightField.apply_exposed(target, source_id, checkpoints)
 	if bool(outcome.get("applied", false)):
 		_emit_event(&"exposed_applied", _actor_by_id(source_id), target, outcome)
@@ -5627,6 +6093,9 @@ func _shroud_snapshot() -> Array[Dictionary]:
 
 
 func _apply_blinded(target: BattleActor, source_id: StringName) -> Dictionary:
+	var refused := _imposition_refused(target, LightField.IMPOSITION_BLINDED, source_id)
+	if not refused.is_empty():
+		return refused
 	var outcome: Dictionary = LightField.apply_blinded(target, source_id)
 	if bool(outcome.get("applied", false)):
 		_emit_event(&"blinded_applied", _actor_by_id(source_id), target, outcome)
@@ -5638,6 +6107,8 @@ func _apply_blinded(target: BattleActor, source_id: StringName) -> Dictionary:
 func _open_seam_angle_ok(actor: BattleActor, target: BattleActor) -> bool:
 	if _bite_applies(actor, target):
 		return true
+	if _flank_warded(target):
+		return false
 	var facing: Dictionary = _positional_resolution_context(actor, target).get("facing", {})
 	return StringName(str(facing.get("id", &"side"))) != &"front"
 
@@ -6018,6 +6489,15 @@ func class_resources_to_dict() -> Dictionary:
 		result[JAMS_SAVE_KEY] = _jam_log.duplicate(true)
 	if not _blindside.is_empty() or not _feast.is_empty():
 		result[VEKH_SAVE_KEY] = {"blindside": _blindside.duplicate(true), "feast": _feast.duplicate(true)}
+	var ancestry_state := {
+		"table_fed": _table_fed, "used": _signature_used, "ready": _signature_ready,
+		"settled": _settled, "palm_wards": _palm_wards, "greed": _greed_marks, "fading": _fading_spent,
+	}
+	for part: String in ancestry_state.keys():
+		if (ancestry_state[part] as Dictionary).is_empty():
+			ancestry_state.erase(part)
+	if not ancestry_state.is_empty():
+		result[ANCESTRY_SAVE_KEY] = ancestry_state.duplicate(true)
 	if not material.is_empty():
 		result[MATERIALS_SAVE_KEY] = material.to_dict()
 	if not _holds.is_empty():
@@ -6043,6 +6523,10 @@ func restore_class_resources(data: Dictionary) -> void:
 			# directly, not through apply_perks(): restored state must not be reset.
 			if not (entry as Dictionary).has("perk_ids") and actor.source_member != null:
 				actor.class_resource.perk_ids = actor.source_member.perk_ids.duplicate()
+			# Likewise a save from before the patron measure (calling-and-measures S1): set
+			# directly, so restored state is not reset to a fresh start.
+			if not (entry as Dictionary).has("measure_value") and actor.source_member != null:
+				actor.class_resource.measure_value = ClassCatalog.patron_measure_value(actor.source_member)
 			actor.class_resource.owner_id = actor.combat_id
 			actor.class_resource.host = self
 	var queue: Variant = data.get(DEFERRED_SAVE_KEY, {})
@@ -6070,6 +6554,20 @@ func restore_class_resources(data: Dictionary) -> void:
 	if vekh is Dictionary:
 		_blindside = ((vekh as Dictionary).get("blindside", {}) as Dictionary).duplicate(true)
 		_feast = ((vekh as Dictionary).get("feast", {}) as Dictionary).duplicate(true)
+	var ancestry_state: Variant = data.get(ANCESTRY_SAVE_KEY, {})
+	if ancestry_state is Dictionary:
+		var saved := ancestry_state as Dictionary
+		_table_fed = (saved.get("table_fed", {}) as Dictionary).duplicate(true)
+		_signature_used = (saved.get("used", {}) as Dictionary).duplicate(true)
+		_signature_ready = (saved.get("ready", {}) as Dictionary).duplicate(true)
+		_settled = (saved.get("settled", {}) as Dictionary).duplicate(true)
+		_palm_wards = (saved.get("palm_wards", {}) as Dictionary).duplicate(true)
+		_greed_marks = (saved.get("greed", {}) as Dictionary).duplicate(true)
+		_fading_spent = (saved.get("fading", {}) as Dictionary).duplicate(true)
+	for actor: BattleActor in allies + enemies:
+		actor.signature_defense_bonus = (
+			AncestryKits.SETTLE_DEFENSE if _settled.has(String(actor.combat_id)) else 0
+		)
 	var impositions: Variant = data.get(IMPOSITIONS_SAVE_KEY, {})
 	if impositions is Dictionary:
 		for actor: BattleActor in allies + enemies:

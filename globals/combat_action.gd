@@ -78,6 +78,10 @@ enum Verb { MOVE, ATTACK, CAST, ITEM, SPEECH, DEFEND }
 ## Delivery metadata (called-shots task 8): the action needs an intact voice. Element or
 ## spell classification alone never implies this; content authors it explicitly.
 @export var requires_voice: bool = false
+## Ancestry Inheritances (owner item 53): the kit Signature this command is (`AncestryKits`
+## signature id, e.g. &"settle"). Only a combatant of the people that owns it may use it, once
+## a battle; every other combatant's bar hides it. Empty for every other command.
+@export var ancestry_signature: StringName = &""
 
 
 static func make(
@@ -154,6 +158,8 @@ func target_text() -> String:
 				target = "Encounter"
 	if not class_resource_action.is_empty():
 		target = class_resource_target.capitalize()
+	if not ancestry_signature.is_empty() and target_profile == &"self":
+		target = "Self"
 	if targets_cells():
 		target = GridMetric.step_word().capitalize()
 	elif target_side == "ally":
@@ -236,6 +242,8 @@ func requires_enemy_target() -> bool:
 		return false
 	if class_resource_action.is_empty() and target_side == "ally":
 		return false
+	if not ancestry_signature.is_empty():
+		return target_side == "enemy" and target_profile != &"self"
 	return kind in [Kind.ATTACK, Kind.DEFINING_STRIKE, Kind.CAST] or (
 		not class_resource_action.is_empty() and class_resource_target == "enemy"
 	)

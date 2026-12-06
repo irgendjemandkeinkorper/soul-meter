@@ -935,6 +935,11 @@ func test_all_six_verbs_declare_positive_ap_costs_in_data() -> void:
 	var verbs: Dictionary = {}
 	for action in CombatActionCatalog.all():
 		verbs[action.verb] = true
+		if not action.ancestry_signature.is_empty():
+			# Owner item 53 (ratified 2026-12-02): a Signature costs 1 AP, or 0 AP as a reaction.
+			# Each is once a battle, so a free one cannot repeat.
+			assert_int(action.ap_cost).is_between(0, 1)
+			continue
 		assert_int(action.ap_cost).is_greater(0)
 	for verb in CombatAction.Verb.values():
 		assert_bool(verbs.has(verb)).is_true()

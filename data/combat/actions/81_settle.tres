@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"settle"
+display_name = "Settle"
+kind = 5
+verb = 5
+ap_cost = 1
+target_profile = &"self"
+target_side = "enemy"
+player_available = true
+ancestry_signature = &"settle"
+description = "Kaan Signature, once a battle. Spend all your remaining AP. Until your next turn: +4 defense, you cannot be moved, and no Imposition can be applied to you."
