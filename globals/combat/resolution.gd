@@ -195,11 +195,17 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var fizzle_overridden := false
 	var fizzle_tone_relief := 0.0
 	var fizzle_resonance := 0.0
+	# Owner item 51 (d): a caster standing in a Hushwarden's field pays its tax — more fizzle, and
+	# more Soul on a cast that already costs Soul. The controller names the tax per caster cell.
+	var hush_tax: Dictionary = _dictionary(context.get("hush_tax", {}))
+	var hush_fizzle_tax := maxf(float(hush_tax.get("fizzle_pp", 0.0)), 0.0) if is_spell else 0.0
+	var hush_soul_tax := maxi(int(hush_tax.get("soul", 0)), 0) if is_spell else 0
 	if is_spell:
 		fizzle_percent = _fizzle_percent(context, composition, magnitude)
 		fizzle_tone_relief = maxf(
 			_fizzle_percent(context, composition, magnitude, false) - fizzle_percent, 0.0
 		)
+		fizzle_percent = clampf(fizzle_percent + hush_fizzle_tax, 0.0, 100.0)
 		# §4.3: the forecast names the held Tone as "Resonance N%". An Untrained Tone reads
 		# intuition × 8; the learned part (tone_bonus) sits on top of it.
 		var fizzle_inputs: Dictionary = _dictionary(context.get("fizzle", {}))
@@ -212,6 +218,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 			fizzle_percent = clampf(float(context.get("fizzle_percent_override", fizzle_percent)), 0.0, 100.0)
 			fizzle_overridden = true
 			fizzle_tone_relief = 0.0
+			hush_fizzle_tax = 0.0
 		fizzle_roll = _deterministic_fizzle_roll(context, ability_id, unit, target)
 		fizzled = fizzle_roll <= fizzle_percent
 	# Second Casting (#285 slice 4): the resource offers to turn THIS fizzle into a success after
@@ -226,14 +233,15 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var breath_spent := mini(breath_cost, breath_before) if is_spell else 0
 	var soul_overreach := maxi(breath_cost - breath_spent, 0) if is_spell else 0
 	var soul_before := maxf(float(context.get("soul_meter", 0.0)), 0.0)
-	if is_spell and soul_before < float(soul_overreach):
+	var soul_required := soul_overreach + (hush_soul_tax if soul_overreach > 0 else 0)
+	if is_spell and soul_before < float(soul_required):
 		return _blocked(
 			&"soul",
-			"Requires %d Soul after Breath." % soul_overreach,
+			"Requires %d Soul after Breath." % soul_required,
 			{
 				"type": &"soul",
-				"minimum": soul_overreach,
-				"delta": float(soul_overreach) - soul_before,
+				"minimum": soul_required,
+				"delta": float(soul_required) - soul_before,
 			}
 		)
 
@@ -445,7 +453,15 @@ static func resolve(context: Dictionary) -> Dictionary:
 		paid_bonus = int(context.get("bonus_damage", 0))
 		if paid_bonus != 0:
 			breakdown.append(_step("bonus_damage", "Debt of Arms", float(paid_bonus), "add"))
-	var damage := maxi(roundi(scaled_damage) + detonation_bonus + draw_bonus + paid_bonus, 0)
+	# Owner item 51 (e): Decorum's Consonance adds flat power to a landed spell (PROVISIONAL).
+	var consonance_bonus := 0
+	if is_spell and not fizzled and hit and direct_damage_enabled:
+		consonance_bonus = maxi(int(ability.get("consonance_bonus", 0)), 0)
+		if consonance_bonus != 0:
+			breakdown.append(_step("consonance", "Consonance (Decorum)", float(consonance_bonus), "add"))
+	var damage := maxi(
+		roundi(scaled_damage) + detonation_bonus + draw_bonus + paid_bonus + consonance_bonus, 0
+	)
 	if fizzled:
 		hit = false
 		critical = false
@@ -569,7 +585,8 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var soul_failure_cost := (
 		ElementMatrix.soul_on_failure(element_id, target_element) if fizzled else 0
 	)
-	var total_soul_cost := float(soul_overreach + soul_failure_cost)
+	var hush_soul_paid := hush_soul_tax if soul_overreach + soul_failure_cost > 0 else 0
+	var total_soul_cost := float(soul_overreach + soul_failure_cost + hush_soul_paid)
 	if is_spell and total_soul_cost > 0.0:
 		var soul_after := maxf(soul_before - total_soul_cost, 0.0)
 		writes.append({
@@ -598,6 +615,9 @@ static func resolve(context: Dictionary) -> Dictionary:
 		"fizzle_percent": fizzle_percent,
 		# SR9: how much the caster's held Tone took off the applied chance (0 off-tone).
 		"fizzle_tone_relief": fizzle_tone_relief,
+		# Owner item 51 (d): the Hushwarden field's share of the chance and of the Soul paid.
+		"hush_fizzle_tax": hush_fizzle_tax,
+		"hush_soul_tax": hush_soul_paid,
 		"fizzle_resonance": fizzle_resonance,
 		"fizzle_roll": fizzle_roll,
 		"hit": hit,

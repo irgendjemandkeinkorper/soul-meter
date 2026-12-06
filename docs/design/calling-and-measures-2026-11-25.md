@@ -99,12 +99,30 @@ Every number below is PROVISIONAL and listed in owner item 51. Evidence frames:
   Blinded refreshes, never stacks, M24). Once Disciplines moved the hex demo, seed 33 left four
   survivors trading throws until the 4000-step limit.
 
+**Built after the owner's answers (2026-12-06, item 51 (d) and (e))**
+
+- **Hushwarden tax** (`DisciplineProfile.hush_tax()`, `CombatController._hush_tax_at()`, the
+  `hush_tax` context key, `Resolution`). Every caster standing in a warden's field, foe, ally or
+  the warden, gets +10 points of fizzle and pays +1 Soul on a cast that already costs Soul
+  (overreach or a failure's wheel-distance Soul). Fields do not stack. A pinned chance (the
+  Flamebinder's banked spend) stays pinned. The forecast shows it: the hover card reads
+  "Hushed +10", the forecast panel "(HUSHED +10)", and the Soul gate asks for the taxed amount.
+  All numbers PROVISIONAL.
+- **Consonance** (`CombatController.consonance_bonus()`, `Resolution`'s `consonance` damage step,
+  `MeasureEffects.consonance_points()`). A landed spell from a member with measures deals +1
+  damage per Decorum point above 3 (PROVISIONAL). Nothing on a fizzle, a miss or a weapon
+  attack; enemies and authored companions cast as before. Combat spells deal damage only, so the
+  ruling's "and healing" has nothing to read yet. The MEASURES row and the sheet show "Spell
+  damage +N (Consonance)" from Decorum 4.
+- Tests: `test/integration/test_disciplines_in_combat.gd` (tax at the cell, on fizzle, on Soul,
+  in the summary and the live forecast) and `test/unit/test_consonance_spell_power.gd`.
+- New strings for the owner: the Hushwarden summary line, "Hushed +%.0f", "(HUSHED +%.0f)",
+  "Consonance (Decorum)" and "Spell damage +%d (Consonance)".
+
 **Not built, and why**
 
-- Hushwarden's fizzle tax: canon gives the field one, but who it taxes is open (vault
-  `ten-patron-classes.md`). Item 51 (d).
-- Enemy ARMS: §4.1 names a Pandora `Combatants` column `Arms Percent` (default 40). Pandora owns
-  data, so enemies stay at the neutral baseline until the column is added. Item 51 (b).
+- Enemy ARMS: §4.1 names a Pandora `Combatants` column `Arms Percent` (default 40). Ruled
+  2026-12-06 (item 51 (b)): enemies keep today's hit chance until Phase 3's enemy work.
 - Rendered battle frame of the Arms and footing terms: proven headless through the forecast
   and commit; no battle capture was taken.
 - The class demo (5v5) still places measures evenly; it was left alone so its balance tests

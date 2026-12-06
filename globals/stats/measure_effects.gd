@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## Pure, and it restates no formula: every number comes from the code that uses it in play —
 ## DramgidDerived (HP, Breath, attack, defense), CombatRules (turn speed), Resolution (to-hit per
-## point), SkillCheckService (skill base, Intuition's fizzle reduction), DramgidSchema (creation
+## point), CombatController (Decorum's Consonance), SkillCheckService (skill base, Intuition's fizzle reduction), DramgidSchema (creation
 ## pool), Renown (Karma scale) and the class resource itself (the patron measure's readout).
 
 const RenownScript := preload("res://globals/renown.gd")
@@ -32,6 +32,10 @@ static func lines(attribute_id: String, value: int, class_id: String = "") -> Ar
 			result.append(_line("attack", "Weapon attack %d" % DramgidDerived.attack(value)))
 		"grit":
 			result.append(_line("hp", "HP %d" % DramgidDerived.max_hp(value)))
+		"decorum":
+			var consonance := consonance_points(value)
+			if consonance > 0:
+				result.append(_line("consonance", "Spell damage +%d (Consonance)" % consonance))
 		"intuition":
 			result.append(_line("breath", "Breath %d" % DramgidDerived.breath_max(value)))
 			var fizzle := SkillCheckService.intuition_fizzle_reduction(value)
@@ -101,6 +105,11 @@ static func _readout(class_id: String, value: int) -> String:
 	var resource := ClassResourceRegistry.for_patron(ClassCatalog.patron_for(class_id))
 	resource.apply_measure(value)
 	return resource.measure_readout()
+
+
+## Owner item 51 (e): the flat spell damage Decorum adds in a fight (CombatController owns it).
+static func consonance_points(value: int) -> int:
+	return maxi(value - CombatController.CONSONANCE_BASELINE, 0) * CombatController.CONSONANCE_PER_POINT
 
 
 static func turn_speed(value: int) -> int:

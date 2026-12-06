@@ -3,8 +3,10 @@ extends RefCounted
 ## What a Combat Discipline does in a fight (calling and measures S4,
 ## docs/design/calling-and-measures-2026-11-25.md). Canon (dramgid-vault
 ## systems/ten-patron-classes.md §Combat Disciplines): a Discipline governs movement, reach,
-## elevation and baseline verbs; it never touches Gauge, fizzle or a signature Resource, and a
-## Patron never sets movement cost or elevation.
+## elevation and baseline verbs; it never touches its own holder's Gauge, fizzle or signature
+## Resource, and a Patron never sets movement cost or elevation. The one reach outward is canon's
+## 2026-08-05 ruling: a Hushwarden field does not forbid casting, it taxes it, "raising fizzle and
+## Soul cost inside the field".
 ##
 ## PROVISIONAL — no Discipline number is ratified (#132; owner-decisions item 51). Each effect
 ## rides a seam combat already has, so the whole layer is this table:
@@ -12,14 +14,16 @@ extends RefCounted
 ##   Thamshaper  footing: holding the higher ground is worth `height_hit_pp` more to hit, and a foe
 ##               attacking up at a Thamshaper pays the same.
 ##   Hushwarden  stillness: cells within `hush_radius` of a standing warden are hushed — no tile
-##               charges or feeds a Song there (TileState.hush). The fizzle tax canon also gives
-##               the field waits on who it taxes (owner question), so it is not built.
+##               charges or feeds a Song there (TileState.hush) — and every caster standing in a
+##               hushed cell, foe, ally or the warden, pays the field's tax: `hush_fizzle_pp` more
+##               fizzle, and `hush_soul` more Soul on a cast that already costs Soul (owner item
+##               51 (d), 2026-12-06; numbers PROVISIONAL).
 ## A unit without a member Discipline (enemies, authored companions) has none of these.
 
 const PROVISIONAL := {
 	"chordblade": {"move_cost_percent": -20},
 	"thamshaper": {"height_hit_pp": 4},
-	"hushwarden": {"hush_radius": 1},
+	"hushwarden": {"hush_radius": 1, "hush_fizzle_pp": 10, "hush_soul": 1},
 }
 
 
@@ -72,6 +76,16 @@ static func is_hushed(cell: Vector2i, actors: Array[BattleActor], battlefield: O
 	return false
 
 
+## The Hushwarden tax on a cast made from `cell`: {"fizzle_pp", "soul"} when any standing warden
+## among `actors` holds that cell in their field, else {}. Fields do not stack: one tax, however
+## many wardens overlap.
+static func hush_tax(cell: Vector2i, actors: Array[BattleActor], battlefield: Object) -> Dictionary:
+	if not is_hushed(cell, actors, battlefield):
+		return {}
+	var row: Dictionary = PROVISIONAL["hushwarden"]
+	return {"fizzle_pp": int(row["hush_fizzle_pp"]), "soul": int(row["hush_soul"])}
+
+
 ## One line for chargen and the sheet: what the Discipline does in a fight.
 static func summary(discipline_id: String) -> String:
 	var row: Dictionary = PROVISIONAL.get(discipline_id, {})
@@ -82,7 +96,8 @@ static func summary(discipline_id: String) -> String:
 			return "In a fight: +%d%% to hit from higher ground, and a foe below pays %d%%." % [
 				int(row["height_hit_pp"]), int(row["height_hit_pp"])]
 		"hushwarden":
-			return "In a fight: cells within %d of you are hushed — no tile charges or feeds a Song there." % int(row["hush_radius"])
+			return "In a fight: cells within %d of you are hushed — no tile charges or feeds a Song there, and anyone casting inside, you too, fizzles %d%% more often and pays %d more Soul when a cast costs Soul." % [
+				int(row["hush_radius"]), int(row["hush_fizzle_pp"]), int(row["hush_soul"])]
 	return ""
 
 

@@ -3137,6 +3137,21 @@ static func arms_terms(actor: BattleActor, service: SkillCheckService = null) ->
 	}
 
 
+## Owner item 51 (e), 2026-12-06: Decorum's Consonance scales spell power. A spell from a member
+## with measures deals +CONSONANCE_PER_POINT damage per Decorum point above
+## CONSONANCE_BASELINE (PROVISIONAL); none below it. Enemies and authored companions, who carry
+## no member measures, cast as before.
+const CONSONANCE_BASELINE := 3
+const CONSONANCE_PER_POINT := 1
+
+
+static func consonance_bonus(actor: BattleActor) -> int:
+	var member := actor.source_member if actor != null else null
+	if member == null or member.attributes.is_empty():
+		return 0
+	return maxi(actor.attribute_value(&"decorum") - CONSONANCE_BASELINE, 0) * CONSONANCE_PER_POINT
+
+
 ## #209 forecast parity: the same Resolution context an actual strike will use — same
 ## power arithmetic, same tile/weather/facing terms — minus the to-hit roll (a forecast
 ## shows the on-hit number). Region D's only calculator is Resolution.resolve(); feeding
@@ -3212,6 +3227,10 @@ func forecast_context(
 		ability_context["no_damage"] = true
 	# A weapon attack is the branch whose power is the actor's attack: no spell, no cast.
 	var weapon_terms := arms_terms(actor, skill_check_service) if not ability_context.has("is_spell") else {}
+	if ability_context.has("is_spell"):
+		var consonance := consonance_bonus(actor)
+		if consonance > 0:
+			ability_context["consonance_bonus"] = consonance
 	var target_height := 0
 	var target_position: Dictionary = battlefield.describe_position(battlefield.position_of(target))
 	if target_position.has("elevation"):
@@ -3254,6 +3273,7 @@ func forecast_context(
 		"weather": positional_context.get("weather", weather.to_dict()),
 		"facing": positional_context.get("facing", {}),
 		"height_advantage_steps": int(positional_context.get("height_advantage_steps", 0)),
+		"hush_tax": (positional_context.get("hush_tax", {}) as Dictionary).duplicate(),
 		"to_hit_enabled": not positional_context.is_empty(),
 		# Only the player's side spends the Gauge; a class-kit enemy has none, so it cannot
 		# overreach past its Breath.
@@ -3408,6 +3428,7 @@ func forecast_action(
 			"damage_on_hit": _forecast_damage_on_hit(gate["context"], target),
 			"fizzle_percent": float(card_resolution.get("fizzle_percent", 0.0)),
 			"fizzle_tone_relief": float(card_resolution.get("fizzle_tone_relief", 0.0)),
+			"hush_fizzle_tax": float(card_resolution.get("hush_fizzle_tax", 0.0)),
 			"fizzle_resonance": float(card_resolution.get("fizzle_resonance", 0.0)),
 			"breath_cost": action.breath_cost,
 			"soul_cost": float(gate.get("soul_cost", 0.0)),
@@ -3426,6 +3447,7 @@ func forecast_action(
 			"damage_on_hit": _forecast_damage_on_hit(gate["context"], target),
 			"fizzle_percent": float(cast_resolution.get("fizzle_percent", 0.0)),
 			"fizzle_tone_relief": float(cast_resolution.get("fizzle_tone_relief", 0.0)),
+			"hush_fizzle_tax": float(cast_resolution.get("hush_fizzle_tax", 0.0)),
 			"fizzle_resonance": float(cast_resolution.get("fizzle_resonance", 0.0)),
 			"breath_cost": int(gate.get("breath_cost", 0)),
 			"soul_cost": float(gate.get("soul_cost", 0.0)),
@@ -3588,7 +3610,16 @@ func _positional_resolution_context(actor: BattleActor, target: BattleActor) -> 
 		"source_tile": _tile_context(actor_position["cell"] as Vector2i),
 		"target_tile": _tile_context(target_position["cell"] as Vector2i),
 		"weather": weather.to_dict(),
+		# Owner item 51 (d): a caster standing in any Hushwarden's field pays its tax.
+		"hush_tax": _hush_tax_at(actor_position["cell"] as Vector2i),
 	}
+
+
+func _hush_tax_at(cell: Vector2i) -> Dictionary:
+	var tax := DisciplineProfile.hush_tax(cell, allies, battlefield)
+	if tax.is_empty():
+		tax = DisciplineProfile.hush_tax(cell, enemies, battlefield)
+	return tax
 
 
 ## A cell's terrain for resolution. Inside a Hushwarden's field (DisciplineProfile, S4) the
