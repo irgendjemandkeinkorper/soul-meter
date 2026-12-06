@@ -1046,6 +1046,10 @@ func _card_for(
 			)
 		else:
 			stats.append(tr("Fizzle %.0f%%") % float(forecast.get("fizzle_percent", 0.0)))
+		var hush_tax := float(forecast.get("hush_fizzle_tax", 0.0))
+		if hush_tax > 0.0:
+			# Owner item 51 (d): the caster stands in a Hushwarden's field.
+			stats.append(tr("Hushed +%.0f") % hush_tax)
 	else:
 		if action.breath_cost > 0:
 			stats.append(tr("Breath %d") % action.breath_cost)
