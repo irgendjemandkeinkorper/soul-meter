@@ -705,6 +705,15 @@ func _refresh() -> void:
 	_balance_lbl.text = _balance_text()
 	_update_enemy_status()
 	_update_party_status()
+	# A big fight's enemy turns resolve over several frames (#175). Until the party's turn
+	# starts nothing here can be pressed, and the tiles keep their places rather than
+	# re-sorting around a turn that is not the party's.
+	if Battle.enemy_turns_pending():
+		for button: Button in _action_buttons:
+			button.disabled = true
+		_end_turn_button.disabled = true
+		_withdraw_button.disabled = true
+		return
 
 	var actions := Battle.available_actions()
 	var cell_battlefield := _battlefield_has_cells()
@@ -809,6 +818,9 @@ func _refresh() -> void:
 		_more_button.visible = false
 		_end_turn_button.disabled = true
 		_withdraw_button.disabled = true
+	elif not outcome_shown():
+		_end_turn_button.disabled = false
+		_withdraw_button.disabled = false
 	var target := Battle.current_target()
 	_target_button.visible = Battle.living_enemies().size() > 1 and not outcome_shown() and not watching
 	_target_button.disabled = Battle.living_enemies().size() <= 1

@@ -24,6 +24,16 @@ extends SceneTree
 ## Run it with `SOUL_METER_FIXED_DICE=1` before and after a controller change and compare the two
 ## files with `tools/compare_event_streams.gd` (#642). Writing costs time, so a dumped run's
 ## timings are not comparable with an undumped one.
+## Enemy turns spread over frames the way the game paces them (#175): the field HUD binds the
+## controller with `BattleInterface.ENEMY_TURN_BUDGET_MS`, and the windows below wait for the
+## party's turn before acting. An enemy decision is timed from the previous decision, the ally's
+## call, or the moment the benchmark yields the frame the HUD resumes it in, whichever is last.
+## `--turn-budget-ms MS` overrides the budget for the decision and planner windows; 0 resolves a
+## whole enemy phase inside the ally's call, as before pacing.
+## `--phase-capture-dir DIR` saves the frame at a few points of the decision window's first enemy
+## phase that lasts PHASE_CAPTURE_FRAMES' last frame or longer, and the party's first frame after
+## it, with the bar's state in DIR/phase_captures.json (rendered evidence that the bar waits and
+## the field moves).
 ## #603 opt-in comparison: --planner-variant none|full|cached|fallback24 --planner-output PATH.
 ## Timing-only reruns: --planner-reuse-legibility PATH keeps previously inspected evidence.
 ## Use tools/planner_spike/measure_capped.py for isolated, memory-capped rendered evidence.
@@ -61,6 +71,10 @@ const DECISION_TARGET := HOSTILE_COUNT
 ## become ready cannot run the harness forever.
 const ALLY_TURN_CAP := 60
 const DECISION_EVENT_TYPES: Array[StringName] = [&"action_resolved", &"action_refused"]
+## Frames one enemy phase may take before a window gives up on it.
+const PHASE_FRAME_CAP := 2000
+## Phase frames `--phase-capture-dir` saves, plus the party's first frame after the phase.
+const PHASE_CAPTURE_FRAMES: Array[int] = [1, 6, 12]
 
 var _errors: Array[String] = []
 var _game_flow: Node
@@ -71,7 +85,11 @@ var _field: Node
 var _synthesized: Array = []
 var _planned_cells: Array[Vector2i] = []
 var _enemy_ids: Dictionary = {}
-var _pass_marks: Array[int] = []
+## Enemy decisions timed by `_on_controller_event`, and the mark the next one is timed from.
+var _decision_ms: Array[float] = []
+var _mark_usec := 0
+var _phase_captures: Array[Dictionary] = []
+var _phase_captures_done := false
 var _first_alert_usec := -1
 var _session_active_usec := -1
 var _hud_visible_usec := -1
@@ -311,17 +329,19 @@ func _apply_ally_hp_fixture() -> void:
 
 
 ## Drives ally turns until DECISION_TARGET enemy decisions were timed or ALLY_TURN_CAP turns
-## were spent. The controller drives synchronously, so an enemy decision is the wall-clock
-## between consecutive enemy outcome events after the ally's call (the first one is measured
-## from the call itself); a forced pass with no event folds into the next decision. A turn
-## that resolves no enemy still costs its `turn_ended`/`turn_started` events and every
-## listener on them, which is why zero-decision turns are recorded rather than discarded.
+## were spent. An enemy decision is the wall-clock between consecutive enemy outcome events;
+## the first after the ally's call is measured from the call, and the first in a frame the HUD
+## resumes is measured from the moment the benchmark yielded that frame. A forced pass with no
+## event folds into the next decision. A turn that resolves no enemy still costs its
+## `turn_ended`/`turn_started` events and every listener on them, which is why zero-decision
+## turns are recorded rather than discarded.
 func _run_decision_window() -> Array[Dictionary]:
 	var turns: Array[Dictionary] = []
 	var controller := _battle.get("controller") as RefCounted
 	if controller == null:
 		_add_error("The session has no CombatController to drive.")
 		return turns
+	_apply_turn_budget(controller)
 	var dump_path := _spike_argument("--event-dump")
 	if not dump_path.is_empty():
 		_event_dump = FileAccess.open(dump_path, FileAccess.WRITE)
@@ -337,24 +357,27 @@ func _run_decision_window() -> Array[Dictionary]:
 		if int(controller.get("state")) != int(states["ALLY_TURN"]):
 			_add_error("Ally turn %d did not start on an ally turn." % turn_index)
 			break
-		_pass_marks.clear()
+		_decision_ms.clear()
 		var ticks_before := _tick_count(controller)
 		var started := Time.get_ticks_usec()
+		_mark_usec = started
 		var ally_action := _drive_ally_turn()
 		var finished := Time.get_ticks_usec()
 		if ally_action == &"":
 			_add_error("Ally turn %d could not yield or guard." % turn_index)
 			break
-		var decision_ms: Array[float] = []
-		var previous := started
-		for mark: int in _pass_marks:
-			decision_ms.append(_elapsed_ms(previous, mark))
-			previous = mark
+		var phase_frames := await _await_enemy_phase(controller)
+		if phase_frames < 0:
+			_add_error("The enemy phase after ally turn %d outlasted %d frames." % [turn_index, PHASE_FRAME_CAP])
+			break
+		var decision_ms: Array[float] = _decision_ms.duplicate()
 		decisions_timed += decision_ms.size()
 		turns.append(
 			{
 				"decisions": decision_ms.size(),
 				"total_ms": _elapsed_ms(started, finished),
+				"phase_frames": phase_frames,
+				"phase_ms": _elapsed_ms(started, Time.get_ticks_usec()),
 				"decision_ms": decision_ms,
 				"ticks_elapsed": _tick_count(controller) - ticks_before,
 				"ally_action": String(ally_action),
@@ -376,6 +399,83 @@ func _run_decision_window() -> Array[Dictionary]:
 			% [decisions_timed, turns.size(), target]
 		)
 	return turns
+
+
+## Waits out a paced enemy phase: the HUD resumes it once a frame. Each frame's first decision is
+## timed from here, just before the benchmark yields the frame the HUD resumes in. Returns the
+## frames it took, or -1 past PHASE_FRAME_CAP.
+func _await_enemy_phase(controller: RefCounted) -> int:
+	var frames := 0
+	while _turns_pending(controller):
+		if frames >= PHASE_FRAME_CAP:
+			return -1
+		await process_frame
+		frames += 1
+		if PHASE_CAPTURE_FRAMES.has(frames) and _turns_pending(controller):
+			_capture_phase_frame("phase-frame-%02d" % frames, controller)
+		_mark_usec = Time.get_ticks_usec()
+	if _phase_captures.size() == PHASE_CAPTURE_FRAMES.size() and not _phase_captures_done:
+		# The bar refreshes deferred, after the frame's own processing: let it run once.
+		await process_frame
+		_capture_phase_frame("party-turn", controller)
+		_phase_captures_done = true
+		_write_phase_captures()
+	elif not _phase_captures_done:
+		# Too short a phase to show; the next one may be longer.
+		_phase_captures.clear()
+	return frames
+
+
+func _capture_phase_frame(label: String, controller: RefCounted) -> void:
+	var directory := _spike_argument("--phase-capture-dir")
+	if directory.is_empty() or _phase_captures_done:
+		return
+	DirAccess.make_dir_recursive_absolute(directory)
+	var path := directory.path_join("%s.png" % label)
+	var saved := root.get_texture().get_image().save_png(path)
+	var hud := _battle_hud()
+	var bar: Object = hud.get("combat_bar") if hud != null else null
+	var active := controller.call("active_actor") as Resource
+	_phase_captures.append({
+		"label": label,
+		"path": path.get_file(),
+		"saved": saved == OK,
+		"state": int(controller.get("state")),
+		"turns_pending": _turns_pending(controller),
+		"active_actor": str(active.get("display_name")) if active != null else "",
+		"decisions_so_far": _decision_ms.size(),
+		"end_turn_disabled": bool((bar.get("_end_turn_button") as Button).disabled) if bar != null else null,
+		"withdraw_disabled": bool((bar.get("_withdraw_button") as Button).disabled) if bar != null else null,
+	})
+
+
+func _write_phase_captures() -> void:
+	var directory := _spike_argument("--phase-capture-dir")
+	var file := FileAccess.open(directory.path_join("phase_captures.json"), FileAccess.WRITE)
+	if file == null:
+		_add_error("--phase-capture-dir could not write phase_captures.json in %s." % directory)
+		return
+	file.store_string(JSON.stringify({"captures": _phase_captures}, "  ") + "\n")
+
+
+func _turns_pending(controller: RefCounted) -> bool:
+	return controller != null and bool(controller.call("turns_pending"))
+
+
+func _party_up(controller: RefCounted) -> bool:
+	var states: Dictionary = controller.get_script().get_script_constant_map()["State"]
+	return int(controller.get("state")) == int(states["ALLY_TURN"]) and not _turns_pending(controller)
+
+
+## `--turn-budget-ms MS` replaces the budget the HUD bound the controller with.
+func _apply_turn_budget(controller: RefCounted) -> void:
+	var raw := _spike_argument("--turn-budget-ms")
+	if raw.is_empty():
+		return
+	if not raw.is_valid_float() or float(raw) < 0.0:
+		_add_error("--turn-budget-ms requires a number of milliseconds, 0 or more.")
+		return
+	controller.set("enemy_turn_budget_ms", float(raw))
 
 
 ## Legacy measurement dial, not an engagement rule. The default admits all 100.
@@ -421,7 +521,9 @@ func _drive_ally_turn() -> StringName:
 
 func _on_controller_event(event: RefCounted) -> void:
 	if DECISION_EVENT_TYPES.has(event.type) and _enemy_ids.has(event.actor_id):
-		_pass_marks.append(Time.get_ticks_usec())
+		var now := Time.get_ticks_usec()
+		_decision_ms.append(_elapsed_ms(_mark_usec, now))
+		_mark_usec = now
 	if _event_dump != null:
 		var record := {
 			"sequence": event.sequence, "type": event.type, "actor_id": event.actor_id,
@@ -710,6 +812,10 @@ func _scenario_details() -> Dictionary:
 		"runtime_nodes_after_synthesis": _nodes_after_synthesis,
 		"battle_hud_visible": _battle_hud() != null,
 		"session_active": bool(_battle.get("session_active")),
+		"enemy_turn_budget_ms": (
+			float((_battle.get("controller") as RefCounted).get("enemy_turn_budget_ms"))
+			if _battle.get("controller") != null else -1.0
+		),
 	}
 
 
@@ -954,15 +1060,20 @@ static func create_decision_report(
 				"ticks_elapsed": int(turn.get("ticks_elapsed", 0)),
 				"ally_action": str(turn.get("ally_action", "")),
 				"living_enemies": int(turn.get("living_enemies", 0)),
+				# Frames the enemy phase after the call took to resolve (#175 pacing; 0 when the
+				# call resolved it), and the wall-clock from the call to the party's next turn.
+				"phase_frames": int(turn.get("phase_frames", 0)),
+				"phase_ms": float(turn.get("phase_ms", total_ms)),
 			}
 		)
 	var summary := summarize_timings(all_decisions)
 	return {
 		"method": (
-			"Wall-clock between consecutive enemy action_resolved/action_refused events while "
-			+ "the controller drives synchronously after an ally yield or guard; includes event "
-			+ "emission, snapshot and synchronous listeners. Silent forced passes fold into the "
-			+ "next decision."
+			"Wall-clock between consecutive enemy action_resolved/action_refused events after "
+			+ "an ally yield or guard; when enemy turns are paced over frames (#175) the first "
+			+ "in a frame is timed from the moment the benchmark yields that frame. Includes "
+			+ "event emission, snapshot and synchronous listeners. Silent forced passes fold "
+			+ "into the next decision."
 		),
 		"ally_turns": per_turn.size(),
 		"decision_target": decision_target,
@@ -1096,6 +1207,7 @@ func _run_planner_spike() -> void:
 	var transition_ms := _elapsed_ms(_first_alert_usec, Time.get_ticks_usec())
 	print("P3.1 %s: cold_ms=%.3f transition_ms=%.3f" % [variant, cold_ms, transition_ms])
 	var settle := await _discard_post_setup_warmup("all_admitted_and_cold_planned")
+	_apply_turn_budget(controller)
 	var frames: Array[float] = []
 	var planner_ms: Array[float] = []
 	var decisions: Array[float] = []
@@ -1103,8 +1215,19 @@ func _run_planner_spike() -> void:
 	var ct_min := int(cold["ct_hostiles"])
 	var ct_max := ct_min
 	controller.event_emitted.connect(_on_controller_event)
-	for index: int in PROVISIONAL_PLANNER_SAMPLES:
+	_decision_ms.clear()
+	# At least PROVISIONAL_PLANNER_SAMPLES frames, and on until the window has timed a round of
+	# decisions and the enemy phase it is in has finished: paced enemy turns land a few a frame.
+	var index := 0
+	while (
+		index < PROVISIONAL_PLANNER_SAMPLES
+		or (
+			(_decision_ms.size() < HOSTILE_COUNT or _turns_pending(controller))
+			and index < PROVISIONAL_PLANNER_SAMPLES + PHASE_FRAME_CAP
+		)
+	):
 		var started := Time.get_ticks_usec()
+		var decisions_before := _decision_ms.size()
 		var row: Dictionary = planner.call("refresh")
 		planner_ms.append(_elapsed_ms(started, Time.get_ticks_usec()))
 		ct_min = mini(ct_min, int(row["ct_hostiles"]))
@@ -1112,23 +1235,28 @@ func _run_planner_spike() -> void:
 		row.erase("plans")
 		row["frame"] = index
 		row["ally_action"] = ""
-		if index % PROVISIONAL_ACTION_EVERY_FRAMES == 0 and decisions.size() < HOSTILE_COUNT:
-			_pass_marks.clear()
-			var action_started := Time.get_ticks_usec()
+		if (
+			index % PROVISIONAL_ACTION_EVERY_FRAMES == 0
+			and _decision_ms.size() < HOSTILE_COUNT
+			and _party_up(controller)
+		):
+			_mark_usec = Time.get_ticks_usec()
 			row["ally_action"] = String(_drive_ally_turn())
-			var previous := action_started
-			for mark: int in _pass_marks:
-				decisions.append(_elapsed_ms(previous, mark))
-				previous = mark
 			if str(row["ally_action"]).is_empty() or bool(_battle.get("ended")):
 				_add_error("Comparison could not keep the fixture session running at frame %d." % index)
 				break
+		# The HUD resumes pending enemy turns after the benchmark yields this frame.
+		_mark_usec = Time.get_ticks_usec()
 		await process_frame
 		frames.append(_elapsed_ms(started, Time.get_ticks_usec()))
+		row["decisions"] = _decision_ms.size() - decisions_before
+		row["turns_pending"] = _turns_pending(controller)
 		rows.append(row)
-		if (index + 1) % 30 == 0:
-			print("P3.1 %s: frames=%d decisions=%d ct_min=%d" % [variant, frames.size(), decisions.size(), ct_min])
+		index += 1
+		if index % 30 == 0:
+			print("P3.1 %s: frames=%d decisions=%d ct_min=%d" % [variant, frames.size(), _decision_ms.size(), ct_min])
 	controller.event_emitted.disconnect(_on_controller_event)
+	decisions = _decision_ms.duplicate()
 	if decisions.size() < HOSTILE_COUNT:
 		_add_error("D9 window timed %d decisions; required at least 100." % decisions.size())
 	var report := {

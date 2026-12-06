@@ -1,0 +1,48 @@
+{
+  "captures": [
+    {
+      "active_actor": "Bog Wight",
+      "decisions_so_far": 0,
+      "end_turn_disabled": true,
+      "label": "phase-frame-01",
+      "path": "phase-frame-01.png",
+      "saved": true,
+      "state": 3,
+      "turns_pending": true,
+      "withdraw_disabled": true
+    },
+    {
+      "active_actor": "Bog Wight",
+      "decisions_so_far": 5,
+      "end_turn_disabled": true,
+      "label": "phase-frame-06",
+      "path": "phase-frame-06.png",
+      "saved": true,
+      "state": 3,
+      "turns_pending": true,
+      "withdraw_disabled": true
+    },
+    {
+      "active_actor": "Bog Wight",
+      "decisions_so_far": 11,
+      "end_turn_disabled": true,
+      "label": "phase-frame-12",
+      "path": "phase-frame-12.png",
+      "saved": true,
+      "state": 3,
+      "turns_pending": true,
+      "withdraw_disabled": true
+    },
+    {
+      "active_actor": "Vex the Unbowed",
+      "decisions_so_far": 101,
+      "end_turn_disabled": false,
+      "label": "party-turn",
+      "path": "party-turn.png",
+      "saved": true,
+      "state": 2,
+      "turns_pending": false,
+      "withdraw_disabled": false
+    }
+  ]
+}

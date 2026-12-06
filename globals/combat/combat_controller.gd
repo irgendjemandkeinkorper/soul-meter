@@ -190,6 +190,14 @@ var autoplay_allies := false
 ## party-only effects reach both sides, and speed ties alternate sides instead of seating the
 ## whole party first, with the fight's dice choosing who leads. Ordinary fights leave it off.
 var even_sides := false
+## Enemy turns spread over frames (#175, 2026-12-06). Above zero, a drive stops right before an
+## enemy's turn when taking it would carry the call past this many milliseconds (what the call
+## has spent, plus what the last enemy turn cost), and `resume_turns()` takes that enemy's turn
+## first and carries on. Every event comes out the same, in the same order; only the frame it
+## lands in moves. The party's turn never waits on it, and a resumed drive always takes at least
+## one turn. Zero, the default, resolves every turn before returning. The on-screen
+## BattleInterface sets it and resumes once a frame.
+var enemy_turn_budget_ms := 0.0
 ## Seam v2 (#223 follow-up): effects queued by class resources for a later scheduler boundary.
 ## Fired by `_fire_due_deferred()` from `_drive_scheduler()` — the one place turns advance — and
 ## applied through `_apply_resolution_writes()`, the same path Resolution writes take.
@@ -251,6 +259,14 @@ var _last_turn_actor: BattleActor = null
 ## keeps the event's old meaning ("the enemy phase began") intact for both schedulers,
 ## including CT where several enemies can act back-to-back if they are fast enough.
 var _last_side: StringName = &"ally"
+## The enemy whose turn a paced drive stopped before: seated and announced, not yet taken.
+var _pending_enemy: BattleActor = null
+## When the current call began, and what the last enemy turn cost, for `enemy_turn_budget_ms`.
+var _work_started_usec := 0
+var _last_enemy_turn_usec := 0
+## The process frame of the last call that was not `resume_turns()`: a party action, a yield,
+## autoplay or the opening. The HUD does not resume in that frame, which already did its work.
+var _call_frame := -1
 ## side -> the next ordinal a minted combat_id may use. Ids end in the actor's position within
 ## its side, so deriving that from the live array size would hand a departed combatant's id to
 ## the next arrival the moment release() compacts the array.
@@ -461,6 +477,9 @@ func start(
 	enemy_group: Array[BattleActor],
 	encounter_id: StringName = &""
 ) -> void:
+	_begin_work(true)
+	_pending_enemy = null
+	_last_enemy_turn_usec = 0
 	for holder_id: String in _holds.keys():
 		release_hold(holder_id, "battle_restarted")
 	allies = ally_group
@@ -827,6 +846,7 @@ func query_action_for(
 func submit_action(
 	action_id: StringName, target: BattleActor = null, options: Dictionary = {}
 ) -> Dictionary:
+	_begin_work(true)
 	var action := action_by_id(action_id)
 	if action != null and action.requires_enemy_target() and target == null:
 		target = _first_living(enemies)
@@ -913,6 +933,7 @@ func _commit_for(
 func submit_speech(
 	action_id: StringName, check_result: Dictionary, option: CombatSpeechOption
 ) -> Dictionary:
+	_begin_work(true)
 	var action := action_by_id(action_id)
 	var query := query_action(action)
 	if not bool(query.get("allowed", false)):
@@ -983,6 +1004,7 @@ func submit_speech(
 func end_turn() -> bool:
 	if state != State.ALLY_TURN or active_actor() == null:
 		return false
+	_begin_work(true)
 	var actor := active_actor()
 	var forfeited_ap := actor.action_points
 	# Yield before publishing the end-of-turn transition. Charge time can refuse a third
@@ -1752,7 +1774,16 @@ static func calculate_damage(
 ## through however many actors resolve automatically — every living enemy that becomes
 ## ready — until it is a living ally's turn or the battle ends, so presentation always
 ## gets a clean, ordered event stream with a bounded call stack.
-func _drive_scheduler() -> void:
+func _drive_scheduler(resuming: bool = false) -> void:
+	var taken := 0
+	if resuming and _pending_enemy != null:
+		var seated := _pending_enemy
+		_pending_enemy = null
+		# Seated and announced last frame; nothing between frames can take its turn away except
+		# leaving the fight, and then the scheduler has already let it go.
+		if enemies.has(seated) and seated.is_alive():
+			_take_enemy_turn(seated)
+			taken += 1
 	while state != State.FINISHED:
 		_check_holds()
 		if not _has_living(allies):
@@ -1837,9 +1868,56 @@ func _drive_scheduler() -> void:
 					_class_resource_of(other).on_ally_turn_start(actor.combat_id)
 		_last_turn_actor = actor
 		_last_side = &"enemy"
-		_resolve_enemy_actor(actor)
+		if _turn_budget_spent(taken, resuming):
+			_pending_enemy = actor
+			return
+		_take_enemy_turn(actor)
+		taken += 1
 		# Loop continues: the next scheduler.advance() picks whoever is ready next, ally or
 		# enemy, without this function recursing into itself.
+
+
+## True while a paced drive has stopped before an enemy's turn (`enemy_turn_budget_ms`). The
+## party cannot act until `resume_turns()` has taken every enemy turn before theirs.
+func turns_pending() -> bool:
+	return _pending_enemy != null and state != State.FINISHED
+
+
+## Carries a paced drive on: the pending enemy's turn first, then on as far as the budget allows.
+## With the budget at zero it takes every turn up to the party's. A no-op when nothing is pending.
+func resume_turns() -> void:
+	if not turns_pending():
+		_pending_enemy = null
+		return
+	_begin_work(false)
+	_drive_scheduler(true)
+
+
+## True when a call other than `resume_turns()` already ran in this process frame.
+func called_this_frame() -> bool:
+	return _call_frame == Engine.get_process_frames()
+
+
+func _begin_work(stamp_frame: bool) -> void:
+	_work_started_usec = Time.get_ticks_usec()
+	if stamp_frame:
+		_call_frame = Engine.get_process_frames()
+
+
+func _take_enemy_turn(actor: BattleActor) -> void:
+	var started := Time.get_ticks_usec()
+	_resolve_enemy_actor(actor)
+	_last_enemy_turn_usec = Time.get_ticks_usec() - started
+
+
+## Whether a paced drive stops before the enemy turn it is about to take: taking it would carry
+## the call past the budget, judged by what the last enemy turn cost. A resumed drive takes at
+## least one turn first, so the fight always moves.
+func _turn_budget_spent(taken: int, resuming: bool) -> bool:
+	if enemy_turn_budget_ms <= 0.0 or (resuming and taken == 0):
+		return false
+	var projected := Time.get_ticks_usec() - _work_started_usec + _last_enemy_turn_usec
+	return float(projected) >= enemy_turn_budget_ms * 1000.0
 
 
 ## Translates the scheduler's optional round bookkeeping (`round_started` / `refreshed` /
@@ -2045,6 +2123,7 @@ func _even_seating() -> Array[BattleActor]:
 func autoplay_step() -> bool:
 	if not autoplay_allies or state != State.ALLY_TURN:
 		return false
+	_begin_work(true)
 	var actor := active_actor()
 	if actor == null:
 		return false

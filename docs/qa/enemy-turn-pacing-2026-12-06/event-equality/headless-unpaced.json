@@ -1,0 +1,739 @@
+{
+    "benchmark_id": "FR-904",
+    "environment": {
+        "display_server": "headless",
+        "godot": {
+            "build": "official",
+            "hash": "a13da4feb8d8aefc283c3763d33a2f170a18d541",
+            "hex": 263937,
+            "major": 4,
+            "minor": 7,
+            "patch": 1,
+            "status": "stable",
+            "string": "4.7.1-stable (official)",
+            "timestamp": 0
+        },
+        "headless": true,
+        "os": "Linux",
+        "os_version": "22.04",
+        "processor": "13th Gen Intel(R) Core(TM) i5-13400F",
+        "processor_count": 16,
+        "renderer": "gl_compatibility",
+        "video_adapter": ""
+    },
+    "errors": [
+        "Admitted 99 of 100 requested hostiles."
+    ],
+    "frame_time_ms": {
+        "monitor": "Performance.TIME_PROCESS",
+        "p50": 0.283,
+        "p95": 0.356,
+        "p99": 0.356,
+        "sample_count": 600,
+        "unit": "ms",
+        "window": "idle_field_no_session"
+    },
+    "measurement": {
+        "frame_boundary": "one Performance.TIME_PROCESS reading after each process_frame",
+        "idle_settle_gate": {
+            "actual_duration_ms": 2000.976,
+            "discarded_frames": 290,
+            "method": "fixed_post_setup_warmup",
+            "starts_after": "synthesis_complete",
+            "target_duration_ms": 2000
+        },
+        "sample_count": 600,
+        "settle_gate": {
+            "actual_duration_ms": 2006.398,
+            "discarded_frames": 273,
+            "method": "fixed_post_setup_warmup",
+            "starts_after": "all_hostiles_admitted",
+            "target_duration_ms": 2000
+        },
+        "warmup_frames": 120
+    },
+    "monitors": {
+        "draw_calls": {
+            "monitor": "Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME",
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "sample_count": 600
+        },
+        "frame_interval_ms": {
+            "monitor": "Time.get_ticks_usec between process_frame",
+            "p50": 6.892,
+            "p95": 7.056,
+            "p99": 7.154,
+            "sample_count": 600,
+            "unit": "ms"
+        },
+        "node_count": {
+            "monitor": "Performance.OBJECT_NODE_COUNT",
+            "p50": 934.0,
+            "p95": 938.0,
+            "p99": 938.0,
+            "sample_count": 600
+        },
+        "physics_time_ms": {
+            "monitor": "Performance.TIME_PHYSICS_PROCESS",
+            "p50": 0.283,
+            "p95": 0.445,
+            "p99": 0.445,
+            "sample_count": 600,
+            "unit": "ms"
+        }
+    },
+    "scenario": {
+        "acceptance_evidence": false,
+        "ally_count": 3,
+        "ally_turn_cap": 60,
+        "authored_hostile_count": 4,
+        "battle_hud_visible": true,
+        "decision_target_default": 100,
+        "enemy_count": 100,
+        "enemy_turn_budget_ms": 0.0,
+        "evidence_class": "provisional",
+        "field_hostile_count": 104,
+        "fixture_ally_hp": 1000000,
+        "fixture_unit_id": "bog-wight",
+        "hostile_budget": 100,
+        "id": "populated-field",
+        "party_size": 3,
+        "placement": {
+            "cells": [
+                {
+                    "x": 1,
+                    "y": -1
+                },
+                {
+                    "x": -1,
+                    "y": 1
+                },
+                {
+                    "x": 1,
+                    "y": 1
+                },
+                {
+                    "x": -5,
+                    "y": 3
+                },
+                {
+                    "x": -3,
+                    "y": 3
+                },
+                {
+                    "x": -1,
+                    "y": 3
+                },
+                {
+                    "x": 1,
+                    "y": 3
+                },
+                {
+                    "x": -7,
+                    "y": 5
+                },
+                {
+                    "x": -5,
+                    "y": 5
+                },
+                {
+                    "x": -3,
+                    "y": 5
+                },
+                {
+                    "x": -1,
+                    "y": 5
+                },
+                {
+                    "x": 1,
+                    "y": 5
+                },
+                {
+                    "x": 3,
+                    "y": 5
+                },
+                {
+                    "x": -9,
+                    "y": 7
+                },
+                {
+                    "x": -7,
+                    "y": 7
+                },
+                {
+                    "x": -5,
+                    "y": 7
+                },
+                {
+                    "x": -3,
+                    "y": 7
+                },
+                {
+                    "x": -1,
+                    "y": 7
+                },
+                {
+                    "x": 1,
+                    "y": 7
+                },
+                {
+                    "x": 3,
+                    "y": 7
+                },
+                {
+                    "x": -13,
+                    "y": 9
+                },
+                {
+                    "x": -11,
+                    "y": 9
+                },
+                {
+                    "x": -9,
+                    "y": 9
+                },
+                {
+                    "x": -7,
+                    "y": 9
+                },
+                {
+                    "x": -5,
+                    "y": 9
+                },
+                {
+                    "x": -3,
+                    "y": 9
+                },
+                {
+                    "x": -1,
+                    "y": 9
+                },
+                {
+                    "x": 1,
+                    "y": 9
+                },
+                {
+                    "x": 3,
+                    "y": 9
+                },
+                {
+                    "x": -15,
+                    "y": 11
+                },
+                {
+                    "x": -13,
+                    "y": 11
+                },
+                {
+                    "x": -11,
+                    "y": 11
+                },
+                {
+                    "x": -9,
+                    "y": 11
+                },
+                {
+                    "x": -7,
+                    "y": 11
+                },
+                {
+                    "x": -5,
+                    "y": 11
+                },
+                {
+                    "x": -3,
+                    "y": 11
+                },
+                {
+                    "x": -1,
+                    "y": 11
+                },
+                {
+                    "x": 1,
+                    "y": 11
+                },
+                {
+                    "x": 3,
+                    "y": 11
+                },
+                {
+                    "x": 5,
+                    "y": 11
+                },
+                {
+                    "x": -19,
+                    "y": 13
+                },
+                {
+                    "x": -17,
+                    "y": 13
+                },
+                {
+                    "x": -15,
+                    "y": 13
+                },
+                {
+                    "x": -13,
+                    "y": 13
+                },
+                {
+                    "x": -11,
+                    "y": 13
+                },
+                {
+                    "x": -9,
+                    "y": 13
+                },
+                {
+                    "x": -7,
+                    "y": 13
+                },
+                {
+                    "x": -5,
+                    "y": 13
+                },
+                {
+                    "x": -3,
+                    "y": 13
+                },
+                {
+                    "x": -1,
+                    "y": 13
+                },
+                {
+                    "x": 1,
+                    "y": 13
+                },
+                {
+                    "x": 3,
+                    "y": 13
+                },
+                {
+                    "x": 5,
+                    "y": 13
+                },
+                {
+                    "x": -21,
+                    "y": 15
+                },
+                {
+                    "x": -19,
+                    "y": 15
+                },
+                {
+                    "x": -17,
+                    "y": 15
+                },
+                {
+                    "x": -15,
+                    "y": 15
+                },
+                {
+                    "x": -13,
+                    "y": 15
+                },
+                {
+                    "x": -11,
+                    "y": 15
+                },
+                {
+                    "x": -9,
+                    "y": 15
+                },
+                {
+                    "x": -7,
+                    "y": 15
+                },
+                {
+                    "x": -5,
+                    "y": 15
+                },
+                {
+                    "x": -3,
+                    "y": 15
+                },
+                {
+                    "x": -1,
+                    "y": 15
+                },
+                {
+                    "x": 1,
+                    "y": 15
+                },
+                {
+                    "x": 3,
+                    "y": 15
+                },
+                {
+                    "x": 5,
+                    "y": 15
+                },
+                {
+                    "x": -23,
+                    "y": 17
+                },
+                {
+                    "x": -21,
+                    "y": 17
+                },
+                {
+                    "x": -19,
+                    "y": 17
+                },
+                {
+                    "x": -17,
+                    "y": 17
+                },
+                {
+                    "x": -15,
+                    "y": 17
+                },
+                {
+                    "x": -13,
+                    "y": 17
+                },
+                {
+                    "x": -11,
+                    "y": 17
+                },
+                {
+                    "x": -9,
+                    "y": 17
+                },
+                {
+                    "x": -7,
+                    "y": 17
+                },
+                {
+                    "x": -5,
+                    "y": 17
+                },
+                {
+                    "x": -3,
+                    "y": 17
+                },
+                {
+                    "x": -1,
+                    "y": 17
+                },
+                {
+                    "x": 1,
+                    "y": 17
+                },
+                {
+                    "x": 3,
+                    "y": 17
+                },
+                {
+                    "x": 5,
+                    "y": 17
+                },
+                {
+                    "x": 7,
+                    "y": 17
+                },
+                {
+                    "x": -27,
+                    "y": 19
+                },
+                {
+                    "x": -25,
+                    "y": 19
+                },
+                {
+                    "x": -23,
+                    "y": 19
+                },
+                {
+                    "x": -21,
+                    "y": 19
+                },
+                {
+                    "x": -19,
+                    "y": 19
+                },
+                {
+                    "x": -17,
+                    "y": 19
+                },
+                {
+                    "x": -15,
+                    "y": 19
+                },
+                {
+                    "x": -13,
+                    "y": 19
+                },
+                {
+                    "x": -11,
+                    "y": 19
+                },
+                {
+                    "x": -9,
+                    "y": 19
+                },
+                {
+                    "x": -7,
+                    "y": 19
+                },
+                {
+                    "x": -5,
+                    "y": 19
+                },
+                {
+                    "x": -3,
+                    "y": 19
+                },
+                {
+                    "x": -1,
+                    "y": 19
+                },
+                {
+                    "x": 1,
+                    "y": 19
+                },
+                {
+                    "x": 3,
+                    "y": 19
+                },
+                {
+                    "x": 5,
+                    "y": 19
+                }
+            ],
+            "clear_margin_px": 64.0,
+            "method": "row_major_used_rect",
+            "off_plan_count": 0,
+            "off_plan_examples": [],
+            "stride": {
+                "x": 2,
+                "y": 2
+            }
+        },
+        "runtime_nodes_after_synthesis": 939,
+        "runtime_nodes_before_synthesis": 339,
+        "session_active": true,
+        "session_size_requested": 100,
+        "synthesis_ms": 117.018,
+        "synthesized_hostile_count": 100
+    },
+    "scene_baseline": {
+        "authored_nodes": -1,
+        "authored_sprite_2d_nodes": -1
+    },
+    "schema_version": "1.0",
+    "session": {
+        "admission": {
+            "admitted": 99,
+            "path": "Hostile.request_alert -> FieldMap.hostile_alerted -> Battle.admit",
+            "per_hostile_ms": {
+                "max": 1.709,
+                "mean": 0.883909090909091,
+                "p50": 0.864,
+                "p95": 1.063,
+                "p99": 1.709,
+                "sample_count": 99,
+                "unit": "ms"
+            },
+            "refusals": [
+                {
+                    "alert_accepted": true,
+                    "blocked_by": "position",
+                    "hostile": "BenchHostile010",
+                    "message": "That cell is occupied.",
+                    "state": 0
+                }
+            ],
+            "refused": 1,
+            "total_ms": 87.767
+        },
+        "ai_decisions": {
+            "ally_turns": 9,
+            "d9_budget_ms": 2.0,
+            "d9_budget_source": "docs/architecture-same-map-combat.md D9",
+            "decision_count": 104,
+            "decision_target": 100,
+            "mean_ms": 69.5975288461538,
+            "mean_within_d9_budget": false,
+            "method": "Wall-clock between consecutive enemy action_resolved/action_refused events while the controller drives synchronously after an ally yield or guard; includes event emission, snapshot and synchronous listeners. Silent forced passes fold into the next decision.",
+            "per_decision_ms": {
+                "max": 257.811,
+                "mean": 69.5975288461538,
+                "p50": 65.25,
+                "p95": 70.565,
+                "p99": 198.99,
+                "sample_count": 104,
+                "unit": "ms"
+            },
+            "per_turn": [
+                {
+                    "ally_action": "yield",
+                    "decisions": 0,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 0.0,
+                    "ticks_elapsed": 0,
+                    "total_ms": 165.394
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 0,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 0.0,
+                    "ticks_elapsed": 0,
+                    "total_ms": 134.035
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 1,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 130.919,
+                    "ticks_elapsed": 10,
+                    "total_ms": 251.713
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 0,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 0.0,
+                    "ticks_elapsed": 0,
+                    "total_ms": 125.964
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 0,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 0.0,
+                    "ticks_elapsed": 0,
+                    "total_ms": 144.923
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 2,
+                    "living_enemies": 100,
+                    "mean_ms_per_decision": 162.184,
+                    "ticks_elapsed": 10,
+                    "total_ms": 449.157
+                },
+                {
+                    "ally_action": "guard",
+                    "decisions": 0,
+                    "living_enemies": 100,
+                    "mean_ms_per_decision": 0.0,
+                    "ticks_elapsed": 0,
+                    "total_ms": 186.901
+                },
+                {
+                    "ally_action": "guard",
+                    "decisions": 0,
+                    "living_enemies": 100,
+                    "mean_ms_per_decision": 0.0,
+                    "ticks_elapsed": 0,
+                    "total_ms": 190.244
+                },
+                {
+                    "ally_action": "guard",
+                    "decisions": 101,
+                    "living_enemies": 100,
+                    "mean_ms_per_decision": 67.1569900990099,
+                    "ticks_elapsed": 6,
+                    "total_ms": 6912.485
+                }
+            ],
+            "reached_target": true,
+            "ticks_elapsed": 26,
+            "zero_decision_turn_ms": {
+                "max": 190.244,
+                "mean": 157.910166666667,
+                "p50": 144.923,
+                "p95": 190.244,
+                "p99": 190.244,
+                "sample_count": 6,
+                "unit": "ms"
+            },
+            "zero_decision_turns": 6
+        },
+        "frame_time_ms": {
+            "monitor": "Performance.TIME_PROCESS",
+            "p50": 1.805,
+            "p95": 2.081,
+            "p99": 2.081,
+            "sample_count": 600,
+            "unit": "ms",
+            "window": "session_all_admitted_ally_turn_pending"
+        },
+        "monitors": {
+            "draw_calls": {
+                "monitor": "Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME",
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "sample_count": 600
+            },
+            "frame_interval_ms": {
+                "monitor": "Time.get_ticks_usec between process_frame",
+                "p50": 6.895,
+                "p95": 6.972,
+                "p99": 7.014,
+                "sample_count": 600,
+                "unit": "ms"
+            },
+            "node_count": {
+                "monitor": "Performance.OBJECT_NODE_COUNT",
+                "p50": 1435.0,
+                "p95": 1435.0,
+                "p99": 1435.0,
+                "sample_count": 600
+            },
+            "physics_time_ms": {
+                "monitor": "Performance.TIME_PHYSICS_PROCESS",
+                "p50": 0.085,
+                "p95": 0.14,
+                "p99": 0.14,
+                "sample_count": 600,
+                "unit": "ms"
+            }
+        }
+    },
+    "setup_phase": {
+        "duration_ms": 296.238,
+        "frame_time_ms": {
+            "monitor": "Performance.TIME_PROCESS",
+            "p50": 14.643,
+            "p95": 454.335,
+            "p99": 454.335,
+            "sample_count": 273,
+            "unit": "ms"
+        },
+        "window": "first_alert_to_session_active"
+    },
+    "spans": {
+        "battle_entry": {
+            "battle_event_to_hud_interactive": 296.949,
+            "boundary": "first field alert to visible BattleInterface"
+        },
+        "travel_transition": {
+            "spans_ms": {
+                "loading_screen_visible_to_resource_ready": -1.0,
+                "npc_population_complete_to_first_interactive_frame": -1.0,
+                "resource_ready_to_scene_attached": -1.0,
+                "scene_attached_to_npc_population_complete": -1.0,
+                "travel_request_to_first_interactive_frame": -1.0,
+                "travel_request_to_loading_screen_visible": -1.0
+            }
+        }
+    },
+    "status": "error",
+    "target_scene": "res://world/test_room.tscn",
+    "town_npc_spawner": {
+        "applicable": false,
+        "idle_sprites": 0,
+        "observed_work_per_idle_sprite_per_frame": [],
+        "process_active": false,
+        "runtime_scene_nodes": -1,
+        "runtime_scene_sprite_2d_nodes": -1,
+        "spawned_npcs": 0,
+        "viewport_culling_present": false
+    }
+}
