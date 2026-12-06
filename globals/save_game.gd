@@ -729,10 +729,29 @@ func _read_payload(path: String) -> Variant:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return null
+	if not stored_variant_fits(file):
+		file.close()
+		return null
 	# SECURITY: Pass false explicitly to deny deserialization of arbitrary objects/resources.
 	var payload: Variant = file.get_var(false)
 	file.close()
 	return payload
+
+
+## A stored Variant starts with its encoded length (4 bytes, little-endian, as get_var() reads
+## it). A corrupt or truncated file can declare more than it holds: a text file starting "this"
+## declares 1,936,287,860 bytes, and get_var() allocates that before it fails. Refuse a payload
+## whose declared length overruns the file. Leaves the read position where it was.
+static func stored_variant_fits(file: FileAccess) -> bool:
+	if file == null:
+		return false
+	var at := file.get_position()
+	var remaining := file.get_length() - at
+	if remaining < 4:
+		return false
+	var declared := file.get_32()
+	file.seek(at)
+	return declared <= remaining - 4
 
 
 func apply_ng_plus_to_new_game(initial_state: Dictionary, block: Dictionary) -> Dictionary:
