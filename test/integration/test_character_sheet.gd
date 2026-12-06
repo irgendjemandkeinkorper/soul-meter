@@ -76,11 +76,32 @@ func test_the_inheritance_shows_the_kit_and_a_vaerins_shelved_years() -> void:
 
 func test_a_people_without_a_ratified_kit_shows_no_inheritance() -> void:
 	var vex := _vex()
-	vex.ancestry_id = "ghorr"
+	vex.ancestry_id = "fiel"
 	GameState.party = [vex]
 	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
 	await runner.simulate_frames(2)
 	assert_object(runner.find_child("Inheritance", true, false)).is_null()
+
+
+## Kin is the player character's alone (owner item 53, 2026-12-06): a companion's sheet shows
+## its Signature, Blood and Pattern and no Kin row.
+func test_a_companions_inheritance_shows_no_kin() -> void:
+	var wyneth := _vex()
+	wyneth.id = "wyneth-hallow-tide"
+	wyneth.display_name = "Wyneth Hallow-Tide"
+	wyneth.ancestry_id = "ghorr"
+	GameState.party = [wyneth]
+	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
+	await runner.simulate_frames(2)
+	var box := runner.find_child("Inheritance", true, false) as Container
+	assert_object(box).is_not_null()
+	var rows := PackedStringArray()
+	for label: Label in box.find_children("Inheritance_*", "Label", false, false):
+		rows.append(label.text)
+	assert_int(rows.size()).is_equal(3)
+	assert_str(rows[0]).starts_with("Signature: Hold the Door.")
+	assert_str(rows[1]).is_equal("Blood: Strain. Starts Trained.")
+	assert_str(rows[2]).starts_with("Pattern: Scar-Banked.")
 
 
 func test_buy_button_spends_a_point_and_refreshes_the_percent() -> void:

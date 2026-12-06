@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"hold-the-door"
+display_name = "Hold the Door"
+kind = 5
+verb = 5
+ap_cost = 1
+target_profile = &"melee"
+target_side = "ally"
+player_available = true
+ancestry_signature = &"hold_the_door"
+description = "Ghorr Signature, once a battle. Choose an adjacent ally. Until your next turn, the next attack aimed at them targets you instead."

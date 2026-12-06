@@ -146,6 +146,15 @@ static func preview_on_hit(context: Dictionary) -> Dictionary:
 	return resolve(preview)
 
 
+## The Soul an overreach of `amount` costs after the context's `overreach_discount` (Ghorr's
+## Scar-Banked, 0.25): rounded down, never below 1. Unchanged with no discount.
+static func discounted_overreach(amount: int, context: Dictionary) -> int:
+	var discount := clampf(float(context.get("overreach_discount", 0.0)), 0.0, 1.0)
+	if amount <= 0 or discount <= 0.0:
+		return amount
+	return maxi(floori(amount * (1.0 - discount)), 1)
+
+
 static func resolve(context: Dictionary) -> Dictionary:
 	var aim := _aim(context)
 	if not aim.is_empty() and not bool(aim.get("allowed", false)):
@@ -251,6 +260,9 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var fading_year := soul_overreach > 0 and bool(context.get("fading_year", false))
 	if fading_year:
 		soul_overreach = 0
+	# Ghorr's Scar-Banked (owner item 53): the first overreach each battle costs less Soul.
+	var overreach_discounted := soul_overreach > 0 and float(context.get("overreach_discount", 0.0)) > 0.0
+	soul_overreach = discounted_overreach(soul_overreach, context)
 	var soul_before := maxf(float(context.get("soul_meter", 0.0)), 0.0)
 	var soul_required := soul_overreach + (hush_soul_tax if soul_overreach > 0 else 0)
 	if is_spell and soul_before < float(soul_required):
@@ -665,6 +677,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 		"fizzle_overridden": fizzle_overridden,
 		"rerolled": rerolled,
 		"fading_year": fading_year,
+		"overreach_discounted": overreach_discounted,
 		"hidden_draw": draw_result,
 		"second_cast": second_cast,
 		"reveal": bool(context.get("reveal", false)),

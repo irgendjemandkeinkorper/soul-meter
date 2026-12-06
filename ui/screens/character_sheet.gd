@@ -328,9 +328,12 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 
 
 ## Owner item 53: the people's kit (Signature, Blood, Pattern, Kin), and a Vaerin's Shelved
-## Years. Hidden for a member whose people has no ratified kit yet.
+## Years. Hidden for a member whose people has no ratified kit yet. Kin is the player
+## character's alone (2026-12-06), so a companion's sheet has no Kin row.
 func _render_inheritance(column: VBoxContainer, member: PartyMember) -> void:
-	var lines := AncestryKits.inheritance_lines(member.ancestry_id, member.culture_id)
+	var lines := AncestryKits.inheritance_lines(
+		member.ancestry_id, member.culture_id, member.id == GameState.PROTAGONIST_ID
+	)
 	if lines.is_empty():
 		return
 	column.add_child(_section("Inheritance"))

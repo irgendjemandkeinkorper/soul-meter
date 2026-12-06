@@ -202,6 +202,18 @@ func delay(_actor: BattleActor, _ct: int) -> Dictionary:
 	return _blocked(&"no_charge_time", "Only charge time can delay a turn.", {})
 
 
+## Whether `hasten()` could bring this actor's next turn sooner, without changing anything.
+## A model with no charge (the AP round economy) refuses.
+func can_hasten(_actor: BattleActor) -> Dictionary:
+	return _blocked(&"no_charge_time", "Only charge time can bring a turn sooner.", {})
+
+
+## Brings a seated actor's next turn `ct` charge sooner (Orthos's Double-Tap, owner item 53).
+## Nobody else moves. A model with no charge refuses.
+func hasten(_actor: BattleActor, _ct: int) -> Dictionary:
+	return _blocked(&"no_charge_time", "Only charge time can bring a turn sooner.", {})
+
+
 ## Drops a participant (death, flight, a speech-driven split). Everyone else keeps their banked
 ## CT and their seat, so removal never silently reorders the queue.
 func remove_participant(_actor: BattleActor) -> void:
