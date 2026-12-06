@@ -531,7 +531,7 @@ position = Vector2(1150, 790)
 position = Vector2(1900, 790)
 
 [node name="SpawnSlotFieldMargin" type="Marker2D" parent="."]
-position = Vector2(2900, 1450)
+position = Vector2(2878, 1441)
 
 [node name="RoadToKesselford" parent="." instance=ExtResource("1_weftlumin")]
 position = Vector2(60, 900)

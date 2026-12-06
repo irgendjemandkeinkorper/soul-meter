@@ -717,7 +717,7 @@ position = Vector2(200, 900)
 position = Vector2(900, 1190)
 
 [node name="SpawnSlotGraveMound" type="Marker2D" parent="."]
-position = Vector2(1500, 1620)
+position = Vector2(1555, 1646)
 
 [node name="RoadToDom" parent="." instance=ExtResource("24_weftlumin")]
 position = Vector2(2940, 900)
