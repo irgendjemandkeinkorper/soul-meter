@@ -55,7 +55,7 @@ func test_each_signature_is_offered_only_to_its_people() -> void:
 
 func test_the_bar_slots_a_signature_in_its_own_role_with_a_glyph() -> void:
 	var settle := CombatActionCatalog.by_id(&"settle")
-	assert_int(CombatBar._slot_role(settle)).is_equal(CombatBar.SlotRole.INHERITANCE)
+	assert_int(HotbarFill.slot_role(settle)).is_equal(HotbarFill.SlotRole.INHERITANCE)
 	assert_str(CommandIcons.glyph_for(settle)).is_equal("guard")
 	assert_str(settle.target_text()).is_equal("Self")
 	assert_bool(CombatActionCatalog.by_id(&"greed-for-truth").requires_enemy_target()).is_true()
