@@ -10,6 +10,8 @@ var _original_party: Array[PartyMember]
 var _original_flags: Dictionary
 var _original_custom_recruits: Array[PartyMember]
 var _original_skills: Dictionary
+## ACCEPT writes the hero's Kin priors (owner item 53) into the live ledger; restored after.
+var _original_reputation: Dictionary
 
 
 func before_test() -> void:
@@ -17,6 +19,7 @@ func before_test() -> void:
 	_original_flags = GameState.flags.duplicate(true)
 	_original_custom_recruits = GameState.custom_recruits.duplicate()
 	_original_skills = GameState.skills.duplicate(true)
+	_original_reputation = Reputation.to_dict()
 
 
 func after_test() -> void:
@@ -24,6 +27,7 @@ func after_test() -> void:
 	GameState.flags = _original_flags
 	GameState.custom_recruits = _original_custom_recruits
 	GameState.skills = _original_skills
+	Reputation.from_dict(_original_reputation)
 	UIManager.close_all()
 
 
@@ -402,6 +406,46 @@ func test_randomize_during_an_attribute_animation_keeps_the_rolled_readout() -> 
 	for attribute_id: String in DramgidSchema.ATTRIBUTE_IDS:
 		var bar := screen._attribute_bars[attribute_id] as ProgressBar
 		assert_float(bar.value).is_equal(float(screen.build.attributes[attribute_id]))
+
+
+func test_a_vael_or_kes_reth_picks_a_culture_and_the_plate_shows_its_inheritance() -> void:
+	var screen := await _open_screen()
+	screen.go_to_tab(&"origin")
+	var row := screen.find_child("CultureRow", true, false) as Container
+	screen.select_ancestry("kaan")
+	assert_bool(row.visible).is_false()
+	assert_str(screen.build.culture_id).is_empty()
+	assert_str("\n".join(screen.inheritance_text())).contains("Signature: Settle.")
+
+	screen.select_ancestry("kes-reth")
+	assert_bool(row.visible).is_true()
+	var shown := PackedStringArray()
+	for chip: Button in row.get_children():
+		if chip.visible:
+			shown.append(chip.text)
+	assert_array(Array(shown)).contains_exactly(["Mirror-Veil", "Ash-Bound"])
+	assert_str(screen.build.culture_id).is_equal("mirror-veil")
+	assert_bool((screen.find_child("Culture_mirror-veil", true, false) as Button).button_pressed).is_true()
+	assert_str("\n".join(screen.inheritance_text())).contains("Signature: Mirrored Scars.")
+
+	(screen.find_child("Culture_ash-bound", true, false) as Button).pressed.emit()
+	assert_str(screen.build.culture_id).is_equal("ash-bound")
+	assert_bool((screen.find_child("Culture_mirror-veil", true, false) as Button).button_pressed).is_false()
+	var text := "\n".join(screen.inheritance_text())
+	assert_str(text).contains("Signature: Cinder-Ink.")
+	assert_str(text).contains("Blood: Undertone. Starts Trained.")
+	assert_str(text).contains("Kin: +10 Ledger Party, −10 the Restoration.")
+	assert_str(screen._identity_lbl.text).contains("Ash-Bound Kes'reth")
+	assert_bool(screen.select_culture("keepers")).is_false()
+	assert_str(screen.build.culture_id).is_equal("ash-bound")
+
+	screen.select_ancestry("vael")
+	assert_str(screen.build.culture_id).is_equal("keepers")
+	(screen.find_child("Culture_marchers", true, false) as Button).pressed.emit()
+	text = "\n".join(screen.inheritance_text())
+	assert_str(text).contains("Kin: +10 Solar Legature.")
+	assert_str(text).contains("Blood: +1 skill point. At creation.")
+	screen.queue_free()
 
 
 func _open_screen() -> CharacterCreationScreen:

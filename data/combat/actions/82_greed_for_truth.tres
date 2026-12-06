@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"greed-for-truth"
+display_name = "Greed for Truth"
+kind = 5
+verb = 5
+ap_cost = 1
+target_profile = &"ranged"
+target_side = "enemy"
+player_available = true
+ancestry_signature = &"greed_for_truth"
+description = "Vaerin Signature, once a battle. Read one enemy in sight: the party learns its attunement, resistances and weaknesses, and your next attack on it gets +10 to-hit."

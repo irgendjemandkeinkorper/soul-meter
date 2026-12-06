@@ -253,6 +253,9 @@ static func normalize_save_data(data: Variant) -> Dictionary:
 ## advancement, never the attribute part, which is already `intuition_reduction`. An
 ## Untrained tone contributes 0, so every ratified reading is unchanged; F3c passes the real
 ## value from `fizzle.tone_bonus` in the forecast context.
+## `ancestry_relief` is the caster's ancestry attunement (owner item 53, 2026-12-02: −5 on the
+## attuned element, Vael −3 on all), taken off beside the other reductions. 0 by default, so
+## every ratified reading is unchanged.
 func fizzle_percent(
 	agreement_integrity: float,
 	breadth: String,
@@ -261,7 +264,8 @@ func fizzle_percent(
 	intuition: int,
 	mastery: bool = false,
 	patron: String = "",
-	tone_bonus: float = 0.0
+	tone_bonus: float = 0.0,
+	ancestry_relief: float = 0.0
 ) -> float:
 	var breadth_key := breadth.to_lower()
 	var magnitude_key := magnitude.to_lower()
@@ -276,7 +280,7 @@ func fizzle_percent(
 		mastery_reduction = 100.0
 	var raw := clampf(
 		(base + breadth_add + strain_add) * multiplier
-			- intuition_reduction - tone_reduction - mastery_reduction,
+			- intuition_reduction - tone_reduction - mastery_reduction - maxf(ancestry_relief, 0.0),
 		0.0,
 		MAX_EFFECTIVE_PERCENT
 	)

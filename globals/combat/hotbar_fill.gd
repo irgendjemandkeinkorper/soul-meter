@@ -7,10 +7,11 @@ extends RefCounted
 
 const SIZE := 8
 ## Fill order: one command per role, then the two cheapest usable weapon arts and spells.
-enum SlotRole { STRIKE, GUARD, SIGNATURE, DEFINING, WEAPON_ART, SPELL, OTHER }
+## INHERITANCE is the combatant's Ancestry Signature (owner item 53), one slot while unspent.
+enum SlotRole { STRIKE, GUARD, SIGNATURE, INHERITANCE, DEFINING, WEAPON_ART, SPELL, OTHER }
 const ROLE_QUOTA := {
-	SlotRole.STRIKE: 1, SlotRole.GUARD: 1, SlotRole.SIGNATURE: 1, SlotRole.DEFINING: 1,
-	SlotRole.WEAPON_ART: 2, SlotRole.SPELL: 2,
+	SlotRole.STRIKE: 1, SlotRole.GUARD: 1, SlotRole.SIGNATURE: 1, SlotRole.INHERITANCE: 1,
+	SlotRole.DEFINING: 1, SlotRole.WEAPON_ART: 2, SlotRole.SPELL: 2,
 }
 
 
@@ -74,6 +75,8 @@ static func slot_role(action: CombatAction) -> SlotRole:
 		return SlotRole.GUARD
 	if not action.class_resource_action.is_empty():
 		return SlotRole.SIGNATURE
+	if not action.ancestry_signature.is_empty():
+		return SlotRole.INHERITANCE
 	if action.kind == CombatAction.Kind.DEFINING_STRIKE:
 		return SlotRole.DEFINING
 	if action.spell:

@@ -8,6 +8,12 @@ extends RefCounted
 
 const ELEMENT_ICON := "res://assets/icons/png/64/elements/%s.png"
 const COMMAND_ICON := "res://assets/icons/png/64/commands/%s.png"
+## Ancestry Signatures (owner item 53) borrow the nearest battle-command glyph until the
+## Inheritance glyphs are drawn.
+const SIGNATURE_GLYPHS := {
+	&"noles_tense": "paradox", &"settle": "guard", &"greed_for_truth": "definition",
+	&"palm_to_soil": "tactical-data", &"mirrored_scars": "stabilize", &"cinder_ink": "focus",
+}
 
 
 static func for_action(action: CombatAction) -> Texture2D:
@@ -21,6 +27,8 @@ static func for_action(action: CombatAction) -> Texture2D:
 
 ## The command glyph's file name for an action without a tone icon.
 static func glyph_for(action: CombatAction) -> String:
+	if SIGNATURE_GLYPHS.has(action.ancestry_signature):
+		return str(SIGNATURE_GLYPHS[action.ancestry_signature])
 	if not action.class_resource_action.is_empty():
 		# A class command spends the class's own resource: the focus glyph, not a weapon.
 		return "focus"

@@ -73,6 +73,11 @@ var _hotbar_key := ""
 var _ancestry_rows: Dictionary = {}
 var _ancestry_art: TextureRect
 var _ancestry_notes: Label
+var _culture_heading: Label
+var _culture_row: HBoxContainer
+var _culture_chips: Dictionary = {}
+var _culture_lbl: Label
+var _inheritance_box: VBoxContainer
 var _background_rows: Dictionary = {}
 
 var _class_tiles: Dictionary = {}
@@ -394,7 +399,7 @@ func _identity_line() -> String:
 	var parts: PackedStringArray = []
 	if not build.epithet.strip_edges().is_empty():
 		parts.append(build.epithet.strip_edges())
-	var ancestry := str(ChargenData.ancestry_by_id(build.ancestry_id).get("name", ""))
+	var ancestry := build.race_display()
 	if not ancestry.is_empty():
 		parts.append(ancestry)
 	var class_entry: Dictionary = ClassCatalog.by_id(build.class_id)
@@ -424,6 +429,21 @@ func _build_origin_tab() -> Control:
 		btn.name = "Ancestry_%s" % id
 		people.add_child(btn)
 		_ancestry_rows[id] = btn
+	# Owner item 53: a Vael or Kes'reth also picks which half they were born into.
+	_culture_heading = _eyebrow(people, "CULTURE  ·  WHICH HALF YOU WERE BORN INTO")
+	_culture_row = HBoxContainer.new()
+	_culture_row.name = "CultureRow"
+	_culture_row.theme_type_variation = "ChargenTabBar"
+	people.add_child(_culture_row)
+	_culture_chips.clear()
+	for entry: Dictionary in ChargenData.CULTURES:
+		var culture_id := str(entry["id"])
+		var chip := _chip(str(entry["name"]), select_culture.bind(culture_id))
+		chip.name = "Culture_%s" % culture_id
+		_culture_row.add_child(chip)
+		_culture_chips[culture_id] = chip
+	_culture_lbl = _blurb(people)
+	_culture_lbl.name = "CultureSummary"
 
 	var plate := VBoxContainer.new()
 	plate.theme_type_variation = "ChargenIllustrationColumn"
@@ -441,6 +461,10 @@ func _build_origin_tab() -> Control:
 	_ancestry_notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ancestry_notes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	plate.add_child(_ancestry_notes)
+	_inheritance_box = VBoxContainer.new()
+	_inheritance_box.name = "Inheritance"
+	_inheritance_box.theme_type_variation = "ChargenFormColumn"
+	plate.add_child(_inheritance_box)
 
 	var history := _form_column(page, "BACKGROUND  ·  TWO TRADES TRAINED, THE ROOT NOTE MASTERED")
 	_background_rows.clear()
@@ -471,8 +495,43 @@ func _refresh_origin() -> void:
 			_ancestry_art.texture = art_resource as Texture2D
 	_ancestry_art.visible = _ancestry_art.texture != null
 	_ancestry_notes.text = "%s\n%s\nLeanings: %s" % [
-		entry.get("name", ""), entry.get("trait", ""), entry.get("leans", "—"),
+		build.race_display(), entry.get("trait", ""), entry.get("leans", "—"),
 	]
+	var cultures := ChargenData.culture_ids_for(build.ancestry_id)
+	_culture_heading.visible = not cultures.is_empty()
+	_culture_row.visible = not cultures.is_empty()
+	for culture_id: String in _culture_chips:
+		var chip := _culture_chips[culture_id] as Button
+		chip.visible = culture_id in cultures
+		chip.set_pressed_no_signal(culture_id == build.culture_id)
+	_culture_lbl.text = str(ChargenData.culture_by_id(build.culture_id).get("summary", ""))
+	_culture_lbl.visible = not _culture_lbl.text.is_empty()
+	_refresh_inheritance()
+
+
+## The kit the chosen people and culture carry: Signature, Blood, Pattern, Kin.
+func _refresh_inheritance() -> void:
+	for child: Node in _inheritance_box.get_children():
+		_inheritance_box.remove_child(child)
+		child.queue_free()
+	var lines := AncestryKits.inheritance_lines(build.ancestry_id, build.culture_id)
+	_inheritance_box.visible = not lines.is_empty()
+	if lines.is_empty():
+		return
+	_eyebrow(_inheritance_box, "INHERITANCE")
+	for line: Dictionary in lines:
+		var row := _blurb(_inheritance_box)
+		row.name = "Inheritance_%s" % str(line["part"])
+		row.text = "%s: %s. %s" % [line["part"], line["name"], line["text"]]
+
+
+## The plate's Inheritance rows as text, for tests and captures.
+func inheritance_text() -> PackedStringArray:
+	var rows := PackedStringArray()
+	for child: Node in _inheritance_box.get_children():
+		if child is Label and str(child.name).begins_with("Inheritance_"):
+			rows.append((child as Label).text)
+	return rows
 
 
 # --- CALLING: patron, kit, tones, discipline, ability tiles ---------------------------------
@@ -1294,6 +1353,12 @@ func quick_start() -> void:
 func select_ancestry(id: String) -> void:
 	build.select_ancestry(id)
 	_refresh_all()
+
+
+func select_culture(id: String) -> bool:
+	var ok := build.select_culture(id)
+	_refresh_all()
+	return ok
 
 
 func select_discipline(id: String) -> void:

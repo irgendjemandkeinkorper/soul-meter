@@ -216,6 +216,11 @@ refusal/center-holding build an identity from character creation onward.
 Per FR-701 each ancestry also carries a dialogue-reactivity package and a Wheel affinity *nudge*
 (never a hard lock). Those are authored in Phase 3, not here.
 
+**Amended 2026-12-02 (owner item 53).** Each ancestry now carries an Inheritance kit: one
+once-per-battle Signature plus Blood, Pattern and Kin passives. The minor traits above are kept
+inside the kits. Vael pick Keepers or Marchers; Kes'reth pick Mirror-Veil or Ash-Bound. The roster
+stays at these five. Spec: `docs/design/ancestry-inheritances-2026-12-01.md`.
+
 ---
 
 ## 7. Canon write-back performed by this gate

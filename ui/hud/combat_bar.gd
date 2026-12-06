@@ -94,7 +94,8 @@ const CARD_WIDTH := 300.0
 const HOTBAR_SIZE := HotbarFill.SIZE
 ## Refusals that mean "not this member's command": another class's action, an unowned perk.
 ## Any other lock is momentary, so a slotted command keeps its slot, dimmed, with the reason.
-const NOT_IN_KIT: Array[StringName] = [&"class_resource", &"perk_missing"]
+## `not_your_people`: another people's Ancestry Signature (owner item 53).
+const NOT_IN_KIT: Array[StringName] = [&"class_resource", &"perk_missing", &"not_your_people"]
 
 
 func _ready() -> void:

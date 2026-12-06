@@ -92,9 +92,25 @@ static func hotbar(member: PartyMember, actions: Array[CombatAction] = []) -> Ar
 	var offered: Array[CombatAction] = []
 	var ready: Array[bool] = []
 	var in_kit: Array[bool] = []
+	# Owner item 53: the member's own people's Signature joins the bar, unspent at the start of a
+	# fight; another people's never does (the battle refuses it as `not_your_people`).
+	var signature := AncestryKits.signature_of(member) if member != null else &""
+	if not signature.is_empty() and not source.any(
+		func(a: CombatAction) -> bool: return a.ancestry_signature == signature
+	):
+		var own := AncestryKits.signature_action(signature)
+		if own != null:
+			source = source.duplicate()
+			source.append(own)
 	for action: CombatAction in source:
 		# A move is a click on the ground on every field battlefield (#473).
 		if action.kind == CombatAction.Kind.MOVE:
+			continue
+		if not action.ancestry_signature.is_empty():
+			var mine := action.ancestry_signature == signature
+			offered.append(action)
+			in_kit.append(mine)
+			ready.append(mine)
 			continue
 		var kit := not group_of(action, resource, held).is_empty() and lock_of(action, resource).is_empty()
 		offered.append(action)
