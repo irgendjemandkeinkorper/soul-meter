@@ -294,6 +294,9 @@ func _recompute() -> void:
 			chance += " (RESONANCE %.0f%% → −%.0f)" % [
 				float(result.get("fizzle_resonance", 0.0)), tone_relief
 			]
+		var hush_tax := float(result.get("hush_fizzle_tax", 0.0))
+		if hush_tax > 0.0:
+			chance += " (HUSHED +%.0f)" % hush_tax
 	# Hidden draws remain masked even when the upcoming committed action will miss.
 	var hidden: Dictionary = landed.get("hidden_draw", {})
 	var shown_text := str(shown)
