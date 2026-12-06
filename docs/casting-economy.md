@@ -91,8 +91,9 @@ The Hush Triad·Song cell is the documented clamp case: raw
 
 ## (b) PROVISIONAL Breath / Soul economy proposal
 
-> **Every number in this section is PROVISIONAL.** These values are a starting
-> proposal for playtesting and are not ratified canon. They do not change the
+> **Ratified as working numbers on 2026-12-06** (owner items 5 and 45, `docs/owner-decisions.md`
+> §5): the Breath costs, the `breath_max` tiers, the Luth and Mozh amounts, and the overreach
+> rate below. They stay tunable after playtests; they are not canon. They do not change the
 > ratified fizzle formula or the ratified "failure spends Soul by wheel
 > distance" table.
 
@@ -124,18 +125,17 @@ One Luth working restores **6 Breath**.
 
 One corpse or object converted by Mozh restores **12 Breath**.
 
-### Proposed Soul overreach rate
+### Soul overreach rate (ruled 2026-12-06)
 
 When a caster continues to cast past empty Breath, the missing Breath is paid
-straight out of the Soul Gauge at the following **PROVISIONAL** per-magnitude
-rate:
+straight out of the Soul Gauge at **1 Soul per Breath point the pool cannot
+pay**. This is the live combat rule, and the owner kept it on 2026-12-06
+(items 5 and 45 (c), `docs/owner-decisions.md` §5). The cast's forecast already
+shows the charge ("Requires N Soul after Breath"). An empty-pool Song costs 12
+Soul; a Note cast with 1 Breath left costs 2.
 
-| Magnitude | Soul spent per overreach cast |
-|---|---|
-| Note | 1 |
-| Phrase | 2 |
-| Song | 4 |
-| Refrain | 8 |
+The flat per-cast table first proposed here (Note 1, Phrase 2, Song 4,
+Refrain 8) was not adopted.
 
 This is a **different** Soul-spend mechanism from the existing ratified
 "failure spends Soul by wheel distance" table:
@@ -144,8 +144,8 @@ This is a **different** Soul-spend mechanism from the existing ratified
 |---|---|---|---|---|---|---|
 | Soul spent on failure | 0 | 0 | 1 | 2 | 3 | 5 |
 
-The existing table charges Soul when a **reach-cast fails at range**. The new
-proposal charges Soul when a caster **casts past empty Breath**, regardless of
+The existing table charges Soul when a **reach-cast fails at range**. The overreach
+rule charges Soul when a caster **casts past empty Breath**, regardless of
 whether the cast succeeds or fails. The two mechanisms are independent and must
 not be conflated.
 
@@ -198,10 +198,9 @@ numbers.
 - The shipped rules give 4 AP a turn.
 - Refill is per scene (`GameState.refill_party_breath()` on scene entry, pinned by
   `test/integration/test_travel_flow.gd` and `test/unit/test_game_state_party.gd`). Unchanged.
-- **Overreach differs from §(b).** `Resolution` charges 1 Soul for each Breath point the pool
-  cannot pay (`globals/combat/resolution.gd`, `soul_overreach`). §(b) proposes a flat 1 / 2 / 4 / 8
-  Soul per cast by tier. A Song cast on an empty pool costs 12 Soul live and 4 under §(b).
-  This is owner item 45 (c).
+- **Overreach (ruled 2026-12-06).** `Resolution` charges 1 Soul for each Breath point the pool
+  cannot pay (`globals/combat/resolution.gd`, `soul_overreach`). §(b) first proposed a flat
+  1 / 2 / 4 / 8 Soul per cast. The owner kept the live rule (item 45 (c)), and §(b) now says so.
 
 ### Steady casting: the turn the overreach decision first appears
 
@@ -261,7 +260,8 @@ A party of five ends both set-pieces by round 3–4, and no member ran dry in an
    fix this. It needs set-piece length: a second
    body, a reinforcement or more HP. That is encounter content, and Phase 5 owns it (R14
    confirms these set-pieces without reauthoring them, and the Hollowmere set-piece is not
-   written). Owner item 45 (b).
+   written). Owner item 45 (b), ruled 2026-12-06: "lasts 4+ rounds with a full party" is a
+   Phase 5 acceptance line (`docs/roadmap-2026-10-30.md`, Phase 5 acceptance).
 3. **KitAI is a greedy caster.** It prices damage, not Breath or Soul. It opens with its
    biggest spell and overreaches freely. In one solo Jawbrace fight, a Lensbearer cast a
    24-Breath Refrain from 18 Breath on round 2, then paid every later Song from Soul
