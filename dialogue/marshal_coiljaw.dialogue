@@ -115,6 +115,13 @@ Marshal Coiljaw: Dorthkor's road-drum stopped halfway through the breach warning
 - "What did the field proof buy, in the end?" [if QuestRegistry.is_done(QuestRegistry.FIELD_DEBT) and GameState.get_flag("field_debt_reward") == "balance" /]
 	Marshal Coiljaw: Three ledgers with the same small entry and nobody's name underlined. In Dom that passes for a quiet week. Take it while it lasts.
 	=> hub
+- "..." [if GameState.is_hollowing() /]
+	Marshal Coiljaw: I have a road full of names that stopped answering, and a bench that keeps every one of them on the roll.
+	Marshal Coiljaw: You are still on mine. That is not sentiment. That is procedure, and I intend to be very procedural about you.
+	=> hub
+- "Strike me off." [if GameState.is_hollowing() /]
+	Marshal Coiljaw: No. Ask me again when you can be bothered to argue about it — that is the answer I am waiting for.
+	=> hub
 
 ~ field_debt_rewards
 Marshal Coiljaw: Four ledgers are open. Pick one reward; each answer strengthens a different hand in Dom.
@@ -134,10 +141,3 @@ Marshal Coiljaw: Four ledgers are open. Pick one reward; each answer strengthens
 	do QuestRegistry.resolve_field_debt("balance")
 	Marshal Coiljaw: No faction gets the whole story. For once, that is the honest reward.
 	=> END
-- "..." [if GameState.is_hollowing() /]
-	Marshal Coiljaw: I have a road full of names that stopped answering, and a bench that keeps every one of them on the roll.
-	Marshal Coiljaw: You are still on mine. That is not sentiment. That is procedure, and I intend to be very procedural about you.
-	=> hub
-- "Strike me off." [if GameState.is_hollowing() /]
-	Marshal Coiljaw: No. Ask me again when you can be bothered to argue about it — that is the answer I am waiting for.
-	=> hub

@@ -189,14 +189,22 @@ static func price_for(
 	var resolved_band := String(band if not band.is_empty() else current_band(vendor_id))
 	var band_prices: Dictionary = row.get("band_price_modifiers", {})
 	var band_row: Dictionary = band_prices.get(resolved_band, {})
-	var transaction_key := "buy" if player_buys else "sell"
-	var vendor_key := "buy_modifier" if player_buys else "sell_modifier"
-	var raw_price := (
-		float(item_row.get("base_price", 0))
-		* float(row.get(vendor_key, 0.0))
-		* float(band_row.get(transaction_key, 1.0))
-		* barter_multiplier(player_buys, barter_ratio)
-	)
+	var base := float(item_row.get("base_price", 0))
+	var buy := base * float(row.get("buy_modifier", 0.0)) * float(band_row.get("buy", 1.0))
+	var sell := base * float(row.get("sell_modifier", 0.0)) * float(band_row.get("sell", 1.0))
+	var ratio := barter_ratio
+	if buy > 0.0 and sell > 0.0:
+		# Sway closes this counter's spread and stops there. Past that point buying and selling
+		# back would print silver, and lowering either price instead would punish the better talker.
+		ratio = minf(ratio, maxf(0.0, (buy - sell) / (BARTER_SWING * (buy + sell))))
+	var bought_at := _whole_price(buy * barter_multiplier(true, ratio))
+	if player_buys:
+		return bought_at
+	var sold_at := _whole_price(sell * barter_multiplier(false, ratio))
+	return mini(sold_at, bought_at) if bought_at > 0 else sold_at
+
+
+static func _whole_price(raw_price: float) -> int:
 	return maxi(1, roundi(raw_price)) if raw_price > 0.0 else 0
 
 
