@@ -4,10 +4,14 @@ extends GdUnitTestSuite
 
 var _controllers: Array[CombatController] = []
 var _soul_before: float
+var _soul_lowest_before: float
+var _flags_before: Dictionary
 
 
 func before_test() -> void:
 	_soul_before = GameState.soul_meter
+	_soul_lowest_before = GameState.soul_lowest
+	_flags_before = GameState.flags.duplicate(true)
 	GameState.set_soul_meter(50.0)
 
 
@@ -16,7 +20,11 @@ func after_test() -> void:
 		for actor: BattleActor in controller.allies + controller.enemies:
 			actor.class_resource.host = null
 	_controllers.clear()
+	# A test that drives Soul to zero husks the party, which writes a permanent recovery ceiling
+	# into the flags. Restore the flags first, or the ceiling clamps every later suite's Soul.
+	GameState.flags = _flags_before
 	GameState.soul_meter = _soul_before
+	GameState.soul_lowest = _soul_lowest_before
 
 
 func test_the_controller_attaches_the_members_perks() -> void:
