@@ -5,7 +5,7 @@ extends Node
 const VendorData := preload("res://globals/vendor_registry.gd")
 
 signal soul_meter_changed(value: float)
-signal soul_traced(entry: Dictionary)
+signal soul_logged(entry: Dictionary)
 signal husked_state_changed(husked: bool)
 signal hollowing_state_changed(active: bool)
 signal gp_changed(value: int)
@@ -77,7 +77,6 @@ const HUSKED_RECOVERY_CEILING_FLAG := "soul_husked_recovery_ceiling"
 ## that shape and has had no balance sweep. The tactical amendment §1.1 records
 ## what happens when a magnitude is treated as settled without one.
 const HUSKED_CEILING_RATIO := 0.5
-const SOUL_TRACE_LIMIT := 512
 
 var flags: Dictionary = {}
 ## Per-save deterministic world seed. New games draw it explicitly; legacy
@@ -88,9 +87,11 @@ var soul_meter: float = 50.0:
 ## The lowest the Gauge has been this run. Chapter One's ledger reads it back beside the
 ## final value, so a chapter that went to the edge and came back says so.
 var soul_lowest: float = 50.0
-## Developer diagnostics only; deliberately absent from the save payload.
-var soul_trace: Array[Dictionary] = []
-var _soul_trace_index: int = 0
+## P2.4 (#597): the append-only Soul log. One row per Gauge write that changed it or was
+## clamped, in order, with its cause; saved and restored whole. Only `set_soul_meter` appends,
+## a load replaces it with the saved rows and a new game clears it. See SoulLog.
+var soul_log: Array[Dictionary] = []
+var _soul_log_index: int = 0
 var _pending_soul_cause: String = ""
 var gp: int = DEFAULT_GP:
 	set = set_gp
@@ -284,10 +285,10 @@ func set_soul_meter(value: float) -> void:
 			_enter_husked_state(pre_zero_value)
 	elif is_husked():
 		_exit_husked_state()
-	if after != pre_zero_value or value != after:
-		_soul_trace_index += 1
+	if (after != pre_zero_value or value != after) and not SoulLog.is_restore_cause(cause):
+		_soul_log_index += 1
 		var entry: Dictionary = {
-			"index": _soul_trace_index,
+			"index": _soul_log_index,
 			"cause": cause,
 			"requested": value,
 			"before": pre_zero_value,
@@ -299,20 +300,20 @@ func set_soul_meter(value: float) -> void:
 			"husked_after": is_husked(),
 			"band_id": soul_band_id_for(after),
 		}
-		soul_trace.append(entry)
-		if soul_trace.size() > SOUL_TRACE_LIMIT:
-			soul_trace.pop_front()
-		print_verbose("Soul trace: %s" % JSON.stringify(entry))
-		soul_traced.emit(entry.duplicate(true))
+		soul_log.append(entry)
+		print_verbose("Soul log: %s" % JSON.stringify(entry))
+		soul_logged.emit(entry.duplicate(true))
 
 
-func soul_trace_entries() -> Array[Dictionary]:
-	return soul_trace.duplicate(true)
+## A copy of the log, oldest first; reading it cannot change it.
+func soul_log_entries() -> Array[Dictionary]:
+	return soul_log.duplicate(true)
 
 
-func clear_soul_trace() -> void:
-	soul_trace.clear()
-	_soul_trace_index = 0
+## A new game starts an empty log. Nothing else removes rows.
+func clear_soul_log() -> void:
+	soul_log.clear()
+	_soul_log_index = 0
 	_pending_soul_cause = ""
 
 
@@ -1359,6 +1360,7 @@ func to_dict() -> Dictionary:
 		"world_seed": world_seed,
 		"soul_meter": soul_meter,
 		"soul_lowest": soul_lowest,
+		"soul_log": soul_log.duplicate(true),
 		"gp": gp,
 		"party": party_rows,
 		"custom_recruits": custom_recruit_rows,
@@ -1403,6 +1405,9 @@ func from_dict(data: Dictionary) -> bool:
 	set_soul_meter_with_cause(float(data.get("soul_meter", 50.0)), "save:from_dict")
 	# Additive key: a save from before the ledger read it back starts from the loaded value.
 	soul_lowest = minf(float(data.get("soul_lowest", soul_meter)), soul_meter)
+	# Additive key (P2.4): a save from before the Soul log starts an empty one at the loaded value.
+	soul_log = SoulLog.rows_from_save(data.get("soul_log", []))
+	_soul_log_index = int(soul_log.back()["index"]) if not soul_log.is_empty() else 0
 	gp = maxi(0, int(data.get("gp", DEFAULT_GP)))
 	vendor_stock = data.get("vendor_stock", {}).duplicate(true)
 	vendor_restock_cycles = data.get("vendor_restock_cycles", {}).duplicate(true)
