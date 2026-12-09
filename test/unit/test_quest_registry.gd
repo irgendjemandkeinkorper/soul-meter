@@ -626,3 +626,76 @@ func test_loading_a_save_announces_nothing() -> void:
 	assert_array(_steps).is_empty()
 	assert_int(road.current_stage).is_equal(2)
 
+
+
+## P2.1 (#594), owner item 42 (2): every main-quest ruling costs Soul, the same on each option
+## (−8 / −6 / −6, PROVISIONAL), paid once through the one write path and logged with its cause.
+func test_each_main_quest_ruling_has_its_ruled_soul_cost() -> void:
+	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.DORTHKOR_ROAD)).is_equal(8.0)
+	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.UNANSWERED_ROAR)).is_equal(6.0)
+	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.DEEP_TRIAL)).is_equal(6.0)
+	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.COLD_BOWL)).is_equal(0.0)
+	assert_float(QuestRegistry.ruling_soul_cost(null)).is_equal(0.0)
+
+
+func test_every_broken_muster_ruling_pays_eight_soul_once_with_its_cause() -> void:
+	for ruling: String in ["demons-first", "dead-first", "hold-both"]:
+		GameState.flags.clear()
+		QuestRegistry.reset()
+		_prepare_dorthkor_road_for_ruling()
+		GameState.set_soul_meter_with_cause(50.0, "test:setup")
+		GameState.clear_soul_log()
+
+		assert_bool(QuestRegistry.resolve_broken_muster(StringName(ruling))).is_true()
+
+		assert_float(GameState.soul_meter).is_equal(42.0)
+		var log := GameState.soul_log_entries()
+		assert_int(log.size()).is_equal(1)
+		assert_str(str(log[0]["cause"])).is_equal(
+			"quest:%d:%s" % [QuestRegistry.DORTHKOR_ROAD.id, ruling]
+		)
+		# Paying again is refused: the cost is the ruling's, and a ruling happens once.
+		assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.DORTHKOR_ROAD, ruling)).is_equal(0.0)
+		assert_float(GameState.soul_meter).is_equal(42.0)
+
+
+## hold-both checks the centred Gauge BEFORE the cost (paradox-routes note §3), so paying it may
+## take the player out of centre. That is intended.
+func test_hold_both_checks_the_centre_before_paying_its_cost() -> void:
+	_prepare_dorthkor_road_for_ruling()
+	GameState.set_soul_meter_with_cause(40.0, "test:setup")
+
+	assert_bool(QuestRegistry.resolve_broken_muster(&"hold-both")).is_true()
+	assert_float(GameState.soul_meter).is_equal(32.0)
+
+
+func test_every_unanswered_roar_ruling_pays_six_soul() -> void:
+	for ruling: String in ["sound-the-shortfall", "seal-the-measure", "carry-it-yourself"]:
+		GameState.flags.clear()
+		QuestRegistry.reset()
+		GameState.set_flag("chapter_one_resolution", "hold-both")
+		QuestRegistry.offer(QuestRegistry.UNANSWERED_ROAR)
+		GameState.set_flag("chapter_roar_measured", true)
+		QuestRegistry.UNANSWERED_ROAR.update()
+		GameState.set_soul_meter_with_cause(50.0, "test:setup")
+
+		assert_bool(QuestRegistry.resolve_unanswered_roar(ruling)).is_true()
+		assert_float(GameState.soul_meter).override_failure_message(ruling).is_equal(44.0)
+
+
+func test_the_deep_trial_cost_waits_for_its_ruling_and_is_paid_once() -> void:
+	GameState.set_soul_meter_with_cause(50.0, "test:setup")
+	# Not resolved yet: nothing is owed.
+	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.DEEP_TRIAL, "seal-the-ledge")).is_equal(0.0)
+	var deep_trial: FlagQuest = QuestRegistry.DEEP_TRIAL
+	QuestRegistry.offer(deep_trial)
+	for flag: String in deep_trial.required_flags:
+		GameState.set_flag(flag, true)
+	QuestRegistry.turn_in(deep_trial, "seal-the-ledge", false)
+	assert_bool(QuestRegistry.is_done(QuestRegistry.DEEP_TRIAL)).is_true()
+
+	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.DEEP_TRIAL, "seal-the-ledge")).is_equal(6.0)
+	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.DEEP_TRIAL, "seal-the-ledge")).is_equal(0.0)
+	assert_float(GameState.soul_meter).is_equal(44.0)
+	# A side quest owes no ruling cost.
+	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.COLD_BOWL, "bring-them-home")).is_equal(0.0)
