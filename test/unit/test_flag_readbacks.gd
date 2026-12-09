@@ -4,6 +4,10 @@ extends GdUnitTestSuite
 ## until 2026-10-19; `tools/quest_audit.gd` lists them under orphaned_flags
 ## again the day one of these routes is removed.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const COUNCIL_ELDER := "res://dialogue/council_elder.dialogue"
 const TOMA := "res://dialogue/toma_reedhand.dialogue"
 const MARSHAL := "res://dialogue/marshal_coiljaw.dialogue"
@@ -178,3 +182,12 @@ func _allowed_response(
 		if response.is_allowed and response.text.contains(response_text):
 			return response
 	return null
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)
