@@ -79,6 +79,21 @@ func test_exactly_two_open_companions_are_ordered_after_vex() -> void:
 	assert_str(GameState.party[2].id).is_equal("old-grumbrand")
 
 
+## The tavern hands over fresh templates, so confirming the same two used to reset both of them.
+func test_confirming_a_seated_companion_keeps_the_live_member() -> void:
+	var first := GameState.recruitable_candidates()
+	assert_bool(GameState.set_companions([first[0], first[1]])).is_true()
+	var seated := GameState.party[1]
+	seated.xp += 25
+	seated.hp = 3
+	var kept := seated.to_dict()
+
+	var fresh := GameState.recruitable_candidates()
+	assert_bool(GameState.set_companions([fresh[1], fresh[0]])).is_true()
+	assert_object(GameState.party[2]).is_same(seated)
+	assert_dict(GameState.party[2].to_dict()).is_equal(kept)
+
+
 func test_gated_companions_cannot_bypass_renown_validation() -> void:
 	var candidates := GameState.recruitable_candidates()
 	var korrath := candidates[4]

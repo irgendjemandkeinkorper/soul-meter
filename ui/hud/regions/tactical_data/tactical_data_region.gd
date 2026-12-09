@@ -6,6 +6,7 @@ extends PanelContainer
 @onready var _initiative_label: Label = $Margin/Columns/PrimaryRow/InitiativeColumn/Initiative
 @onready var _balance_label: Label = $Margin/Columns/PrimaryRow/BalanceColumn/BalanceValue
 @onready var _balance_arcs: BalanceArcs = $Margin/Columns/PrimaryRow/BalanceColumn/BalanceArcs
+@onready var _ap_column: Control = $Margin/Columns/PrimaryRow/APColumn
 @onready var _ap_pips: EclipsePips = $Margin/Columns/PrimaryRow/APColumn/APPips
 @onready var _ap_label: Label = $Margin/Columns/PrimaryRow/APColumn/APValue
 @onready var _zones_label: Label = $Margin/Columns/SecondaryRow/ZonesColumn/Zones
@@ -132,6 +133,8 @@ func _render_ap() -> void:
 	var row := _row_for(active_id)
 	var current := int(row.get("ap", 0))
 	var maximum := int(row.get("max_ap", 0))
+	# Only when the payload carries AP: the CT economy snapshots max_ap 0 (#668).
+	_ap_column.visible = maximum > 0
 	_ap_pips.set_ap(current, maximum)
 	_ap_label.text = "AP  %d / %d" % [current, maximum]
 

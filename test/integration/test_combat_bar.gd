@@ -158,6 +158,24 @@ func test_combat_end_retracts_the_combat_parts() -> void:
 	await _close(session)
 
 
+func test_the_outcome_takes_the_aim_row_down() -> void:
+	var session := await _session("OutcomeWight")
+	var bar: CombatBar = session.hud.combat_bar
+	var interface := bar.get("_interface") as BattleInterface
+	var foe := (session.hostile as Hostile).battle_actor()
+	var cell: Vector2i = Battle.controller.battlefield.cell_of(foe)
+	interface.select_pointer_action(&"strike")
+	interface._on_tile_hovered({"x": cell.x, "y": cell.y})
+	await get_tree().process_frame
+	var host := bar.find_child("AimRow", true, false) as Control
+	assert_bool(host.visible).is_true()
+	bar.set("_pending_result", BattleResult.new())
+	bar._show_outcome()
+	await get_tree().process_frame
+	assert_bool(host.visible).override_failure_message("AIM sits under ENCOUNTER RESOLVED").is_false()
+	await _close(session)
+
+
 ## Ruling 4: the combat parts slide in with the bar, a brief edge vignette, a sound and one
 ## log line, all inside 0.5 s; reduced motion skips the motion and lands the bar at once.
 func test_entry_cue_finishes_inside_half_a_second_and_honours_reduced_motion() -> void:
@@ -214,6 +232,34 @@ func test_the_bar_fits_unclipped_at_1366_by_768() -> void:
 	await _close(session)
 	get_tree().root.size = Vector2i(1920, 1080)
 	await get_tree().process_frame
+
+
+## A named pair in a real fight grew the bar 26 px into the Soul Gauge's reserve.
+func test_a_named_party_keeps_the_bar_out_of_the_gauges_reserve() -> void:
+	var lead := GameState.protagonist()
+	var lead_name := lead.display_name
+	lead.display_name = "Marrowgate Vess"
+	var party: Array[PartyMember] = [lead]
+	party.append_array(GameState.recruitable_candidates().slice(0, 2))
+	GameState.set_party(party)
+	var session := await _session("ReserveWight")
+	await _until_presented((session.hud as FieldHUD).battle_interface.stage)
+	_await_ally_turn()
+	await get_tree().create_timer(DS.DUR_BASE + 0.1).timeout
+	await get_tree().process_frame
+	var bar: CombatBar = (session.hud as FieldHUD).combat_bar
+	var widths := PackedStringArray()
+	for child: Node in bar.get_children():
+		var part := child as Control
+		if part != null and part.visible:
+			widths.append("%s=%d" % [part.name, part.get_combined_minimum_size().x])
+	var room := bar.get_parent_control().size.x - 24.0 - 270.0
+	var needed := bar.get_combined_minimum_size().x
+	await _close(session)
+	lead.display_name = lead_name
+	assert_float(needed).override_failure_message(
+		"bar needs %d of %d: %s" % [needed, room, ", ".join(widths)]
+	).is_less_equal(room)
 
 
 func _assert_bar_fits(session: Dictionary) -> void:
@@ -564,7 +610,12 @@ func test_command_tiles_show_glyphs_and_a_hover_card() -> void:
 	strike.mouse_entered.emit()
 	var card := bar.command_card_text()
 	assert_str(str(card.get("title", ""))).is_equal("Strike")
-	assert_str(str(card.get("stats", ""))).starts_with("%d AP" % _action("strike").ap_cost)
+	# #668: the card leads with the cost on the fight's own clock, the scheduler's own quote.
+	var mode := str(Battle.controller.snapshot().get("scheduler_mode", ""))
+	var quote := Battle.controller.scheduler.quote(Battle.controller.scheduler.active_actor(), _action("strike"))
+	var cost := ("%d AP" if mode == "ap_round" else "%d CT") % quote
+	assert_str(Battle.action_cost_text(_action("strike"))).is_equal(cost)
+	assert_str(str(card.get("stats", ""))).starts_with(cost)
 	assert_str(str(card.get("reach", ""))).contains("melee")
 	assert_str(str(card.get("effect", ""))).is_not_empty()
 	var card_node := bar.find_child("CommandCard", true, false) as Control
@@ -604,7 +655,10 @@ func test_a_foe_out_of_reach_arms_the_command_instead_of_locking_it() -> void:
 	var strike := _tile(bar, "STRIKE")
 	assert_bool(strike.disabled).override_failure_message("a far foe must not lock Strike").is_false()
 	assert_str(str(bar.card_for_button(strike).get("lock", ""))).is_empty()
-	assert_str(str(bar.card_for_button(strike).get("hint", ""))).contains("walks in")
+	var arm_hint := str(bar.card_for_button(strike).get("hint", ""))
+	assert_str(arm_hint).contains("Click a foe on the field")
+	# approach_query() plans nothing under charge time (owner item 59), so the card can't promise it.
+	assert_str(arm_hint).not_contains("walks in")
 	hud.battle_interface.select_pointer_action(&"guard")
 	await get_tree().process_frame
 	assert_str(strike.theme_type_variation).is_equal("HudCommandTile")
@@ -664,6 +718,56 @@ func test_only_refusals_about_position_arm_instead_of_lock() -> void:
 	]
 	for refusal: Dictionary in locks:
 		assert_bool(Battle.is_positional_refusal(refusal)).override_failure_message(str(refusal)).is_false()
+
+
+## Pull, shove and the rear-only blow are about where the selected foe stands too.
+func test_geometry_refusals_arm_instead_of_lock() -> void:
+	for id: StringName in [&"pull_geometry", &"pull_destination", &"push_destination", &"facing"]:
+		var refusal := {"allowed": false, "blocked_by": id, "nearest_unblock": {}}
+		assert_bool(Battle.is_positional_refusal(refusal)).override_failure_message(String(id)).is_true()
+
+
+## The tiles were built once, so a group that joined a running fight brought no routes with it
+## (owner 48e), and one leaving would have shifted every tile after it onto the wrong command.
+func test_tiles_follow_a_group_that_joins_and_resolves_mid_fight() -> void:
+	const MUSTER := &"dorthkor-muster"
+	GameState.set_flag(EncounterCatalog.defeated_flag(MUSTER), false)
+	GameState.set_flag("dorthkor_muster_outcome", "")
+	var session := await _session("LateGroupBogWight")
+	var bar: CombatBar = session.hud.combat_bar
+	var field: FieldMap = session.field
+	var joining := (load(HOSTILE_SCENE) as PackedScene).instantiate() as Hostile
+	joining.name = "LateMuster"
+	joining.unit_id = &"mustered-bloodbellow"
+	joining.group_id = MUSTER
+	joining.realert_cooldown = 0.0
+	field.get_parent().add_child(joining)
+	joining.global_position = field.iso_grid().cell_to_world(field.party_cells()[0] + Vector2i(0, 2))
+	joining.sync_cell()
+	assert_bool(Battle.admit(joining).get("allowed", false)).is_true()
+	bar.call("_refresh")
+	assert_array(_tile_ids(bar)).is_equal(_offered_ids())
+	assert_array(_tile_ids(bar)).contains([&"speak-muster-name", &"release-bound-soldier"])
+
+	Battle._resolved_groups[MUSTER] = true
+	bar.call("_refresh")
+	assert_array(_tile_ids(bar)).is_equal(_offered_ids())
+	Battle._resolved_groups.erase(MUSTER)
+	await _close(session)
+
+
+func _tile_ids(bar: CombatBar) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for tile: Button in bar.get("_action_buttons"):
+		ids.append(tile.get_meta("action_id"))
+	return ids
+
+
+func _offered_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for action: CombatAction in Battle.available_actions():
+		ids.append(action.id)
+	return ids
 
 
 func _tile(bar: CombatBar, caption: String) -> Button:

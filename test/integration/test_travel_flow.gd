@@ -134,6 +134,33 @@ func test_loading_a_save_preserves_spent_breath_after_active_transition() -> voi
 	assert_int(GameState.party[0].breath).is_equal(15)
 
 
+## FR-905: "autosave on scene transition". Only six location scenes asked for one.
+func test_arriving_on_a_map_stages_an_autosave_and_a_load_does_not() -> void:
+	GameFlow._target_scene = "res://world/test_room.tscn"
+	SaveGame._pending_autosave_reason = ""
+	GameFlow._skip_next_breath_refill = false
+	GameFlow._waiting_for_level = true
+	GameFlow.call("_complete_scene_load")
+	assert_str(SaveGame._pending_autosave_reason).is_equal("arrived-test_room")
+
+	SaveGame._pending_autosave_reason = ""
+	GameFlow._on_save_loaded()
+	GameFlow._waiting_for_level = true
+	GameFlow.call("_complete_scene_load")
+	assert_str(SaveGame._pending_autosave_reason).is_empty()
+	GameFlow._skip_next_breath_refill = false
+
+
+## A checkpoint staged on the way in names the save; arrival must not rename it.
+func test_arrival_keeps_a_checkpoint_already_waiting() -> void:
+	GameFlow._target_scene = "res://world/test_room.tscn"
+	GameFlow._skip_next_breath_refill = false
+	SaveGame._pending_autosave_reason = "party-formed"
+	GameFlow._waiting_for_level = true
+	GameFlow.call("_complete_scene_load")
+	assert_str(SaveGame._pending_autosave_reason).is_equal("party-formed")
+
+
 func test_advance_journey_stops_at_seeded_encounter_prompt() -> void:
 	var plan := _prompt_plan(7421)
 	plan.state = TravelPlan.State.EN_ROUTE
@@ -503,3 +530,38 @@ func _remove_test_saves() -> void:
 	for path: String in _test_save_paths:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## A walk-over exit travels from body_entered; the old map's bodies cannot leave inside it.
+func test_a_load_begun_in_a_physics_callback_waits_for_the_step_to_end() -> void:
+	var path := "res://ui/components/reward_reveal.tscn"
+	var cached := load(path) as PackedScene  # held, so load_scene takes its cached branch
+	var before := [
+		GameFlow._target_scene, GameFlow._waiting_for_level, GameFlow._loading_fallback_scene,
+		SceneLoader._scene_path, SceneLoader.debug_enabled,
+	]
+	var listened := SceneLoader.scene_loaded.is_connected(GameFlow._on_scene_loaded)
+	if listened:
+		SceneLoader.scene_loaded.disconnect(GameFlow._on_scene_loaded)
+	SceneLoader.debug_enabled = true  # the loader records the request and swaps nothing
+	SceneLoader._scene_path = ""
+	GameFlow._target_scene = path
+	await get_tree().physics_frame
+	GameFlow._on_loading_entered()
+	var requested_inside_step: String = SceneLoader._scene_path
+	GameFlow._waiting_for_level = false  # debug_enabled reports a failed load; don't poll it
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var requested_after: String = SceneLoader._scene_path
+	if listened:
+		SceneLoader.scene_loaded.connect(GameFlow._on_scene_loaded)
+	GameFlow._target_scene = before[0]
+	GameFlow._waiting_for_level = before[1]
+	GameFlow._loading_fallback_scene = before[2]
+	SceneLoader._scene_path = before[3]
+	SceneLoader.debug_enabled = before[4]
+	assert_object(cached).is_not_null()
+	assert_str(requested_inside_step).override_failure_message(
+		"the old map was removed inside a physics callback"
+	).is_empty()
+	assert_str(requested_after).is_equal(path)

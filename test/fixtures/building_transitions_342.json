@@ -830,7 +830,7 @@
         "destination_scene": "\"res://world/starting_town.tscn\"",
         "destination_location_id": "&\"dom\"",
         "spawn_id": "&\"from_river_shrine\"",
-        "destination_spawn_position": "Vector2(1100, 1705)",
+        "destination_spawn_position": "Vector2(1100, 1625)",
         "prompt_text": "\"E — EXIT\"",
         "required_flag": "\"\"",
         "reputation_faction": "\"\"",

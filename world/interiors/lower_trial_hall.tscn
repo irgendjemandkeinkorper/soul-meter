@@ -570,6 +570,7 @@ display_name = "Blasting Charge"
 item_id = "tools/blasting_charge"
 amount = 1
 completion_flag = "trial_charge_taken"
+reissue_until_flag = "trial_blast_charge_set"
 interaction_text = "You take a blasting charge and its coil of slow cord."
 
 ; The annex pair, off the gallery, guards the trial's supplies.

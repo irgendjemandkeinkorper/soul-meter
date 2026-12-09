@@ -38,6 +38,7 @@ var combat_id: StringName
 var cell: Vector2i
 var state: State = State.IDLE
 var _actor: BattleActor
+var _rested_breath := -1
 var _cooldown_until_msec: int = 0
 ## True once `adopt_actor()` handed this node an actor Battle already built: a set-piece body
 ## spawned for a fight that is running now, not a scene-authored mob that persists between visits.
@@ -155,6 +156,7 @@ func battle_actor() -> BattleActor:
 		_actor = EncounterCatalog.make_actor(unit_id, group_id)
 		if _actor != null:
 			_actor.combat_id = combat_id
+			_rested_breath = _actor.breath
 	return _actor
 
 
@@ -250,6 +252,16 @@ func release_from_session() -> void:
 	if actor != null:
 		actor.hp = actor.max_hp
 		actor.guarding = false
+		# The actor outlives the session, so what the fight put on it is dropped here. Serious
+		# injuries are the one intended carry.
+		actor.defining_effects.clear()
+		actor.aftertones.clear()
+		actor.impositions = {}
+		actor.tempo = 0
+		actor.last_cast_element = &""
+		actor.apply_balance_band(&"", {})
+		if _rested_breath >= 0:
+			actor.breath = _rested_breath
 	velocity = Vector2.ZERO
 	state = State.IDLE
 	_cooldown_until_msec = Time.get_ticks_msec() + int(maxf(realert_cooldown, 0.0) * 1000.0)

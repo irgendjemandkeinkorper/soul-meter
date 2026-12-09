@@ -235,6 +235,14 @@ static func area_name(scene_path: String) -> String:
 	return ""
 
 
+## A saved location as the player knows it: its area, as the field HUD names it. An id the index
+## cannot place keeps its own words.
+static func place_name(location_id: StringName) -> String:
+	var location := by_id(location_id)
+	var area := area_name(location.scene_path) if location != null else ""
+	return area if not area.is_empty() else String(location_id).replace("-", " ").capitalize()
+
+
 static func by_scene(scene_path: String) -> LocationDefinition:
 	for location in _known():
 		if location.scene_path == scene_path:

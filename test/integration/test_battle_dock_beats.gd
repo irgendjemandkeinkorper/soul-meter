@@ -224,3 +224,30 @@ func _party_hp_text(bar: CombatBar, ally: BattleActor) -> String:
 	var entries := (bar.get("_party_box") as Node).get_children()
 	var entry := entries[Battle.allies.find(ally)] as Node
 	return (entry.get_node("HPRow/HP") as Label).text
+
+
+## FR-904 (#681's probe): the party rows are refreshed in place, not rebuilt, while the company
+## is unchanged, and still show each refresh's HP; a change of company rebuilds them.
+func test_party_rows_refresh_in_place_until_the_company_changes() -> void:
+	var session := await _grid_session("PartyRowsWight")
+	var bar: CombatBar = session.bar
+	var box := bar.get("_party_box") as Node
+	assert_int(box.get_child_count()).is_equal(Battle.allies.size())
+	var first_entry := box.get_child(0)
+	var ally := Battle.allies[0]
+	var shown := _party_hp_text(bar, ally)
+	assert_str(shown).starts_with("HP ")
+
+	# A stale label is rewritten by the next refresh, on the same row node.
+	(first_entry.get_node("HPRow/HP") as Label).text = "stale"
+	bar.call("_refresh")
+	assert_object(box.get_child(0)).is_same(first_entry)
+	assert_str(_party_hp_text(bar, ally)).is_equal(shown)
+
+	var leaving: BattleActor = Battle.allies.pop_back()
+	bar.call("_refresh")
+	assert_int(box.get_child_count()).is_equal(Battle.allies.size())
+	if not Battle.allies.is_empty():
+		assert_str(_party_hp_text(bar, Battle.allies[0])).starts_with("HP ")
+	Battle.allies.append(leaving)
+	await _close(session)

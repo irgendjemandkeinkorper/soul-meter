@@ -126,6 +126,21 @@ func show_aim_options(
 	_update_details_visibility()
 
 
+## A card with a choice at commit puts it on the same row, under the same signal.
+func show_mode_options(modes: Dictionary, selected: StringName) -> void:
+	clear_aim_options()
+	for mode: StringName in modes:
+		var button := Button.new()
+		button.name = "Mode%s" % mode
+		button.text = tr(str(modes[mode]))
+		button.set_meta("aim_label", button.text)
+		button.set_meta("aim_location", str(mode))
+		button.pressed.connect(func() -> void: aim_selected.emit(mode))
+		aim_row.add_child(button)
+	aim_row.visible = true
+	mark_aim_selected(selected)
+
+
 ## Keep focus on the existing button when keyboard/controller users change aim.
 func mark_aim_selected(selected: StringName) -> void:
 	for child: Node in aim_row.get_children():
