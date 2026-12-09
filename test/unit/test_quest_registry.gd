@@ -3,6 +3,10 @@ extends GdUnitTestSuite
 ## test_chapter_one_progress.gd already exercise QuestRegistry indirectly through content and
 ## chapter-progression contracts; this suite targets QuestRegistry's own methods directly.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 var original_flags: Dictionary
 var original_reputation: Dictionary
 var original_renown: Dictionary
@@ -699,3 +703,11 @@ func test_the_deep_trial_cost_waits_for_its_ruling_and_is_paid_once() -> void:
 	assert_float(GameState.soul_meter).is_equal(44.0)
 	# A side quest owes no ruling cost.
 	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.COLD_BOWL, "bring-them-home")).is_equal(0.0)
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)
