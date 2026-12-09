@@ -157,6 +157,9 @@ static func _quest_label(parts: PackedStringArray) -> String:
 		var outcome_label := str(outcome.get("label", ""))
 		if not outcome_label.is_empty():
 			return "%s — %s" % [quest.quest_name, outcome_label]
+	# A main-quest ruling (P2.1): the quest and the ruling's id, e.g. "… — Hold Both".
+	if parts.size() >= 3:
+		return "%s — %s" % [quest.quest_name, _humanize(parts[2])]
 	return quest.quest_name
 
 
