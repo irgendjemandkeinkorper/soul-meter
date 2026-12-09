@@ -17,6 +17,8 @@ var _enemy_lbl: Label
 var _balance_lbl: Label
 var _balance_bar: ProgressBar
 var _party_box: VBoxContainer
+## The allies the party rows were built for, in order (`_update_party_status`).
+var _party_row_allies: Array[BattleActor] = []
 ## The hotbar: the active member's eight slotted commands, in slot order.
 var _actions_box: HFlowContainer
 var _action_scroll: ScrollContainer
@@ -968,17 +970,27 @@ func _update_enemy_status() -> void:
 ## two lines each overflowed the bar upward over the map, so each member is one line now.
 ## Entry children: [0] the HP row (marker, name, HP label), [1] the meter.
 func _update_party_status() -> void:
-	for child in _party_box.get_children():
-		child.free()
 	# Alone, the column would repeat the unit plate; it shows once there is company.
 	var party_column := _party_box.get_parent() as Control
 	party_column.visible = Battle.allies.size() > 1
 	var rule := party_column.get_parent().get_child(party_column.get_index() - 1) as Control
 	if rule is VSeparator:
 		rule.visible = party_column.visible
+	# The rows are rebuilt only when the company changes and are refreshed in place otherwise:
+	# #681's probe timed the rebuild at ~2 ms of every paced enemy frame.
+	if _party_row_allies != Battle.allies or _party_box.get_child_count() != Battle.allies.size():
+		_build_party_rows()
 	var rows := _presented_rows()
-	for actor in Battle.allies:
-		var hp_now := _presented_hp(actor, rows)
+	for index: int in Battle.allies.size():
+		var actor := Battle.allies[index]
+		_fill_party_row(_party_box.get_child(index), actor, _presented_hp(actor, rows))
+
+
+func _build_party_rows() -> void:
+	for child in _party_box.get_children():
+		child.free()
+	_party_row_allies = Battle.allies.duplicate()
+	for _actor: BattleActor in Battle.allies:
 		var entry := VBoxContainer.new()
 		entry.theme_type_variation = "BattleTightColumn"
 		_party_box.add_child(entry)
@@ -987,33 +999,44 @@ func _update_party_status() -> void:
 		hp_row.theme_type_variation = "BattlePartyRow"
 		entry.add_child(hp_row)
 		var marker := Label.new()
-		marker.text = "▶" if actor == Battle.current_ally() and hp_now.x > 0 else "·"
+		marker.name = "Marker"
 		marker.custom_minimum_size = Vector2(12, 0)
 		marker.theme_type_variation = "EyebrowLabel"
 		hp_row.add_child(marker)
 		var name_label := Label.new()
 		name_label.name = "Name"
-		name_label.text = actor.display_name.to_upper()
-		if hp_now.x <= 0:
-			name_label.text += "  ·  FALLEN"
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		name_label.tooltip_text = name_label.text
 		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
 		name_label.theme_type_variation = "StatLabel"
 		hp_row.add_child(name_label)
 		var hp := Label.new()
 		hp.name = "HP"
-		hp.text = "HP %d / %d" % [hp_now.x, hp_now.y]
 		hp.theme_type_variation = "StatLabel"
 		hp_row.add_child(hp)
 		var bar := _make_meter()
 		bar.name = "Meter"
-		bar.max_value = hp_now.y
-		bar.value = hp_now.x
 		bar.custom_minimum_size = Vector2(0, 3)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		entry.add_child(bar)
+
+
+## Writes one ally's row. A Label ignores a text it already shows, so an unchanged row costs no
+## relayout.
+func _fill_party_row(entry: Node, actor: BattleActor, hp_now: Vector2i) -> void:
+	(entry.get_node("HPRow/Marker") as Label).text = (
+		"▶" if actor == Battle.current_ally() and hp_now.x > 0 else "·"
+	)
+	var name_text := actor.display_name.to_upper()
+	if hp_now.x <= 0:
+		name_text += "  ·  FALLEN"
+	var name_label := entry.get_node("HPRow/Name") as Label
+	name_label.text = name_text
+	name_label.tooltip_text = name_text
+	(entry.get_node("HPRow/HP") as Label).text = "HP %d / %d" % [hp_now.x, hp_now.y]
+	var bar := entry.get_node("Meter") as ProgressBar
+	bar.max_value = hp_now.y
+	bar.value = hp_now.x
 
 
 ## AP round economy: every command tile surfaces its AP cost (ratified
