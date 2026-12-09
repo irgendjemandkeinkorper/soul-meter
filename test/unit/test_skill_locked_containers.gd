@@ -40,6 +40,17 @@ func test_a_lock_skill_without_a_lock_id_is_not_a_lock() -> void:
 	assert_bool(chest.has_skill_lock()).is_false()
 
 
+func test_a_locked_chests_prompt_names_its_skill_and_its_failure() -> void:
+	var chest := _locked_chest("strain", "test-crate-prompt")
+	add_child(chest)
+	chest.call("_refresh_prompt")
+	var prompt := chest.get("_prompt") as Label
+	assert_str(prompt.text).contains(DramgidSchema.skill_label("strain").to_upper())
+	GameState.set_flag(chest.lock_failed_flag(), true)
+	chest.call("_refresh_prompt")
+	assert_str(prompt.text).contains(tr(chest.lock_failed_message))
+
+
 func test_a_successful_pick_is_recorded_and_never_re_rolled() -> void:
 	var chest := _locked_chest("strain", "test-crate-success")
 	GameState.set_flag(chest.lock_picked_flag(), true)

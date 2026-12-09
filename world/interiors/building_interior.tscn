@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://world/interiors/building_interior.gd" id="1_interior"]
 [ext_resource type="PackedScene" path="res://actors/player/player.tscn" id="2_player"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://world/field_map.gd" id="5_field_map"]
 [ext_resource type="TileSet" path="res://assets/generated/sprites/ground/ground_tileset.tres" id="6_ground_tiles"]
 [ext_resource type="TileSet" path="res://world/nav/blocking_tiles.tres" id="7_blocking_tiles"]
+[ext_resource type="PackedScene" path="res://actors/party_followers/party_followers.tscn" id="91_followers"]
 
 [sub_resource type="RectangleShape2D" id="wall_horizontal"]
 size = Vector2(1920, 80)
@@ -139,6 +140,8 @@ visible = false
 [node name="Player" parent="." instance=ExtResource("2_player")]
 position = Vector2(960, 1098.6)
 camera_bounds = Rect2i(0, 0, 1920, 1280)
+
+[node name="PartyFollowers" parent="." instance=ExtResource("91_followers")]
 
 [node name="SpawnDefault" type="Marker2D" parent="."]
 position = Vector2(960, 800)

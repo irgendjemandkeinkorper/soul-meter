@@ -19,6 +19,14 @@ func test_enemy_prefers_a_useful_arm_shot_when_ordinary_damage_is_small() -> voi
 	assert_int(controller._sequence).is_equal(sequence_before + 977)
 
 
+## Every live fight runs charge time, where action points stay 0 and priced out every aim.
+func test_enemy_aims_under_charge_time() -> void:
+	var controller := _controller(4, true)
+	var enemy := controller.enemies[0]
+	var strike := controller.action_by_id(&"enemy-strike")
+	assert_dict(controller.choose_enemy_aim(enemy, controller.allies[0], strike)).is_equal({"aim_location": "arm"})
+
+
 func test_enemy_keeps_ordinary_damage_when_it_is_worth_more_than_the_injury() -> void:
 	var controller := _controller(60)
 	assert_dict(controller.choose_enemy_aim(controller.enemies[0], controller.allies[0], controller.action_by_id(&"enemy-strike"))).is_empty()
@@ -65,9 +73,9 @@ func test_enemy_round_commits_the_aimed_strike_with_its_surcharge() -> void:
 	assert_bool(resolved["resolution"].has("injury")).is_true()
 
 
-func _controller(enemy_attack: int) -> CombatController:
+func _controller(enemy_attack: int, charge_time := false) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
+	rules.use_charge_time = charge_time
 	var tile_set := TileSet.new()
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(64, 32, false, Image.FORMAT_RGBA8))

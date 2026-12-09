@@ -1,6 +1,7 @@
 extends Screen
-## The protagonist is the fixed lead. The Four Arms supplies exactly two companions from a
-## deliberately small prototype roster.
+## The player's own character is the fixed lead (Vex the Unbowed in a demo party, the chargen
+## protagonist otherwise). The Four Arms supplies exactly two companions from a deliberately
+## small prototype roster.
 ##
 ## Layout mirrors ui/screens/party.gd's proven list-plus-sheet split (same
 ## "MirrorPairRow"/"LedgerColumn" DS tokens — no new theme types needed): a
@@ -97,7 +98,9 @@ func _build() -> void:
 	list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list_box)
 
-	_candidates = GameState.recruitable_candidates()
+	_candidates.clear()
+	for candidate: PartyMember in GameState.recruitable_candidates():
+		_candidates.append(GameState.seated_or(candidate))
 	var last_class := ""
 	for member in _candidates:
 		if member.char_class != last_class:

@@ -161,6 +161,23 @@ func test_the_pause_menu_offers_the_rollover_only_in_free_roam() -> void:
 	await runner.simulate_frames(2)
 
 
+## With the follow-up content on, as every real game has it, free roam reads as a Deep Trial
+## stage. The rollover follows the free-roam fact, so the entry still shows.
+func test_the_pause_menu_offers_the_rollover_with_follow_up_content_on() -> void:
+	var runner := scene_runner(TEST_ROOM_SCENE)
+	await runner.simulate_frames(10)
+	_reach_free_roam()
+	QuestSystem.completed.add_quest(QuestRegistry.DORTHKOR_ROAD)
+	SaveGame._apply_runtime_feature_flags()
+
+	var menu := UIManager.open(GameFlow.PAUSE_MENU, false, true)
+	await runner.simulate_frames(2)
+	assert_object(menu.find_child("BeginMockNgPlus", true, false)).is_not_null()
+
+	UIManager.close_all()
+	await runner.simulate_frames(2)
+
+
 ## The critical path's facts, as `test_chapter_one_progress` sets them.
 func _reach_free_roam() -> void:
 	var candidates := GameState.recruitable_candidates()

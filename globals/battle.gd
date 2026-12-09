@@ -370,6 +370,7 @@ func admit(hostile: Hostile) -> Dictionary:
 		hostile.refuse_alert()
 		return result
 	_track_session_hostile(hostile, actor)
+	_prepare_enemy_knowledge([actor])
 	return result
 
 
@@ -419,6 +420,8 @@ func start_set_piece(field: FieldMap, encounter: StringName) -> Dictionary:
 	_spawn_set_piece_hostiles(field)
 	if not _set_piece_seats.is_empty():
 		field.seat_party(_set_piece_seats)
+	if not field.hostile_alerted.is_connected(_on_field_hostile_alerted):
+		field.hostile_alerted.connect(_on_field_hostile_alerted)
 	if not field.tree_exiting.is_connected(_on_session_field_exiting):
 		field.tree_exiting.connect(_on_session_field_exiting)
 	return _session_allowed({"encounter_id": String(encounter)})
@@ -494,13 +497,17 @@ func _track_session_hostile(hostile: Hostile, actor: BattleActor) -> void:
 ## AP scheduler never emits it, so a set-piece fought under AP simply never chains — which is
 ## correct, an authored encounter has no idle neighbours to pull in.
 func _propagate_session_alerts() -> void:
-	if not session_active or _session_field == null:
+	# Set-pieces run CT too since #655, so the ruling is checked rather than left to the clock.
+	if not session_active or not _ambient_session or _session_field == null:
 		return
 	_session_field.propagate_alerts()
 
 
 func _on_field_hostile_alerted(hostile: Hostile) -> void:
 	if not session_active:
+		return
+	if not _ambient_session:
+		hostile.refuse_alert()
 		return
 	admit(hostile)
 
@@ -1058,7 +1065,17 @@ func can_use(action: CombatAction) -> bool:
 ## The current ally's availability refusal for `action` ({"allowed", "blocked_by", "message"}),
 ## for presentation that needs the lock's kind as well as its words (the hotbar).
 func action_lock(action: CombatAction) -> Dictionary:
-	return action_refusal(action, null, _availability_options(action))
+	var options := _availability_options(action)
+	var refusal := action_refusal(action, null, options)
+	if bool(refusal.get("allowed", false)) or action == null or not action.requires_ally_target():
+		return refusal
+	# An ally card is ready while any of the party can take it; the stage picks which.
+	for ally: BattleActor in allies:
+		if ally.is_alive():
+			var offer := action_refusal(action, ally, options)
+			if bool(offer.get("allowed", false)):
+				return offer
+	return refusal
 
 
 ## Refusals that only say where the selected target stands: out of reach, out of sight,
@@ -1068,6 +1085,7 @@ func action_lock(action: CombatAction) -> Dictionary:
 ## selected enemy only, so at a fight's start every targeted command read as locked).
 const POSITIONAL_REFUSALS: Array[StringName] = [
 	&"blocked_by_range", &"blocked_by_obstacle", &"blocked_by_occupancy", &"blocked_by_elevation",
+	&"pull_geometry", &"pull_destination", &"push_destination", &"facing",
 ]
 
 
@@ -1142,7 +1160,9 @@ func action_refusal(
 		return _blocked_reason(&"battle_state", "Battle has ended.", {})
 	if action == null:
 		return _blocked_reason(&"action", "Unknown combat action.", {"type": &"known_action"})
-	if GameState.soul_meter < action.soul_cost:
+	# With a live controller the price is its to gate and charge (a field click never passes
+	# here), and it knows the waivers, such as Pocketed Gear's free Jam.
+	if controller == null and GameState.soul_meter < action.soul_cost:
 		return _blocked_reason(
 			&"soul",
 			"Requires %d Soul." % int(action.soul_cost),
@@ -1180,7 +1200,7 @@ func action_refusal(
 	if target == null and (action.requires_enemy_target() or action.targets_any_side()):
 		target = current_target()
 	elif target == null and action.requires_ally_target():
-		target = _living_ally(-1)
+		target = _default_ally(action, -1)
 	return controller.query_action(action, target, _resolved_action_options(action, target, options))
 
 
@@ -1193,7 +1213,7 @@ func use_action(
 	if action != null and action.requires_enemy_target():
 		target = _living_enemy(target_enemy_index if target_index < 0 else target_index)
 	elif action != null and action.requires_ally_target():
-		target = _living_ally(target_index)
+		target = _default_ally(action, target_index)
 	var resolved_options := _resolved_action_options(action, target, options)
 	if (
 		action == null
@@ -1209,11 +1229,6 @@ func use_action(
 		)
 		turn_resolved.emit()
 		return true
-	# CAST resource writes come from Resolution so forecast and commit cannot diverge.
-	if action.verb != CombatAction.Verb.CAST and action.class_resource_action.is_empty() and action.soul_cost > 0.0:
-		GameState.set_soul_meter_with_cause(
-			GameState.soul_meter - action.soul_cost, "battle:soul_cost:%s" % action.id
-		)
 	_resolving_group = (
 		_context_action_groups.get(action.id, &"")
 		if action.kind == CombatAction.Kind.RESOLUTION
@@ -1794,12 +1809,18 @@ func _sync_party_hp() -> void:
 	GameState.party_changed.emit()
 
 
-func _prepare_enemy_knowledge() -> void:
+## `joining` is the late arrivals alone, so a foe met at the opening isn't counted as met again.
+func _prepare_enemy_knowledge(joining: Array[BattleActor] = []) -> void:
 	var lore_percent := 0.0
 	for member: PartyMember in GameState.party:
 		lore_percent = maxf(lore_percent, SkillCheck.preview("recall", member))
 	var recorded_archetypes := {}
-	for target: BattleActor in enemies:
+	var arriving := enemies if joining.is_empty() else joining
+	if not joining.is_empty():
+		for present: BattleActor in enemies:
+			if not joining.has(present):
+				recorded_archetypes[String(present.archetype_id)] = true
+	for target: BattleActor in arriving:
 		if target.archetype_id.is_empty():
 			continue
 		var archetype_key := String(target.archetype_id)
@@ -1825,13 +1846,9 @@ func _resolved_action_options(
 		and action.kind == CombatAction.Kind.CAST
 		and str(resolved.get("ability_id", "")).is_empty()
 	):
-		var actor := current_ally()
-		var unit_id := actor.source_member.id if actor != null and actor.source_member != null else ""
-		var abilities := TacticalTables.shared().abilities_for_unit(
-			unit_id, AbilityDefinition.SLOT_ACTION
-		)
-		if abilities.size() == 1:
-			resolved["ability_id"] = abilities[0].id
+		var ability_id := controller.default_ability_id(current_ally()) if controller != null else ""
+		if not ability_id.is_empty():
+			resolved["ability_id"] = ability_id
 	return resolved
 
 
@@ -1870,6 +1887,12 @@ func _living_enemy(preferred: int) -> BattleActor:
 		if actor.is_alive():
 			return actor
 	return null
+
+
+func _default_ally(action: CombatAction, preferred: int) -> BattleActor:
+	if preferred < 0 and bool(action.effect_payload.get("self_only", false)):
+		return current_ally()
+	return _living_ally(preferred)
 
 
 func _living_ally(preferred: int) -> BattleActor:

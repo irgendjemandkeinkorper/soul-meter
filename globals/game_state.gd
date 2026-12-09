@@ -662,7 +662,15 @@ func remove_items(item_id: String, amount: int) -> bool:
 	if item_count(item_id) < amount:
 		return false
 	var remaining := amount
+	var spare: Array[InventoryItem] = []
+	var worn: Array[InventoryItem] = []
 	for item in inventory.get_items_with_prototype_id(item_id):
+		if equipment_owner(item) == null:
+			spare.append(item)
+		else:
+			worn.append(item)
+	# A worn copy goes only when no spare covers the amount (P1.4: worn gear is the wearer's).
+	for item: InventoryItem in spare + worn:
 		var stack_size: int = item.get_stack_size()
 		var taken := mini(stack_size, remaining)
 		if taken == stack_size:
@@ -872,6 +880,9 @@ func get_setting(section: String, key: String, default: Variant) -> Variant:
 
 func _load_settings() -> void:
 	_settings.load(settings_path)
+	Juicee.accessibility.reduced_motion = bool(
+		_settings.get_value("accessibility", "reduced_motion", false)
+	)
 	apply_fullscreen(_settings.get_value("display", "fullscreen", false))
 	apply_locale(str(_settings.get_value("display", "locale", DEFAULT_LOCALE)))
 	for bus: StringName in AUDIO_BUSES:
@@ -1266,6 +1277,15 @@ func has_selected_companions() -> bool:
 	return protagonist() != null and companions().size() == REQUIRED_COMPANIONS
 
 
+## The party's own record of `member`, or `member` when they aren't seated. The roster's
+## candidates are fresh templates; a seated companion's progress lives only on the party's copy.
+func seated_or(member: PartyMember) -> PartyMember:
+	for seated: PartyMember in party:
+		if not member.id.is_empty() and seated.id == member.id:
+			return seated
+	return member
+
+
 func set_companions(members: Array[PartyMember]) -> bool:
 	if members.size() != REQUIRED_COMPANIONS:
 		return false
@@ -1287,7 +1307,7 @@ func set_companions(members: Array[PartyMember]) -> bool:
 	var lead := protagonist()
 	if lead == null:
 		lead = _make_vex()
-	party = [lead, members[0], members[1]]
+	party = [lead, seated_or(members[0]), seated_or(members[1])]
 	set_flag("chapter_party_formed", true)
 	party_changed.emit()
 	SaveGame.request_checkpoint(SaveGame.Checkpoint.PARTY_FORMED)
