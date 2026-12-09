@@ -1,5 +1,5 @@
 extends Screen
-## Vex is the fixed lead. The Four Arms supplies exactly two companions from a
+## The protagonist is the fixed lead. The Four Arms supplies exactly two companions from a
 ## deliberately small prototype roster.
 ##
 ## Layout mirrors ui/screens/party.gd's proven list-plus-sheet split (same
@@ -30,13 +30,32 @@ var _detail_status_lbl: Label
 var _detail_bio_lbl: Label
 
 
+## #667: the lead line names the party's actual protagonist — a chargen hero or the demo's Vex —
+## as "LEAD  •  <name>  •  <class>  •  <max HP> HP", the class without its patron parenthesis.
+static func lead_line(lead: PartyMember) -> String:
+	if lead == null:
+		return "LEAD  •  %s" % GameState.PROTAGONIST_NAME
+	var parts := PackedStringArray(["LEAD", lead.display_name])
+	var class_text := lead.char_class.get_slice(" (", 0).strip_edges()
+	if not class_text.is_empty():
+		parts.append(class_text)
+	parts.append("%d HP" % lead.max_hp)
+	return "  •  ".join(parts)
+
+
+## The lead's first name for the hint and the button ("Vex", "Tesser").
+static func lead_first_name(lead: PartyMember) -> String:
+	var full := lead.display_name if lead != null else GameState.PROTAGONIST_NAME
+	return full.strip_edges().get_slice(" ", 0)
+
+
 func _build() -> void:
 	# Opaque: the tavern interior + field HUD otherwise bleed through the roster text.
 	_add_opaque_backdrop()
 	var vbox := _make_shell_window("The Four Arms — Choose Two Companions")
 
 	var lead_lbl := Label.new()
-	lead_lbl.text = "LEAD  •  Vex the Unbowed  •  Ironbrand  •  44 HP"
+	lead_lbl.text = lead_line(GameState.protagonist())
 	lead_lbl.theme_type_variation = "HeadingLabel"
 	vbox.add_child(lead_lbl)
 
@@ -47,7 +66,10 @@ func _build() -> void:
 	vbox.add_child(renown_lbl)
 
 	var hint := Label.new()
-	hint.text = "Choose exactly two. Vex always leads; locked recruits explain what must be earned."
+	hint.text = (
+		"Choose exactly two. %s always leads; locked recruits explain what must be earned."
+		% lead_first_name(GameState.protagonist())
+	)
 	hint.modulate = Color(1, 1, 1, 0.6)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(hint)
@@ -97,7 +119,9 @@ func _build() -> void:
 	_hint_lbl.modulate = Color(1, 1, 1, 0.6)
 	vbox.add_child(_hint_lbl)
 
-	_confirm_btn = _menu_button(vbox, "Confirm Vex's Company", _on_confirm)
+	_confirm_btn = _menu_button(
+		vbox, "Confirm %s's Company" % lead_first_name(GameState.protagonist()), _on_confirm
+	)
 	_confirm_btn.theme_type_variation = "BronzeButton"
 	_update_hint()
 

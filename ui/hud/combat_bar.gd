@@ -370,12 +370,12 @@ func _command_tile(action: CombatAction) -> Button:
 	key.visible = false
 	tile.add_child(key)
 	_slot_keys.append(key)
-	# AP round economy: the tile's badge is the same `ap_cost` the controller charges.
+	# #668: the tile's badge is the cost the fight's clock charges ("30 CT"; "2 AP" under the shim).
 	var cost := Label.new()
 	cost.name = "TileCost"
 	cost.theme_type_variation = "HudTileCost"
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cost.text = "%d AP" % action.ap_cost
+	cost.text = Battle.action_cost_text(action)
 	cost.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, DS.SPACE_3)
 	tile.add_child(cost)
 	_tile_costs.append(cost)
@@ -646,9 +646,9 @@ func _update_weakness_forecast(index: int) -> void:
 	var resolution: Dictionary = forecast.get("resolution", {})
 	var accuracy: Dictionary = resolution.get("accuracy_breakdown", {})
 	_weakness_forecast.text = (
-		"COST %d AP  ·  KNOWLEDGE %.0f%%  ·  HIT %d%%\nFORECAST %d DAMAGE ON HIT\n%s requires a successful knowledge check and a hit."
+		"COST %s  ·  KNOWLEDGE %.0f%%  ·  HIT %d%%\nFORECAST %d DAMAGE ON HIT\n%s requires a successful knowledge check and a hit."
 		% [
-			int(forecast.get("ap_cost", 0)),
+			Battle.action_cost_text(Battle.controller.action_by_id(&"definition")) if Battle.controller != null else "%d AP" % int(forecast.get("ap_cost", 0)),
 			float(forecast.get("chance", 0.0)),
 			int(accuracy.get("effective_hit_chance", resolution.get("hit_chance", 100))),
 			int(forecast.get("damage_on_hit", forecast.get("damage", 0))),
@@ -762,7 +762,7 @@ func _refresh() -> void:
 		_slot_keys[i].visible = slot >= 0
 		_slot_keys[i].text = str(slot + 1)
 		_slot_keys[i].theme_type_variation = "HudTileKey" if ready[i] else "HudTileKeyDim"
-		_tile_costs[i].text = "%d AP" % actions[i].ap_cost
+		_tile_costs[i].text = Battle.action_cost_text(actions[i])
 		_cards[i] = _card_for(actions[i], reason, hints[i], forecast, slot)
 		button.theme_type_variation = (
 			"HudCommandTileArmed" if actions[i].id == armed and ready[i] else "HudCommandTile"
@@ -1031,7 +1031,7 @@ func _tile_caption(action: CombatAction, reason: String = "") -> String:
 func _card_for(
 	action: CombatAction, reason: String, hint: String, forecast: Dictionary, slot: int
 ) -> Dictionary:
-	var stats := PackedStringArray(["%d AP" % action.ap_cost])
+	var stats := PackedStringArray([Battle.action_cost_text(action)])
 	if action.kind == CombatAction.Kind.CAST and not forecast.is_empty():
 		stats.append(tr("Breath %d") % int(forecast.get("breath_cost", 0)))
 		stats.append(tr("Soul %d") % int(forecast.get("soul_cost", 0.0)))

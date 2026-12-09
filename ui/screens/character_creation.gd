@@ -793,11 +793,11 @@ func _ability_tile(entry: Dictionary, group: StringName) -> Button:
 	tile.custom_minimum_size = ABILITY_TILE_SIZE
 	tile.set_meta("action_id", action.id)
 	tile.set_meta("group", group)
-	# AP round economy: AP is the shipped scheduler (Gate T-10, battle_actor.gd), so the tile
-	# shows the same `ap_cost` the battle bar charges.
+	# #668: every Chapter One fight runs charge time (#655), so the tile shows the CT price the
+	# battle bar shows.
 	var cost := Label.new()
 	cost.theme_type_variation = "ChargenTileCost"
-	cost.text = "%d AP" % action.ap_cost
+	cost.text = CombatRules.default_ct_text(action)
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, DS.SPACE_2)
 	tile.add_child(cost)

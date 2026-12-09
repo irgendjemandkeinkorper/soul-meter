@@ -1045,7 +1045,7 @@ half_height_cells = 1
 position = Vector2(200, 900)
 
 [node name="SpawnSlotReedShallows" type="Marker2D" parent="."]
-position = Vector2(2150, 1420)
+position = Vector2(2098, 1431)
 
 [node name="SpawnSlotDrownedCamp" type="Marker2D" parent="."]
 position = Vector2(2550, 450)

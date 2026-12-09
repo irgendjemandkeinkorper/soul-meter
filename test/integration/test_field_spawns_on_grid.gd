@@ -8,20 +8,11 @@ extends GdUnitTestSuite
 ## inside the grid and not blocked.
 ##
 ## Known exceptions, each still failing; the test fails when one starts passing, so the list
-## cannot go stale. All are inside the grid on a blocked cell, outside #649's approved scope
-## (Dom's grid coverage), and reported on its PR:
-## - Dom's `SpawnFromRiverShrine` stands 20 px south of the shrine door, on the shrine's rock.
-##   Before #649 it was off the grid. The walkable ground is north of the door.
-## - Dorthkor Road's `SpawnFromHollowmere`, a walk-in arrival spawn.
-## - Three `SpawnSlot*` markers: Weftlumin spawn-table anchors for NPCs and hostiles, not party
-##   spawns.
-const KNOWN_BLOCKED := {
-	"starting_town.tscn:SpawnFromRiverShrine": true,
-	"dorthkor_road.tscn:SpawnFromHollowmere": true,
-	"ashlaren.tscn:SpawnSlotFieldMargin": true,
-	"long_verge.tscn:SpawnSlotGraveMound": true,
-	"hollowmere.tscn:SpawnSlotReedShallows": true,
-}
+## cannot go stale. Empty since owner item 47 (2026-12-06) moved the last five markers to the
+## nearest walkable cell connected to the scene's other spawns: Dom's `SpawnFromRiverShrine` to
+## (1100, 1625), north of the shrine door; Dorthkor Road's `SpawnFromHollowmere`; and the
+## `SpawnSlot*` anchors in Ashlaren, Long Verge and Hollowmere.
+const KNOWN_BLOCKED := {}
 
 const FIELD_SCENES: Array[String] = [
 	"res://world/starting_town.tscn",

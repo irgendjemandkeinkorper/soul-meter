@@ -116,7 +116,8 @@ facilitator's eyes only:
   can end `slain`, `named` or `released`: #654.)*
 - [ ] Inspect the existing mock NG+ rollover and visible carry-over. *(**Begin Mock NG+** on the
   chapter-complete screen, or on the pause menu in free roam: owner item 48c, #656. The title
-  then names what carries over, and Hadrik Vale's archive hub offers an NG+ echo line.)*
+  then names what carries over. In the new game, Marshal Coiljaw in Dom offers the NG+ echo line
+  "You gave me this commission once before." (#669).)*
 
 ## Per-tester observation form
 
@@ -187,7 +188,7 @@ Prompt: **“Explain what just happened on that tile.”**
 |---|---|---|---|
 | Style points | | | |
 | Mirror Shop purchase(s) | n/a until M10 | n/a | n/a |
-| Chapter One completion (an NG+ echo line is offered) | | | |
+| Chapter One completion (Marshal Coiljaw offers "You gave me this commission once before.") | | | |
 | Expected reset state | | | |
 
 ### Observations

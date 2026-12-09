@@ -662,6 +662,18 @@ func release(combat_id: StringName) -> Dictionary:
 	return _allowed({"combat_id": String(combat_id), "from_side": String(side)})
 
 
+## #668: what `action` costs `actor` on this fight's clock, labelled by that clock: "30 CT" under
+## charge time, "2 AP" only under the AP shim (until #604). The number is the scheduler's own
+## quote, so the label and the charge agree.
+func cost_text(actor: BattleActor, action: CombatAction) -> String:
+	if action == null:
+		return ""
+	if scheduler == null:
+		return CombatRules.default_ct_text(action)
+	var amount := scheduler.quote(actor, action)
+	return ("%d AP" if _scheduler_mode() == "ap_round" else "%d CT") % amount
+
+
 func active_actor() -> BattleActor:
 	if scheduler == null:
 		return null

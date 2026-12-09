@@ -768,7 +768,7 @@ wander_speed = 21.0
 pause_duration = 1.8
 initial_pause = 1.1
 [node name="SpawnFromHollowmere" type="Marker2D" parent="."]
-position = Vector2(1620, 500)
+position = Vector2(1566, 499)
 
 [node name="ReedTrack" parent="." instance=ExtResource("5_exit")]
 position = Vector2(1740, 500)

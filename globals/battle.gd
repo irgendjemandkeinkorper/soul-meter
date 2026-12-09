@@ -1243,6 +1243,17 @@ func defining_strike_forecast(
 	return controller.forecast_defining_strike(target, weakness_id)
 
 
+## #668: a command's cost for the acting unit, on this fight's clock ("30 CT", or "2 AP" under
+## the AP shim); outside a fight, the default charge-time price.
+func action_cost_text(action: CombatAction) -> String:
+	if action == null:
+		return ""
+	if controller == null:
+		return CombatRules.default_ct_text(action)
+	var actor: BattleActor = controller.scheduler.active_actor() if controller.scheduler != null else null
+	return controller.cost_text(actor, action)
+
+
 func action_forecast(
 	action: CombatAction, target: BattleActor = null, options: Dictionary = {}
 ) -> Dictionary:
