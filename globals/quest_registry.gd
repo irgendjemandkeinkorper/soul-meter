@@ -1396,6 +1396,11 @@ func _restore_pool(pool: BaseQuestPool, rows: Array, pool_name: String) -> void:
 		pool.add_quest(quest)
 
 
+## The quest a Soul-log cause names (`quest:<id>:<outcome>`), or null.
+func quest_by_id(id: int) -> Quest:
+	return _quest_by_id(id)
+
+
 func _quest_by_id(id: int) -> Quest:
 	for quest: Quest in known_quests():
 		if quest.id == id:

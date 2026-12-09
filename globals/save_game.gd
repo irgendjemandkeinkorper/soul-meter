@@ -592,7 +592,7 @@ func new_game() -> void:
 	GameState.regenerate_world_seed()
 	_apply_runtime_feature_flags()
 	GameState.set_soul_meter_with_cause(50.0, "save:new_game")
-	GameState.clear_soul_trace()
+	GameState.clear_soul_log()
 	GameState.soul_lowest = 50.0 # after the setter, which only ever lowers it
 	GameState._seed_demo_data()
 	Reputation.from_dict({})

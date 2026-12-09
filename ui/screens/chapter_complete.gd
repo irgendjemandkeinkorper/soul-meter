@@ -41,6 +41,16 @@ func _build() -> void:
 	side_ledger.theme_type_variation = "QuoteLabel"
 	vbox.add_child(side_ledger)
 
+	# P2.4 (#597), SR4: the chapter's whole Soul log is read here and nowhere else in play.
+	vbox.add_child(_section("Soul log"))
+	var soul_log := TextEdit.new()
+	soul_log.name = "SoulLog"
+	soul_log.text = soul_log_text()
+	soul_log.editable = false
+	soul_log.custom_minimum_size = Vector2(0, 150)
+	soul_log.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	vbox.add_child(soul_log)
+
 	vbox.add_child(_section("Playtest handoff"))
 	_summary = _playtest_summary()
 	var summary_box := TextEdit.new()
@@ -124,6 +134,14 @@ func _ledger_text() -> String:
 		+ "STYLE POINTS  %d\n" % int(NGPlus.normalize(SaveGame.ng_plus)["style_points"])
 		+ "ELAPSED  %s" % _format_time(SaveGame.elapsed_seconds())
 	)
+
+
+## Every Soul-log row this chapter, oldest first, one per line (SoulLog.chapter_lines).
+static func soul_log_text() -> String:
+	var lines := SoulLog.chapter_lines(GameState.soul_log_entries())
+	if lines.is_empty():
+		return "No Soul change was recorded this chapter."
+	return "\n".join(lines)
 
 
 func _verdict_text() -> String:
