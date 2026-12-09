@@ -296,8 +296,9 @@ Each suite is judged against the state it found, so a leak is named once, at the
 it. Dictionary key order is ignored.
 
 Read the lines after a full run, or after any run whose victim you are hunting; the leaker is
-usually named outright. The first all-unit run (219 suites, 2026-12-09) named 16 suites. Two of
-them appear only in whole-tree order, so check one before fixing its teardown.
+named outright. The first all-unit run (219 suites, 2026-12-09) named 16 suites. Each value is
+captured as text, because a live dictionary kept for comparison changes along with the game's
+and blames the wrong suite.
 
 ## Manual tests
 

@@ -47,7 +47,7 @@ func _on_event(event: GdUnitEvent) -> void:
 static func changed_keys(before: Dictionary, after: Dictionary) -> PackedStringArray:
 	var changed := PackedStringArray()
 	for key: String in after:
-		if not before.has(key) or canonical(before[key]) != canonical(after[key]):
+		if not before.has(key) or str(before[key]) != str(after[key]):
 			changed.append(key)
 	for key: String in before:
 		if not after.has(key):
@@ -73,9 +73,17 @@ static func canonical(value: Variant) -> String:
 	return var_to_str(value)
 
 
-## A flat, comparable picture of the shared state: Soul and its log, each flag by name, the
-## party's ids, and each other autoload's whole save dictionary.
+## A flat picture of the shared state: Soul, each flag by name, the party's ids, and each other
+## autoload's whole save dictionary, every value already turned into `canonical` text. Text, not
+## the values themselves: a live dictionary kept here would change along with the game's.
 func _state() -> Dictionary:
+	var state := _raw_state()
+	for key: String in state:
+		state[key] = canonical(state[key])
+	return state
+
+
+func _raw_state() -> Dictionary:
 	var root := (Engine.get_main_loop() as SceneTree).root
 	var state := {}
 	var game_state := root.get_node_or_null("GameState")
