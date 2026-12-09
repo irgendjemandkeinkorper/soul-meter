@@ -1,5 +1,9 @@
 extends GdUnitTestSuite
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 var original_party: Array[PartyMember]
 var original_flags: Dictionary
 var original_renown: Dictionary
@@ -129,3 +133,12 @@ func test_refill_party_breath_restores_active_party_to_maximum() -> void:
 	GameState.refill_party_breath()
 
 	assert_int(GameState.party[0].breath).is_equal(15)
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

@@ -2,6 +2,10 @@ extends GdUnitTestSuite
 ## Luth restoration cards (Second Breath, Turning Tide, Great Confluence) and the Sluice
 ## Runner kit on the Jam (Opened Sluice, Wash the Gears, Floodgate).
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const NO_FIZZLE := {"fizzle": {"harmonic_accord": 100.0, "pitch": 10}}
 
 
@@ -340,3 +344,12 @@ func _grid_ground() -> TileMapLayer:
 		for y: int in 3:
 			layer.set_cell(Vector2i(x, y), 0, Vector2i.ZERO)
 	return layer
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)
