@@ -224,3 +224,28 @@ func _party_hp_text(bar: CombatBar, ally: BattleActor) -> String:
 	var entries := (bar.get("_party_box") as Node).get_children()
 	var entry := entries[Battle.allies.find(ally)] as Node
 	return (entry.get_node("HPRow/HP") as Label).text
+
+
+## FR-904: the field overlay draws only what lies in view (plus a margin), so a camera move that
+## leaves the drawn rect must redraw it, or a bar coming into view would be missing.
+func test_overlay_redraws_when_the_view_leaves_what_it_drew() -> void:
+	var session := await _grid_session("CullWight")
+	var overlay := (session.field as Node).find_child("CombatOverlay", true, false) as Node2D
+	assert_object(overlay).is_not_null()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var drawn_before: Rect2 = overlay.get("_drawn_view")
+	assert_bool(drawn_before.has_area()).is_true()
+	var draws := [0]
+	overlay.draw.connect(func() -> void: draws[0] += 1)
+
+	var camera := (session.field as FieldMap).player().get_node("Camera2D") as Camera2D
+	camera.offset += Vector2(drawn_before.size.x * 2.0, 0.0)
+	camera.force_update_scroll()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_int(draws[0]).override_failure_message("a moved view must redraw the overlay").is_greater(0)
+	var visible: Rect2 = overlay.call("_visible_rect")
+	assert_bool((overlay.get("_drawn_view") as Rect2).encloses(visible)).is_true()
+	await _close(session)

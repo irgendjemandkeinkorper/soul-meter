@@ -99,6 +99,10 @@ var _suppressed: Dictionary = {}
 ## Player free scroll (their turn only): WASD / arrows nudge the offset inside the
 ## camera's own limits; the next actor's turn cue pans away from wherever they left it.
 var _free_scroll := false
+## The local rect the last draw covered (see CULL_MARGIN); empty until the first draw.
+var _drawn_view := Rect2()
+## Snapshot position tokens ("c:x,y") already parsed by `_actor_cell`, which runs per actor per draw.
+static var _parsed_cells: Dictionary = {}
 ## Move range (reachable cells) is drawn only while the player can act: it is what they
 ## need now, not a permanent stage tint.
 var _range_visible := false
@@ -139,6 +143,10 @@ const KO_TINT := Color(0.6, 0.6, 0.66, 0.8)
 ## Hex slice H3: a hex is about 23 px wide under a body about 40 px wide, so the acting unit's and
 ## the target's rims draw at twice a hex. The square diamond already spans the body.
 const HEX_RIM_SCALE := 2.0
+## FR-904: the overlay draws only what lies inside the view, grown by this margin (local pixels)
+## so a bar or chevron straddling the edge still draws. The view is checked once a frame and a
+## moved view redraws, so a pan never shows a missing bar.
+const CULL_MARGIN := 96.0
 ## Hex slice H3: without a field (tests binding only a grid) a body walks onto its first cell at
 ## FieldMap's pace.
 const SEAT_WALK_SPEED := FieldMap.SEAT_WALK_SPEED
@@ -155,7 +163,6 @@ const FACING_STEPS := {
 
 func _ready() -> void:
 	GameState.setting_changed.connect(_on_setting_changed)
-	set_process(_free_scroll)
 
 
 func set_preview_target(actor_id: StringName) -> void:
@@ -267,7 +274,6 @@ func is_framed(id: StringName) -> bool:
 ## The player may scroll with the move keys while it is their turn to act.
 func set_free_scroll(enabled: bool) -> void:
 	_free_scroll = enabled
-	set_process(enabled)
 
 
 func free_scroll_enabled() -> bool:
@@ -306,6 +312,8 @@ func pans_suppressed_for(actor_id: StringName) -> bool:
 
 
 func _process(delta: float) -> void:
+	if not _drawn_view.encloses(_visible_rect()):
+		queue_redraw()
 	if not _free_scroll or not is_instance_valid(_camera) or not is_instance_valid(_camera_anchor):
 		return
 	var direction := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
@@ -1091,11 +1099,15 @@ func _actor_cell(actor: Dictionary) -> Variant:
 	if value is Vector2:
 		return Vector2i(value)
 	var token := str(value)
+	if _parsed_cells.has(token):
+		return _parsed_cells[token]
+	var cell: Variant = null
 	if token.begins_with("c:"):
 		var parts := token.trim_prefix("c:").split(",")
 		if parts.size() >= 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
-			return Vector2i(parts[0].to_int(), parts[1].to_int())
-	return null
+			cell = Vector2i(parts[0].to_int(), parts[1].to_int())
+	_parsed_cells[token] = cell
+	return cell
 
 
 ## A cell's outline in this overlay's space: the iso diamond, or the hex (hex slice H3).
@@ -1167,9 +1179,17 @@ func _read_fields(snapshot: Dictionary) -> void:
 			_shroud_cells[cell] = true
 
 
+## The local rect the viewport shows. Before the overlay is in a viewport, an unbounded rect.
+func _visible_rect() -> Rect2:
+	if not is_inside_tree():
+		return Rect2(-1e9, -1e9, 2e9, 2e9)
+	return get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+
+
 func _draw() -> void:
 	if _grid == null or not is_instance_valid(_ground):
 		return
+	_drawn_view = _visible_rect().grow(CULL_MARGIN)
 	# Only cells something marks are visited: a hex field has tens of thousands of tiles.
 	var marked: Dictionary = {}
 	for layer: Dictionary in [
@@ -1183,7 +1203,7 @@ func _draw() -> void:
 		if pointer is Vector2i:
 			marked[pointer] = true
 	for cell: Vector2i in marked:
-		if not _tiles.has(cell):
+		if not _tiles.has(cell) or not _drawn_view.has_point(cell_center(cell)):
 			continue
 		var tile: Dictionary = _tiles[cell]
 		var diamond := _cell_shape(cell)
@@ -1219,11 +1239,13 @@ func _draw() -> void:
 		var cell: Variant = _actor_cell(actor)
 		if cell == null:
 			continue
+		var anchor := _body_anchor(id, cell)
+		if not _drawn_view.has_point(anchor):
+			continue
 		var shown := float(_shown_hp.get(id, int(actor.get("hp", 0))))
 		var ghost := float(_ghost_hp.get(id, shown))
 		if shown <= 0.0 and ghost <= 0.0:
 			continue
-		var anchor := _body_anchor(id, cell)
 		_draw_hp(anchor, shown, ghost, maxi(1, int(actor.get("max_hp", int(actor.get("hp", 1))))))
 		if int(actor.get("hp", 0)) > 0:
 			_draw_facing(anchor, cell, str(actor.get("facing", "")))
