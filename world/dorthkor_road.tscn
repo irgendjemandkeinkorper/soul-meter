@@ -1,4 +1,4 @@
-[gd_scene load_steps=75 format=3]
+[gd_scene load_steps=76 format=3]
 
 [ext_resource type="Script" path="res://world/chapter_location.gd" id="1_location"]
 [ext_resource type="PackedScene" path="res://actors/player/player.tscn" id="2_player"]
@@ -35,6 +35,7 @@
 [ext_resource type="Script" path="res://world/field_map.gd" id="46_field_map"]
 [ext_resource type="TileSet" path="res://world/nav/blocking_tiles.tres" id="47_blocking_tiles"]
 [ext_resource type="Script" path="res://world/nav/combat_terrain_layer.gd" id="48_terrain"]
+[ext_resource type="PackedScene" path="res://actors/party_followers/party_followers.tscn" id="91_followers"]
 
 [sub_resource type="RectangleShape2D" id="shape_h"]
 size = Vector2(1800, 40)
@@ -231,6 +232,8 @@ shape = SubResource("shape_v")
 [node name="Player" parent="." instance=ExtResource("2_player")]
 position = Vector2(180, 450)
 camera_bounds = Rect2i(0, 0, 1800, 900)
+
+[node name="PartyFollowers" parent="." instance=ExtResource("91_followers")]
 
 [node name="SpawnDefault" type="Marker2D" parent="."]
 position = Vector2(180, 450)
@@ -768,7 +771,7 @@ wander_speed = 21.0
 pause_duration = 1.8
 initial_pause = 1.1
 [node name="SpawnFromHollowmere" type="Marker2D" parent="."]
-position = Vector2(1620, 500)
+position = Vector2(1566, 499)
 
 [node name="ReedTrack" parent="." instance=ExtResource("5_exit")]
 position = Vector2(1740, 500)

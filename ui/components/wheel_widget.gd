@@ -34,14 +34,60 @@ func minor_element() -> StringName:
 	return _minor
 
 
+## The largest ring that leaves room for every name beyond its node.
+func ring_radius() -> float:
+	var radius := minf(size.x, size.y) / 2.0 - MARK_RADIUS
+	for index in ElementWheel.ORDER.size():
+		var direction := _direction(index)
+		var extent := _name_size(index)
+		var room := (size - extent) / 2.0
+		var reach := minf(
+			room.x / maxf(absf(direction.x), 0.001), room.y / maxf(absf(direction.y), 0.001)
+		)
+		radius = minf(radius, reach - _name_distance(direction, extent))
+	return radius
+
+
+## Where each element's name is drawn, in `ElementWheel.ORDER`.
+func label_boxes() -> Array[Rect2]:
+	var radius := ring_radius()
+	var boxes: Array[Rect2] = []
+	for index in ElementWheel.ORDER.size():
+		var direction := _direction(index)
+		var extent := _name_size(index)
+		var middle := size / 2.0 + direction * (radius + _name_distance(direction, extent))
+		boxes.append(Rect2(middle - extent / 2.0, extent))
+	return boxes
+
+
+func _direction(index: int) -> Vector2:
+	return Vector2.from_angle(TAU * float(index) / float(ElementWheel.ORDER.size()) - PI / 2.0)
+
+
+func _name_size(index: int) -> Vector2:
+	return get_theme_default_font().get_string_size(
+		String(ElementWheel.ORDER[index]).capitalize(), HORIZONTAL_ALIGNMENT_CENTER,
+		-1, get_theme_default_font_size() - 2
+	)
+
+
+## From a node to the middle of its name, just far enough that the box misses the widest mark.
+func _name_distance(direction: Vector2, extent: Vector2) -> float:
+	var clearance := extent / 2.0 + Vector2.ONE * MARK_RADIUS
+	return minf(
+		clearance.x / maxf(absf(direction.x), 0.001), clearance.y / maxf(absf(direction.y), 0.001)
+	)
+
+
 func _draw() -> void:
 	var center := size / 2.0
-	var radius := minf(center.x, center.y) - 28.0
+	var radius := ring_radius()
 	if radius <= 0.0:
 		return
 	draw_arc(center, radius, 0.0, TAU, 64, RING_COLOR, 2.0, true)
 	var font := get_theme_default_font()
 	var font_size := get_theme_default_font_size() - 2
+	var boxes := label_boxes()
 	var count := ElementWheel.ORDER.size()
 	for index in count:
 		var angle := TAU * float(index) / float(count) - PI / 2.0
@@ -54,10 +100,11 @@ func _draw() -> void:
 			draw_circle(point, MARK_RADIUS, MINOR_COLOR)
 		draw_circle(point, NODE_RADIUS, NODE_COLOR)
 		var label := String(element).capitalize()
-		var label_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-		var label_point := center + Vector2(cos(angle), sin(angle)) * (radius + 18.0)
-		label_point -= label_size / 2.0
-		label_point.y += label_size.y * 0.35
+		var box := boxes[index]
+		var label_point := Vector2(
+			box.position.x,
+			box.position.y + (box.size.y + font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0,
+		)
 		draw_string(
 			font, label_point, label, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, DS.BRONZE_4
 		)

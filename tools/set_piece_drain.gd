@@ -113,7 +113,7 @@ func _print_rows(encounter_id: StringName, party: String, class_ids: Array[Strin
 ## the live game's: the shipped CombatRules with the encounter's own charge-time setting, as
 ## `Battle.start()` builds them. The board is an open 12x6 grid, not the field map.
 func _set_piece_fight(encounter_id: StringName, class_ids: Array[String], fight_seed: int) -> Dictionary:
-	GameState.soul_meter = START_SOUL
+	GameState.set_soul_meter_with_cause(START_SOUL, "tool:set_piece_drain")
 	var definition := EncounterCatalog.definition(encounter_id)
 	var rules := (load(RULES_PATH) as CombatRules).duplicate(true) as CombatRules
 	rules.use_charge_time = bool(definition.get("use_charge_time", rules.use_charge_time))

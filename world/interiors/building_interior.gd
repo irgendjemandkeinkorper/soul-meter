@@ -83,6 +83,8 @@ func _ready() -> void:
 	rug.texture = floor_texture
 	rug.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	configure_counter($Counter as Polygon2D)
+	# Entries sit north of the tall door, so it fades over whoever stands behind it.
+	$ExitDoor.add_child(FacadeOccluder.new($ExitDoor/DoorSprite as Sprite2D))
 	($Title as Label).text = building_name
 	_populate_townsfolk()
 	_populate_vendors()

@@ -29,3 +29,31 @@ func test_get_lock_reason_text_both_gates_reputation_first() -> void:
 	# Locked reason check when both are unmet, usually reputation takes precedence in get_lock_reason_text order
 	var reason := TavernScript.get_lock_reason_text(10.0, 4.0, 8.0, 3.0)
 	assert_str(reason).is_equal("Won't talk to you yet — needs Renown 10 (you have 4).")
+
+
+func test_the_picker_never_names_vex_for_a_chargen_lead() -> void:
+	# The slice run's chargen character saw "LEAD • Vex the Unbowed • Ironbrand • 44 HP" and
+	# "Confirm Vex's Company" at the Four Arms.
+	var saved := GameState.to_dict().duplicate(true)
+	var lead := PartyMember.new()
+	lead.id = GameState.PROTAGONIST_ID
+	lead.display_name = "Tesser Vane"
+	lead.char_class = "Flamebinder"
+	lead.max_hp = 37
+	lead.hp = 37
+	GameState.set_party([lead])
+	var screen := auto_free((load("res://ui/screens/tavern.tscn") as PackedScene).instantiate()) as Control
+	add_child(screen)
+	await get_tree().process_frame
+	var texts := PackedStringArray()
+	for node: Node in screen.find_children("*", "", true, false):
+		if node is Label:
+			texts.append((node as Label).text)
+		elif node is Button:
+			texts.append((node as Button).text)
+	var joined := "\n".join(texts)
+	GameState.from_dict(saved)
+	assert_str(joined).contains("LEAD  •  Tesser Vane  •  Flamebinder  •  37 HP")
+	assert_str(joined).contains("Confirm Tesser's Company")
+	assert_str(joined).contains("Tesser always leads")
+	assert_str(joined).not_contains("Vex")

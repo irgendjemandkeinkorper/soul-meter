@@ -59,7 +59,7 @@ func begin(scene_path: String, preset: Resource = null) -> bool:
 			item.set_stack_size(count)
 			remaining -= count
 	GameState.set_gp(int(preset.silver))
-	GameState.set_soul_meter(float(preset.soul))
+	GameState.set_soul_meter_with_cause(float(preset.soul), "dev_room:preset")
 	for flag: String in preset.flags:
 		GameState.set_flag(flag)
 	# new_game stages its initial checkpoint directly; discard it while contained.
