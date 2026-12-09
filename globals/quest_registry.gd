@@ -154,12 +154,14 @@ var _pinned_id := -1
 
 ## P2.1 (#594), owner item 42 (2), 2026-12-06: each main-quest ruling costs Soul, the same on
 ## every option, so the cost is the ruling's weight rather than a lever between options.
-## PROVISIONAL numbers (−8 / −6 / −6). `docs/design/paradox-routes-2026-11-08.md` §3. The chip on
-## each ruling option reads this table (DialogueChoiceInfo), so what is shown is what is paid.
+## Owner item 75 (A), 2026-12-09, tripled the 12-06 numbers (−8 / −6 / −6) so the all-Agreement
+## path ends inside R3's 40–50 (P2.6, `docs/design/agreement-spend-sizing-2026-12-09.md`).
+## PROVISIONAL until Gate T-6. The chip on each ruling option reads this table
+## (DialogueChoiceInfo), so what is shown is what is paid.
 const RULING_SOUL_COSTS := {
-	"res://quests/dorthkor_road.tres": 8.0,
-	"res://quests/main/the_unanswered_roar.tres": 6.0,
-	"res://quests/deep_trial.tres": 6.0,
+	"res://quests/dorthkor_road.tres": 24.0,
+	"res://quests/main/the_unanswered_roar.tres": 18.0,
+	"res://quests/deep_trial.tres": 18.0,
 }
 ## Set once a ruling's Soul cost is paid, so no replayed line can charge it twice.
 const RULING_SOUL_PAID_FLAG_PREFIX := "soul_ruling_paid_"
@@ -918,6 +920,13 @@ func _offer_companion_quests_for_party() -> void:
 ## PROVISIONAL (owner item 5): Soul returned by resolving a companion quest, matching the
 ## side-quest acts of Agreement (+8, ruled 2026-10-29, #519).
 const COMPANION_AGREEMENT_SOUL := 8.0
+## Owner item 75 (D), 2026-12-09: companion quests credit that Soul for at most two companions a
+## chapter (the tavern's party size), so cycling the roster through the tavern cannot farm it. A
+## third still resolves, with its Renown and no Soul. PROVISIONAL until Gate T-6.
+const COMPANION_AGREEMENT_SOUL_LIMIT := 2
+## How many companion quests have credited Soul this chapter. A flag, so it saves with the game
+## and a new game starts it again.
+const COMPANION_AGREEMENT_SOUL_COUNT_FLAG := "soul_companion_agreements_credited"
 
 
 ## Completes a companion's personal quest and records its one Renown write.
@@ -959,23 +968,23 @@ func resolve_companion_quest(
 		GameState.set_flag(completion_flag, false)
 		return false
 	Renown.gain_reputation("player", renown_delta, cause, "party")
-	# #519 (owner 2026-10-29): a companion quest resolved either way is an act of Agreement.
+	var reward_entries: Array[Dictionary] = [_reward_entry("renown", "renown", renown_delta, cause)]
+	# #519 (owner 2026-10-29): a companion quest resolved either way is an act of Agreement, and
+	# item 75 (D) credits its Soul for the first two companions a chapter only.
 	# Through set_soul_meter, so a husked Gauge still stops at its recovery ceiling.
-	var soul_before := GameState.soul_meter
-	GameState.set_soul_meter_with_cause(
-		soul_before + COMPANION_AGREEMENT_SOUL, "quest:companion_agreement:%s" % companion_id
-	)
-	var soul_credited := GameState.soul_meter - soul_before
+	var credited_before := int(GameState.get_flag(COMPANION_AGREEMENT_SOUL_COUNT_FLAG, 0))
+	if credited_before < COMPANION_AGREEMENT_SOUL_LIMIT:
+		GameState.set_flag(COMPANION_AGREEMENT_SOUL_COUNT_FLAG, credited_before + 1)
+		var soul_before := GameState.soul_meter
+		GameState.set_soul_meter_with_cause(
+			soul_before + COMPANION_AGREEMENT_SOUL, "quest:companion_agreement:%s" % companion_id
+		)
+		var soul_credited := GameState.soul_meter - soul_before
+		reward_entries.append(
+			_reward_entry("soul", DomSideQuest.ACT_OF_AGREEMENT_TAG, soul_credited, "Act of Agreement")
+		)
 	SaveGame.request_autosave("companion-quest-resolved")
-	_publish_reward_summary(
-		active_quest,
-		"resolved",
-		"Companion bond",
-		[
-			_reward_entry("renown", "renown", renown_delta, cause),
-			_reward_entry("soul", DomSideQuest.ACT_OF_AGREEMENT_TAG, soul_credited, "Act of Agreement"),
-		]
-	)
+	_publish_reward_summary(active_quest, "resolved", "Companion bond", reward_entries)
 	return true
 
 

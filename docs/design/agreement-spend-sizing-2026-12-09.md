@@ -1,12 +1,12 @@
 # Agreement-path Soul: measured gap to R3 (#599, P2.6)
 
-**Status:** measurement and options for the owner. No Soul numbers change here. The owner
-sets the costs (roadmap item 5 and owner item 42); R3 sets the band.
+**Status:** ruled. The owner chose **A+D** (owner item 75, 2026-12-09); §5 records the build and
+what it measured. §1–§4 are the measurement the ruling was made from.
 
 **Instrument:** `test/unit/test_agreement_path_soul.gd`. It plays the path through the
 resolvers that real play uses (`resolve_side_quest`, `resolve_companion_quest`, the three
-rulings with their item-42 costs from PR #684) and reads the Gauge. Its cases pin today's
-baseline. They will flip to assert the R3 band once a lever below is ruled.
+rulings with their item-42 costs from PR #684) and reads the Gauge. Its cases first pinned the
+baseline; since the ruling they assert the R3 band (§5).
 
 ## 1. Where the all-Agreement path ends today
 
@@ -66,3 +66,34 @@ companion acts are bounded.
 - A reaches R3 with no new system.
 - D makes one band true for every Agreement player.
 - Both stay PROVISIONAL until Gate T-6's playtest. Testers' Soul logs are now exported with every session (PR #683).
+
+## 5. Ruled: A+D (owner item 75, 2026-12-09)
+
+Built in one change, both PROVISIONAL until Gate T-6:
+
+- **A.** `QuestRegistry.RULING_SOUL_COSTS` is now 24 / 18 / 18 (the Broken Muster, the Unanswered
+  Roar, the Deep Trial). The chip on each ruling option reads the same table, so it shows
+  "SOUL −24" or "SOUL −18".
+- **D.** `resolve_companion_quest` credits `COMPANION_AGREEMENT_SOUL` for the first
+  `COMPANION_AGREEMENT_SOUL_LIMIT` (2) companions only. The count is a save flag,
+  `soul_companion_agreements_credited`. A third companion quest still resolves and pays its
+  Renown; its reward summary has no Soul line.
+
+What `test_agreement_path_soul.gd` now measures, from 50:
+
+| Path | Ends |
+|---|---|
+| Every Agreement, two companions, then the three rulings (cap loses 6) | 40 |
+| Chapter order: Muster, Dom's Agreements and two companions, Roar, Deep Trial | 46 |
+| Completionist, all six companions, chapter order (only two credit) | 46 |
+| No Agreement at all: Muster, Roar, Deep Trial | 0, husked at the Deep Trial |
+
+The last row is the consequence the owner accepted with A.
+
+**Seen in the T-6 slice run (2026-12-09).** The scripted protocol run reaches the Broken Muster
+having resolved one act of Agreement (+8) and fought with Soul-costing casts (−39: Noonday
+Revelation, Witness Light twice, Paradox Strike). The −24 ruling takes it from 19 to 0, so the
+chapter ends husked. Under the 12-06 cost (−8) the same run ended at 11. A protocol tester who
+resolves one side thread and casts freely will often end Chapter One husked. That is R3's
+"Paradox play ends ≤30" taken to its floor, and it is owner item 78.
+

@@ -628,17 +628,18 @@ func test_loading_a_save_announces_nothing() -> void:
 
 
 
-## P2.1 (#594), owner item 42 (2): every main-quest ruling costs Soul, the same on each option
-## (−8 / −6 / −6, PROVISIONAL), paid once through the one write path and logged with its cause.
+## P2.1 (#594), owner item 42 (2): every main-quest ruling costs Soul, the same on each option,
+## paid once through the one write path and logged with its cause. Item 75 (A), 2026-12-09:
+## −24 / −18 / −18, PROVISIONAL.
 func test_each_main_quest_ruling_has_its_ruled_soul_cost() -> void:
-	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.DORTHKOR_ROAD)).is_equal(8.0)
-	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.UNANSWERED_ROAR)).is_equal(6.0)
-	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.DEEP_TRIAL)).is_equal(6.0)
+	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.DORTHKOR_ROAD)).is_equal(24.0)
+	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.UNANSWERED_ROAR)).is_equal(18.0)
+	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.DEEP_TRIAL)).is_equal(18.0)
 	assert_float(QuestRegistry.ruling_soul_cost(QuestRegistry.COLD_BOWL)).is_equal(0.0)
 	assert_float(QuestRegistry.ruling_soul_cost(null)).is_equal(0.0)
 
 
-func test_every_broken_muster_ruling_pays_eight_soul_once_with_its_cause() -> void:
+func test_every_broken_muster_ruling_pays_its_soul_once_with_its_cause() -> void:
 	for ruling: String in ["demons-first", "dead-first", "hold-both"]:
 		GameState.flags.clear()
 		QuestRegistry.reset()
@@ -648,7 +649,7 @@ func test_every_broken_muster_ruling_pays_eight_soul_once_with_its_cause() -> vo
 
 		assert_bool(QuestRegistry.resolve_broken_muster(StringName(ruling))).is_true()
 
-		assert_float(GameState.soul_meter).is_equal(42.0)
+		assert_float(GameState.soul_meter).is_equal(26.0)
 		var log := GameState.soul_log_entries()
 		assert_int(log.size()).is_equal(1)
 		assert_str(str(log[0]["cause"])).is_equal(
@@ -656,7 +657,7 @@ func test_every_broken_muster_ruling_pays_eight_soul_once_with_its_cause() -> vo
 		)
 		# Paying again is refused: the cost is the ruling's, and a ruling happens once.
 		assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.DORTHKOR_ROAD, ruling)).is_equal(0.0)
-		assert_float(GameState.soul_meter).is_equal(42.0)
+		assert_float(GameState.soul_meter).is_equal(26.0)
 
 
 ## hold-both checks the centred Gauge BEFORE the cost (paradox-routes note §3), so paying it may
@@ -666,10 +667,10 @@ func test_hold_both_checks_the_centre_before_paying_its_cost() -> void:
 	GameState.set_soul_meter_with_cause(40.0, "test:setup")
 
 	assert_bool(QuestRegistry.resolve_broken_muster(&"hold-both")).is_true()
-	assert_float(GameState.soul_meter).is_equal(32.0)
+	assert_float(GameState.soul_meter).is_equal(16.0)
 
 
-func test_every_unanswered_roar_ruling_pays_six_soul() -> void:
+func test_every_unanswered_roar_ruling_pays_its_soul() -> void:
 	for ruling: String in ["sound-the-shortfall", "seal-the-measure", "carry-it-yourself"]:
 		GameState.flags.clear()
 		QuestRegistry.reset()
@@ -680,7 +681,7 @@ func test_every_unanswered_roar_ruling_pays_six_soul() -> void:
 		GameState.set_soul_meter_with_cause(50.0, "test:setup")
 
 		assert_bool(QuestRegistry.resolve_unanswered_roar(ruling)).is_true()
-		assert_float(GameState.soul_meter).override_failure_message(ruling).is_equal(44.0)
+		assert_float(GameState.soul_meter).override_failure_message(ruling).is_equal(32.0)
 
 
 func test_the_deep_trial_cost_waits_for_its_ruling_and_is_paid_once() -> void:
@@ -694,8 +695,25 @@ func test_the_deep_trial_cost_waits_for_its_ruling_and_is_paid_once() -> void:
 	QuestRegistry.turn_in(deep_trial, "seal-the-ledge", false)
 	assert_bool(QuestRegistry.is_done(QuestRegistry.DEEP_TRIAL)).is_true()
 
-	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.DEEP_TRIAL, "seal-the-ledge")).is_equal(6.0)
+	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.DEEP_TRIAL, "seal-the-ledge")).is_equal(18.0)
 	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.DEEP_TRIAL, "seal-the-ledge")).is_equal(0.0)
-	assert_float(GameState.soul_meter).is_equal(44.0)
+	assert_float(GameState.soul_meter).is_equal(32.0)
 	# A side quest owes no ruling cost.
 	assert_float(QuestRegistry.pay_ruling_cost(QuestRegistry.COLD_BOWL, "bring-them-home")).is_equal(0.0)
+
+
+## Owner item 75 (D), 2026-12-09: companion quests credit their act-of-Agreement Soul for at most
+## two companions a chapter; a third still resolves, with its Renown and no Soul.
+func test_only_two_companion_quests_a_chapter_credit_soul() -> void:
+	GameState.set_soul_meter_with_cause(50.0, "test:setup")
+	var renown_before := Renown.reputation()
+	var ids: Array = ["serai-lun", "wyneth-hallow-tide", "old-grumbrand"]
+	for id: String in ids:
+		var quest: FlagQuest = QuestRegistry.COMPANION_QUESTS[id]
+		QuestRegistry.offer(quest)
+		assert_bool(QuestRegistry.resolve_companion_quest(id, quest, 6.0, "test")).override_failure_message(id).is_true()
+
+	assert_float(GameState.soul_meter).is_equal(50.0 + 2.0 * QuestRegistry.COMPANION_AGREEMENT_SOUL)
+	assert_float(Renown.reputation() - renown_before).is_equal_approx(18.0, 0.001)
+	assert_int(int(GameState.get_flag(QuestRegistry.COMPANION_AGREEMENT_SOUL_COUNT_FLAG, 0))).is_equal(2)
+	assert_bool(QuestRegistry.is_done(QuestRegistry.COMPANION_QUESTS["old-grumbrand"])).is_true()

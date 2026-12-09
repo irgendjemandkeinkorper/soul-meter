@@ -243,18 +243,18 @@ func test_ruling_options_show_their_soul_cost_and_agreements_their_gain() -> voi
 		"The dead knew a living muster. The Sentinels must take command.",
 		"Split the Companies. Neither front is a feint.",
 	]:
-		assert_str(_static_chips(coiljaw, text)).override_failure_message(text).starts_with("SOUL −8")
+		assert_str(_static_chips(coiljaw, text)).override_failure_message(text).starts_with("SOUL −24")
 	for text: String in [
 		"The empty guard is down. Authorize the Sentinel descent.",
 		"Seal the ledge. The living Companies come first.",
 		"Send Sentinels below and Company witnesses behind them.",
 	]:
-		assert_str(_static_chips(coiljaw, text)).override_failure_message(text).starts_with("SOUL −6")
+		assert_str(_static_chips(coiljaw, text)).override_failure_message(text).starts_with("SOUL −18")
 	var roar := load("res://dialogue/main/unanswered_roar.dialogue") as DialogueResource
 	for text: String in [
 		"Say it plainly, where the Arms can hear.", "The number is yours alone.", "I'll keep it.",
 	]:
-		assert_str(_static_chips(roar, text)).override_failure_message(text).starts_with("SOUL −6")
+		assert_str(_static_chips(roar, text)).override_failure_message(text).starts_with("SOUL −18")
 	var side := load("res://dialogue/dom_side_quests.dialogue") as DialogueResource
 	var bring := _response_text_for(side, "QuestRegistry.resolve_side_quest(QuestRegistry.COLD_BOWL, \"bring-them-home\")")
 	var release := _response_text_for(side, "QuestRegistry.resolve_side_quest(QuestRegistry.COLD_BOWL, \"release-the-roll\")")

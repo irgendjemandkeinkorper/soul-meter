@@ -1,9 +1,12 @@
 extends GdUnitTestSuite
 ## P2.6 (#599): where the all-Agreement path ends the chapter, played through the resolvers real
 ## play uses (side-quest Agreement outcomes, companion quests, the three main-quest rulings).
-## R3 wants 40–50 from a start of 50. These cases pin TODAY's baseline so any change to the
-## Agreement income or the ruling costs shows here; once the owner sizes the unavoidable spend
-## (`docs/design/agreement-spend-sizing-2026-12-09.md`), they flip to assert the R3 band.
+## R3 wants 40–50 from a start of 50. Owner item 75 (2026-12-09) chose A+D
+## (`docs/design/agreement-spend-sizing-2026-12-09.md`): rulings −24 / −18 / −18, and companion
+## quests credit Soul for two companions a chapter. These cases assert the R3 band.
+
+const R3_LOW := 40.0
+const R3_HIGH := 50.0
 
 ## The five side-quest acts of Agreement (owner item 42 (5)).
 const AGREEMENTS := [
@@ -53,35 +56,56 @@ func after_test() -> void:
 
 
 ## Two companions (the tavern's party size), every side-quest Agreement, then the rulings: the
-## Gauge passes 100 on the way and loses what it cannot hold.
-func test_baseline_critical_path_ends_at_80() -> void:
+## Gauge passes 100 on the way and loses what it cannot hold, so this is the band's floor.
+func test_critical_path_agreements_first_ends_inside_r3() -> void:
 	_play_side_agreements()
 	_play_companions(["serai-lun", "wyneth-hallow-tide"])
 	assert_float(GameState.soul_meter).is_equal(100.0)
 	_play_rulings()
 
-	assert_float(GameState.soul_meter).is_equal(80.0)
+	assert_float(GameState.soul_meter).is_equal(40.0)
+	assert_float(GameState.soul_meter).is_between(R3_LOW, R3_HIGH)
 	assert_int(_rows_with_prefix("quest:")).is_equal(5 + 2 + 3)
 
 
-## The rulings first, then every act: income lands after the costs and nothing is lost to the cap.
-func test_baseline_critical_path_rulings_first_ends_at_86() -> void:
-	_play_rulings()
-	assert_float(GameState.soul_meter).is_equal(30.0)
+## The chapter's order: the Broken Muster, then Dom's acts of Agreement, then the Roar and the
+## Deep Trial. Nothing is lost to the cap.
+func test_critical_path_in_chapter_order_ends_inside_r3() -> void:
+	_play_broken_muster()
+	assert_float(GameState.soul_meter).is_equal(26.0)
 	_play_side_agreements()
 	_play_companions(["serai-lun", "wyneth-hallow-tide"])
+	_play_roar()
+	_play_deep_trial()
 
-	assert_float(GameState.soul_meter).is_equal(86.0)
+	assert_float(GameState.soul_meter).is_equal(46.0)
+	assert_float(GameState.soul_meter).is_between(R3_LOW, R3_HIGH)
 
 
-## The tavern can be revisited, so a completionist can resolve all six companion quests: +88 of
-## income against −20 of rulings. The Gauge reaches 100 whatever the order.
-func test_baseline_completionist_reaches_the_cap() -> void:
-	_play_rulings()
+## The tavern can be revisited, so a completionist can resolve all six companion quests; only two
+## credit Soul (lever D), so the ending is the critical path's.
+func test_completionist_ends_inside_r3() -> void:
+	_play_broken_muster()
 	_play_side_agreements()
 	_play_companions(QuestRegistry.COMPANION_QUESTS.keys())
+	_play_roar()
+	_play_deep_trial()
 
-	assert_float(GameState.soul_meter).is_equal(100.0)
+	assert_float(GameState.soul_meter).is_equal(46.0)
+	assert_int(_rows_with_prefix("quest:companion_agreement:")).is_equal(2)
+
+
+## The accepted cost of lever A (owner, 2026-12-09): a player who skips every act of Agreement
+## reaches zero at the Deep Trial and is husked.
+func test_skipping_every_agreement_husks_at_the_deep_trial() -> void:
+	_play_broken_muster()
+	_play_roar()
+	assert_float(GameState.soul_meter).is_equal(8.0)
+	assert_bool(GameState.is_husked()).is_false()
+	_play_deep_trial()
+
+	assert_float(GameState.soul_meter).is_equal(0.0)
+	assert_bool(GameState.is_husked()).is_true()
 
 
 func _play_side_agreements() -> void:
@@ -105,23 +129,33 @@ func _play_companions(ids: Array) -> void:
 
 
 func _play_rulings() -> void:
+	_play_broken_muster()
+	_play_roar()
+	_play_deep_trial()
+
+
+func _play_broken_muster() -> void:
 	QuestRegistry.offer(QuestRegistry.DORTHKOR_ROAD)
 	for flag: String in QuestRegistry.DORTHKOR_ROAD.required_flags:
 		GameState.set_flag(flag, true)
 	GameState.set_flag("reported_bloodbellow", true)
 	assert_bool(QuestRegistry.resolve_broken_muster(&"demons-first")).is_true()
 
+
+func _play_roar() -> void:
 	QuestRegistry.offer(QuestRegistry.UNANSWERED_ROAR)
 	GameState.set_flag("chapter_roar_measured", true)
 	QuestRegistry.UNANSWERED_ROAR.update()
 	assert_bool(QuestRegistry.resolve_unanswered_roar("seal-the-measure")).is_true()
 
+
+func _play_deep_trial() -> void:
 	var deep_trial: FlagQuest = QuestRegistry.DEEP_TRIAL
 	QuestRegistry.offer(deep_trial)
 	for flag: String in deep_trial.required_flags:
 		GameState.set_flag(flag, true)
 	QuestRegistry.turn_in(deep_trial, "seal-the-ledge", false)
-	assert_float(QuestRegistry.pay_ruling_cost(deep_trial, "seal-the-ledge")).is_equal(6.0)
+	assert_float(QuestRegistry.pay_ruling_cost(deep_trial, "seal-the-ledge")).is_greater(0.0)
 
 
 func _rows_with_prefix(prefix: String) -> int:
