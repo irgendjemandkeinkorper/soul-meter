@@ -327,7 +327,44 @@ static func effect_of(tokens: Array) -> Dictionary:
 		["GameState", "set_soul_meter"], ["GameState", "set_soul_meter_with_cause"]:
 			var delta: Variant = _soul_delta(_arg_tokens(call_token, 0))
 			return {} if delta == null else {"kind": &"soul", "delta": float(delta)}
+		# P2.1 (#594), item 42: a main-quest ruling's cost and an act of Agreement's gain are read
+		# from the same data the resolver pays from, so the chip and the Soul log cannot disagree.
+		["QuestRegistry", "resolve_broken_muster"]:
+			return _ruling_cost_effect(QuestRegistry.DORTHKOR_ROAD)
+		["QuestRegistry", "resolve_unanswered_roar"]:
+			return _ruling_cost_effect(QuestRegistry.UNANSWERED_ROAR)
+		["QuestRegistry", "pay_ruling_cost"]:
+			return _ruling_cost_effect(_quest_constant(call_token, 0))
+		["QuestRegistry", "resolve_side_quest"]:
+			return _side_quest_soul_effect(_quest_constant(call_token, 0), _arg_string(call_token, 1))
 	return {}
+
+
+static func _ruling_cost_effect(quest: Quest) -> Dictionary:
+	var cost := QuestRegistry.ruling_soul_cost(quest)
+	return {} if cost <= 0.0 else {"kind": &"soul", "delta": -cost}
+
+
+## An act of Agreement's Soul gain, as `QuestRegistry.resolve_side_quest()` will pay it.
+static func _side_quest_soul_effect(quest: Quest, outcome_id: String) -> Dictionary:
+	if not quest is DomSideQuest:
+		return {}
+	var outcome := (quest as DomSideQuest).outcome_for(outcome_id)
+	var tags: PackedStringArray = outcome.get("tags", PackedStringArray())
+	var delta := float(outcome.get("soul_delta", 0.0))
+	if not tags.has(DomSideQuest.ACT_OF_AGREEMENT_TAG) or delta <= 0.0:
+		return {}
+	return {"kind": &"soul", "delta": delta}
+
+
+## `QuestRegistry.SOME_QUEST` as a call argument, resolved to the registry's constant.
+static func _quest_constant(call_token: Dictionary, index: int) -> Quest:
+	var tokens := _arg_tokens(call_token, index)
+	if tokens.size() < 3 or str(tokens[0].get("value", "")) != "QuestRegistry":
+		return null
+	var constants: Dictionary = (QuestRegistry.get_script() as Script).get_script_constant_map()
+	var value: Variant = constants.get(str(tokens[2].get("value", "")), null)
+	return value as Quest if value is Quest else null
 
 
 ## `GameState.soul_meter - 6.0` → -6.0; anything else is not a delta we can state exactly.

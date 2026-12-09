@@ -152,6 +152,18 @@ var _news_queued := false
 ## `quests.pinned` key; a save without it (or with an id that is not active) tracks nothing.
 var _pinned_id := -1
 
+## P2.1 (#594), owner item 42 (2), 2026-12-06: each main-quest ruling costs Soul, the same on
+## every option, so the cost is the ruling's weight rather than a lever between options.
+## PROVISIONAL numbers (−8 / −6 / −6). `docs/design/paradox-routes-2026-11-08.md` §3. The chip on
+## each ruling option reads this table (DialogueChoiceInfo), so what is shown is what is paid.
+const RULING_SOUL_COSTS := {
+	"res://quests/dorthkor_road.tres": 8.0,
+	"res://quests/main/the_unanswered_roar.tres": 6.0,
+	"res://quests/deep_trial.tres": 6.0,
+}
+## Set once a ruling's Soul cost is paid, so no replayed line can charge it twice.
+const RULING_SOUL_PAID_FLAG_PREFIX := "soul_ruling_paid_"
+
 const BROKEN_MUSTER_RULINGS := {
 	"demons-first": {
 		"reputation": [
@@ -530,6 +542,34 @@ func _is_suspended_stub(quest: Quest, resolution: String) -> bool:
 	return quest is StubSideQuest and resolution == StubSideQuest.TO_BE_CONTINUED
 
 
+## The Soul a main-quest ruling costs (RULING_SOUL_COSTS), or 0 for any other quest.
+func ruling_soul_cost(quest: Quest) -> float:
+	if quest == null:
+		return 0.0
+	return float(RULING_SOUL_COSTS.get(quest.resource_path, 0.0))
+
+
+## Pays a resolved ruling's Soul cost once, through the one Soul write path, with the cause
+## `quest:<id>:<ruling>`. The Deep Trial's inline options call this after their turn-in; the two
+## resolver seams call it themselves. Returns the Soul actually spent (0 if nothing was owed:
+## an unresolved quest, a quest with no ruling cost, or a cost already paid).
+func pay_ruling_cost(quest: Quest, ruling_id: String) -> float:
+	var cost := ruling_soul_cost(quest)
+	var paid_flag := RULING_SOUL_PAID_FLAG_PREFIX + str(quest.id) if quest != null else ""
+	if cost <= 0.0 or not is_done(quest) or GameState.flag_is_true(paid_flag):
+		return 0.0
+	GameState.set_flag(paid_flag, true)
+	var before := GameState.soul_meter
+	GameState.set_soul_meter_with_cause(before - cost, "quest:%s:%s" % [quest.id, ruling_id])
+	return before - GameState.soul_meter
+
+
+func _append_ruling_cost(entries: Array[Dictionary], quest: Quest, ruling_id: String) -> void:
+	var spent := pay_ruling_cost(quest, ruling_id)
+	if spent > 0.0:
+		entries.append(_reward_entry("soul", "ruling", -spent, ""))
+
+
 func resolve_broken_muster(ruling_id: StringName) -> bool:
 	## Completes the chapter quest, ruling flag, and consequence ledgers as one
 	## synchronous operation. Dialogue calls this seam instead of ordering those
@@ -600,6 +640,7 @@ func resolve_broken_muster(ruling_id: StringName) -> bool:
 	# raised it; the scripted tolling event keys on that flag). Authored
 	# transition per the FR-308 Chapter-1 boundary, not a formula.
 	SaveGame.raise_zhavar("wilds")
+	_append_ruling_cost(reward_entries, DORTHKOR_ROAD, ruling_key)
 	SaveGame.request_checkpoint(SaveGame.Checkpoint.RULING, ruling_key)
 	_publish_reward_summary(
 		active_quest, ruling_key, _humanize_reward_id(ruling_key), reward_entries
@@ -677,6 +718,7 @@ func resolve_unanswered_roar(ruling_id: StringName) -> bool:
 	# The hook itself. Chapter Two's entry condition reads this flag, not the
 	# resolution — see docs/act-one-beat-sheet.md §6.
 	GameState.set_flag("chapter_two_hook_open", true)
+	_append_ruling_cost(reward_entries, UNANSWERED_ROAR, ruling_key)
 	SaveGame.request_checkpoint(SaveGame.Checkpoint.RULING, ruling_key)
 	_publish_reward_summary(
 		active_quest, ruling_key, _humanize_reward_id(ruling_key), reward_entries
@@ -1394,6 +1436,11 @@ func _restore_pool(pool: BaseQuestPool, rows: Array, pool_name: String) -> void:
 		var serialized_data: Variant = row_data.get("data", {})
 		quest.deserialize(serialized_data if serialized_data is Dictionary else {})
 		pool.add_quest(quest)
+
+
+## The quest a Soul-log cause names (`quest:<id>:<outcome>`), or null.
+func quest_by_id(id: int) -> Quest:
+	return _quest_by_id(id)
 
 
 func _quest_by_id(id: int) -> Quest:

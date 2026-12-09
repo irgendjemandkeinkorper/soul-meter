@@ -285,6 +285,21 @@ in `reports/report_N/results.xml`) with the victim, eight pairs at a time, and t
 itself; a throwaway suite that prints `get_tree().root`'s children, `gui_get_focus_owner()` and
 the autoload state after the leaker shows what it left behind.
 
+### State-leak report (2026-12-09)
+
+Every gdUnit run prints a `TEST-STATE-LEAK` line for each suite that leaves the shared game state
+changed: GameState's Soul, flags and party ids, and the save dictionaries of Reputation, Renown,
+QuestRegistry and SaveGame's Zhavar ladder. The last line is a count. The hook is
+`test/helpers/state_leak_hook.gd`, registered in `project.godot` under
+`gdunit4/hooks/session_hooks`. It only reports: it never fails a run and never restores anything.
+Each suite is judged against the state it found, so a leak is named once, at the suite that made
+it. Dictionary key order is ignored.
+
+Read the lines after a full run, or after any run whose victim you are hunting; the leaker is
+named outright. The first all-unit run (219 suites, 2026-12-09) named 16 suites. Each value is
+captured as text, because a live dictionary kept for comparison changes along with the game's
+and blames the wrong suite.
+
 ## Manual tests
 
 Some things a machine shouldn't grade: does the balloon text read at a sane pace, does a
