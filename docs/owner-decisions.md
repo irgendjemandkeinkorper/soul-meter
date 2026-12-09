@@ -13,7 +13,7 @@ item in place. When an item is done, an agent strikes it through with the date a
 
 ## 1. Rule now — blocks agent work
 
-The 2026-10-22 rulings are in §5. Seven items block agent work as of 2026-12-07. Items 56–74 come from the 2026-11-22 overnight sprint's code audit, which reached main on 2026-12-07 (their numbers on that branch were 51–69): each was traced in that night's code; only 70, 71 and 73a–c were also seen in rendered captures, and 74 was measured with a probe. Main has moved since, so an item that reads stale gets rechecked before you rule:
+The 2026-10-22 rulings are in §5. Seven items block agent work as of 2026-12-09. Items 56–74 come from the 2026-11-22 overnight sprint's code audit, which reached main on 2026-12-07 (their numbers on that branch were 51–69): each was traced in that night's code; only 70, 71 and 73a–c were also seen in rendered captures, and 74 was measured with a probe. Main has moved since, so an item that reads stale gets rechecked before you rule:
 
 | # | Decision | How to answer | Your effort |
 |---|---|---|---|
@@ -70,6 +70,11 @@ The 2026-10-22 rulings are in §5. Seven items block agent work as of 2026-12-07
 
 ## 5. Answered (log, newest first)
 
+- 2026-12-09 — Answered in session, one line: `merge; 75: A+D; 76: approve; 77: a, 6h yes`. All four were the recommendations.
+  - Merges — `merge`: Claude merged #673 → #682 → #683 → #684 → #685, then #686 and #689. #688, #690 and this list followed once their CI passed. #679, #680 and #681 were not in the batch and stay yours.
+  - ~~75. The all-Agreement path ends far above R3~~ (#599) — `A+D`. (A) The main-quest ruling costs triple to −24 (The Broken Muster), −18 (The Unanswered Roar) and −18 (The Deep Trial), on every option. (D) Companion quests credit their act-of-Agreement Soul for at most two companions a chapter; a third still resolves, with Renown and no Soul. Both PROVISIONAL until Gate T-6. Accepted consequence: a player who skips every act of Agreement goes Hollow by the Deep Trial. `docs/design/agreement-spend-sizing-2026-12-09.md`.
+  - ~~76. Soul log strings~~ (#597, PR #683) — `approve`, as written.
+  - ~~77. Chapter 1 is short~~ — `a, 6h yes`. Extend the main quest first. The 6 h critical-path line is ratified. Claude drafts an Act I extension plan (new main-quest beats and set-pieces, canon-checked against the vault) for review before any prose.
 - 2026-12-06 — Owner questions asked one at a time in session, each with a recommended answer. The owner chose the recommendation every time except item 42's shape (rethought) and item 12 (deferred).
   - ~~47. Blocked spawn markers~~ — `Move all five`. Each marker moves to the nearest walkable cell in front of where it stands: Dom `SpawnFromRiverShrine` to (1100, 1625), Dorthkor Road `SpawnFromHollowmere`, and the Weftlumin anchors Ashlaren `SpawnSlotFieldMargin`, Long Verge `SpawnSlotGraveMound` and Hollowmere `SpawnSlotReedShallows`. The spawn test's known-exception list empties, so a new blocked spawn fails it.
   - 42. Paradox routes, shape and numbers (the prose stays open in §2). (1) Shape: `No, rethink the shape`, then `Both trees, one per quest`. Each side quest's Soul-cost route is a Paradox route (Maiiam: holding-both, mirror-walking, permeability, mercy-with-teeth, probability-bending) or a Definition route (Kronos: binding, stasis, judgment, truth-compulsion, unmaking-by-naming), whichever fits the quest. Basis: the original design doc §4.2, where the two trees are "the temptation engine"; the 2026-11-08 drafts read as self-sacrifice, not temptation. Tree lean: `Record it, hidden`. Each route writes +1 to a hidden Paradox or Definition tally. Chapter 1 shows no meter; read-backs and NPCs may notice; the chapter-end export carries both counts. (2) Costs: `Approve both`. Routes −4 to −10; the three main-quest rulings −8 / −6 / −6 on every option; all PROVISIONAL. (3) Reputation on a route: `None`. (4) `Yes, Hollow is the price`: full tree play at the Agreement path's unavoidable spend ends the chapter Hollow. (5) Chips: `Show both`. The five Agreement outcomes show SOUL +8.
