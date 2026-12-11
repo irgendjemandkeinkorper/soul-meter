@@ -209,7 +209,11 @@ func _make_shell_window(title_text: String) -> VBoxContainer:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shell_hud_bar.add_child(spacer)
-	shell_hud_bar.add_child(SOUL_GAUGE_SCENE.instantiate())
+	var gauge := SOUL_GAUGE_SCENE.instantiate() as Control
+	# Before a game exists the Gauge would read a default 50% that belongs to nobody, so a screen
+	# opened from the title, or character creation, shows none (owner item 73b).
+	gauge.visible = GameFlow.game_in_progress()
+	shell_hud_bar.add_child(gauge)
 
 	return column
 

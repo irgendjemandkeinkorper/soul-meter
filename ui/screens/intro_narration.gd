@@ -41,11 +41,13 @@ func _build() -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(column)
 
-	var review_label := Label.new()
-	review_label.text = "PROVISIONAL — CANON REVIEW REQUIRED"
-	review_label.theme_type_variation = "EyebrowLabel"
-	review_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(review_label)
+	# The canon-review banner is for the team, not players: debug builds only (owner item 73a).
+	if OS.is_debug_build():
+		var review_label := Label.new()
+		review_label.text = "PROVISIONAL — CANON REVIEW REQUIRED"
+		review_label.theme_type_variation = "EyebrowLabel"
+		review_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(review_label)
 
 	var title := Label.new()
 	title.text = "THE FRONT IS COMING"
