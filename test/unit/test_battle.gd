@@ -278,6 +278,20 @@ func test_bloodbellow_zero_hp_records_conventional_slain_outcome() -> void:
 	assert_str(GameState.get_flag("dorthkor_muster_cause")).contains("by force")
 
 
+## Owner item 56 (a), 2026-12-11: a member downed in a won fight gets up at 1 HP; one still
+## standing keeps the HP the fight left.
+func test_a_member_downed_in_a_won_fight_stands_at_one_hp() -> void:
+	battle.start(EncounterIds.BOG_WIGHT)
+	battle.allies[0].hp = 0
+	if battle.allies.size() > 1:
+		battle.allies[1].hp = 7
+	battle._finish(BattleResult.State.VICTORY, &"slain")
+
+	assert_int(GameState.party[0].hp).is_equal(1)
+	if battle.allies.size() > 1:
+		assert_int(GameState.party[battle.allies[1].party_index].hp).is_equal(7)
+
+
 func test_defeat_restores_half_health_without_story_resolution() -> void:
 	battle.start(EncounterIds.DORTHKOR_MUSTER)
 	for actor in battle.allies:

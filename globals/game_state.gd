@@ -402,6 +402,31 @@ func earn_gp(amount: int) -> void:
 		set_gp(gp + amount)
 
 
+## Owner item 56 (b), 2026-12-11: out of combat, an inn rest is the route back to full health.
+## PROVISIONAL price: item 5's economy names none yet, so the owner sets it.
+const INN_REST_PRICE_GP := 10
+
+
+## True when a rest would heal anyone: some party member is below full HP or Breath.
+func party_needs_rest() -> bool:
+	for member: PartyMember in party:
+		if member.hp < member.max_hp or member.breath < member.breath_max:
+			return true
+	return false
+
+
+## Rests the party at an inn: everyone to full HP and Breath for `price` gold. Injuries stay;
+## rest is not treatment. Refuses, charging nothing, when no one needs it or it can't be paid.
+func rest_at_inn(price: int = INN_REST_PRICE_GP) -> bool:
+	if not party_needs_rest() or not spend_gp(price):
+		return false
+	for member: PartyMember in party:
+		member.hp = member.max_hp
+		member.breath = member.breath_max
+	party_changed.emit()
+	return true
+
+
 func set_flag(flag: String, value: Variant = true) -> void:
 	if flags.get(flag) == value:
 		return
