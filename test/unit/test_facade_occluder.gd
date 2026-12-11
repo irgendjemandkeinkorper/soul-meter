@@ -62,10 +62,11 @@ func test_follower_alone_fades_facade() -> void:
 	assert_float(_facade.modulate.a).is_equal_approx(0.35, 0.001)
 
 
-func test_generated_townsfolk_alone_fades_facade() -> void:
+## Owner item 70: only the party ghosts a building; residents behind it do not.
+func test_generated_townsfolk_alone_does_not_fade() -> void:
 	_actor(&"generated_townsfolk", Vector2(0, -136))
 	await _settle_fade()
-	assert_float(_facade.modulate.a).is_equal_approx(0.35, 0.001)
+	assert_float(_facade.modulate.a).is_equal(1.0)
 
 
 func test_ungrouped_prop_does_not_fade() -> void:
@@ -74,12 +75,12 @@ func test_ungrouped_prop_does_not_fade() -> void:
 	assert_float(_facade.modulate.a).is_equal(1.0)
 
 
-func test_named_npc_without_actor_group_fades_facade() -> void:
+func test_named_npc_alone_does_not_fade() -> void:
 	var npc := load("res://actors/npc/npc.tscn").instantiate() as NPC
 	_town.add_child(npc)
 	npc.global_position = _building.global_position + Vector2(0, -136)
 	await _settle_fade()
-	assert_float(_facade.modulate.a).is_equal_approx(0.35, 0.001)
+	assert_float(_facade.modulate.a).is_equal(1.0)
 	assert_bool(npc.visible).is_true()
 	assert_float(npc.modulate.a).is_equal(1.0)
 
