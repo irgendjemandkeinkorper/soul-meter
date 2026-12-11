@@ -893,3 +893,92 @@ msgstr ""
 #: ui/screens/character_creation.gd
 msgid "RANDOMIZE"
 msgstr ""
+
+#: ui/screens/shop.gd
+msgid "BARTER  ·  %s  ·  SWAY %s%%  ·  BUY ×%.2f / SELL ×%.2f"
+msgstr ""
+
+#: ui/screens/shop.gd
+msgid "NO LEADER"
+msgstr ""
+
+#: ui/screens/shop.gd
+msgid "NO BARTER ADJUSTMENT"
+msgstr ""
+
+#: ui/screens/shop.gd
+msgid "BASE BUY  ·  %d SILVER"
+msgstr ""
+
+#: ui/screens/shop.gd
+msgid "BASE SELL  ·  %d SILVER"
+msgstr ""
+
+#: ui/screens/shop.gd
+msgid "BASE OFFER  ·  %d SILVER"
+msgstr ""
+
+#. DRAFT: field-density E; scene-exported strings use SMInteractable.tr().
+#: world/long_verge.tscn:ShoulderStore
+msgid "OVERGROWN CACHE"
+msgstr ""
+
+#. DRAFT
+#: world/long_verge.tscn:ShoulderStore
+msgid "Find the opening beneath the roots."
+msgstr ""
+
+#. DRAFT
+#: world/long_verge.tscn:ShoulderStore
+msgid "You cannot find the opening."
+msgstr ""
+
+#. DRAFT
+#: world/long_verge.tscn:FormationPlan
+msgid "FORMATION PLAN"
+msgstr ""
+
+#. DRAFT
+#: world/long_verge.tscn:FormationPlan
+msgid "ASSESS FORMATION"
+msgstr ""
+
+#. DRAFT
+#: world/long_verge.tscn:FormationPlan
+msgid "Formation assessed."
+msgstr ""
+
+#. DRAFT
+#: world/long_verge.tscn:FormationPlan
+msgid "Read the formation."
+msgstr ""
+
+#. DRAFT
+#: world/long_verge.tscn:FormationPlan
+msgid "You cannot assess the formation."
+msgstr ""
+
+#. DRAFT
+#: world/hollowmere.tscn:ShrineInscription
+msgid "SHRINE INSCRIPTION"
+msgstr ""
+
+#. DRAFT
+#: world/hollowmere.tscn:ShrineInscription
+msgid "READ INSCRIPTION"
+msgstr ""
+
+#. DRAFT
+#: world/hollowmere.tscn:ShrineInscription
+msgid "Devotional marks identified."
+msgstr ""
+
+#. DRAFT
+#: world/hollowmere.tscn:ShrineInscription
+msgid "Interpret the devotional marks."
+msgstr ""
+
+#. DRAFT
+#: world/hollowmere.tscn:ShrineInscription
+msgid "You cannot interpret the marks."
+msgstr ""
