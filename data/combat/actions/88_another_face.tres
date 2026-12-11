@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"another-face"
+display_name = "Another Face"
+kind = 5
+verb = 5
+ap_cost = 1
+target_profile = &"self"
+target_side = "enemy"
+player_available = true
+ancestry_signature = &"another_face"
+description = "Snarlin Signature, once a battle. Until you attack or cast, or the end of next round, enemies more than 1 tile away can't target you."

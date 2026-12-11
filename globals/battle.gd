@@ -1397,6 +1397,12 @@ func end_turn() -> void:
 		controller.end_turn()
 
 
+## True while a big fight's enemy turns are still resolving over frames (#175): the party's turn
+## has not started yet, so nothing on the bar is the player's to press.
+func enemy_turns_pending() -> bool:
+	return controller != null and controller.turns_pending()
+
+
 func current_ally() -> BattleActor:
 	if active_ally_index < 0 or active_ally_index >= allies.size():
 		return null

@@ -39,6 +39,10 @@ var _controller: CombatController
 var _selected_action_id: StringName = &"strike"
 ## Seconds autoplay lets a settled field rest before the next AI step (PROVISIONAL pacing).
 const AUTOPLAY_BEAT_SECONDS := 0.45
+## Controller time a frame may spend on enemy turns (#175, 2026-12-06). A crowd's turns resolve
+## a few at a time, one frame after another, so the field keeps drawing while a big fight's
+## enemies act instead of stopping until the last one has.
+const ENEMY_TURN_BUDGET_MS := 8.0
 var _autoplay_wait := 0.0
 var _selected_ability_id := ""
 ## Cell working in progress: cells picked so far, and the creature a contract card bound.
@@ -178,6 +182,12 @@ func autoplaying() -> bool:
 ## Paces autoplay at the presentation's speed: once the field has shown the last beat, wait one
 ## short reading beat, then take the next KitAI step of the party's turn.
 func _process(delta: float) -> void:
+	# Not in a frame that already ran the party's call: that frame has done its work.
+	if (
+		_controller != null and _controller.turns_pending() and not get_tree().paused
+		and not _controller.called_this_frame()
+	):
+		_controller.resume_turns()
 	if not autoplaying() or _controller.state != CombatController.State.ALLY_TURN:
 		_autoplay_wait = 0.0
 		return
@@ -191,6 +201,18 @@ func _process(delta: float) -> void:
 		return
 	_autoplay_wait = 0.0
 	_controller.autoplay_step()
+
+
+func _exit_tree() -> void:
+	if _controller != null:
+		_release_turn_pacing()
+
+
+## Nothing paces the controller once this interface lets it go, so any enemy turns still
+## pending are taken now, and later ones resolve before their call returns, as without a HUD.
+func _release_turn_pacing() -> void:
+	_controller.enemy_turn_budget_ms = 0.0
+	_controller.resume_turns()
 
 
 # --- layout around the field HUD's bar ------------------------------------------------------
@@ -253,6 +275,10 @@ func bind_scheduler(scheduler: TurnScheduler) -> void:
 
 
 func bind_controller(controller: CombatController) -> void:
+	if _controller != null and _controller != controller:
+		_release_turn_pacing()
+	if controller != null:
+		controller.enemy_turn_budget_ms = ENEMY_TURN_BUDGET_MS
 	_controller = controller
 	_clear_target_preview()
 	# Binding follows event replay in the production screen; old injuries are not new hits.

@@ -190,6 +190,14 @@ var autoplay_allies := false
 ## party-only effects reach both sides, and speed ties alternate sides instead of seating the
 ## whole party first, with the fight's dice choosing who leads. Ordinary fights leave it off.
 var even_sides := false
+## Enemy turns spread over frames (#175, 2026-12-06). Above zero, a drive stops right before an
+## enemy's turn when taking it would carry the call past this many milliseconds (what the call
+## has spent, plus what the last enemy turn cost), and `resume_turns()` takes that enemy's turn
+## first and carries on. Every event comes out the same, in the same order; only the frame it
+## lands in moves. The party's turn never waits on it, and a resumed drive always takes at least
+## one turn. Zero, the default, resolves every turn before returning. The on-screen
+## BattleInterface sets it and resumes once a frame.
+var enemy_turn_budget_ms := 0.0
 ## Seam v2 (#223 follow-up): effects queued by class resources for a later scheduler boundary.
 ## Fired by `_fire_due_deferred()` from `_drive_scheduler()` — the one place turns advance — and
 ## applied through `_apply_resolution_writes()`, the same path Resolution writes take.
@@ -223,12 +231,20 @@ var _table_fed: Dictionary = {}
 ## `_palm_wards`: combat ids whose Settle or Palm to Soil holds until their next turn.
 ## `_greed_marks`: combat id → the enemy its next attack reads with Greed for Truth.
 ## `_fading_spent`: combat ids that paid an overreach with a Shelved Year this battle.
+## The companions' kits (2026-12-06): `_door_holds` is a Ghorr's combat id → the ally whose
+## next attack it takes (Hold the Door, until its next turn). `_another_face` is a Snarlin's
+## combat id → the last round its Another Face holds. `_scar_spent` and `_shape_spent` are
+## combat ids that used Scar-Banked's discount or The Shape That Survives this battle.
 var _signature_used: Dictionary = {}
 var _signature_ready: Dictionary = {}
 var _settled: Dictionary = {}
 var _palm_wards: Dictionary = {}
 var _greed_marks: Dictionary = {}
 var _fading_spent: Dictionary = {}
+var _door_holds: Dictionary = {}
+var _another_face: Dictionary = {}
+var _scar_spent: Dictionary = {}
+var _shape_spent: Dictionary = {}
 const ANCESTRY_SAVE_KEY := "__ancestry__"
 ## Physical material on the board (yard timber, stone control): reaction-matrix step 1.
 var material := MaterialField.new()
@@ -251,6 +267,14 @@ var _last_turn_actor: BattleActor = null
 ## keeps the event's old meaning ("the enemy phase began") intact for both schedulers,
 ## including CT where several enemies can act back-to-back if they are fast enough.
 var _last_side: StringName = &"ally"
+## The enemy whose turn a paced drive stopped before: seated and announced, not yet taken.
+var _pending_enemy: BattleActor = null
+## When the current call began, and what the last enemy turn cost, for `enemy_turn_budget_ms`.
+var _work_started_usec := 0
+var _last_enemy_turn_usec := 0
+## The process frame of the last call that was not `resume_turns()`: a party action, a yield,
+## autoplay or the opening. The HUD does not resume in that frame, which already did its work.
+var _call_frame := -1
 ## side -> the next ordinal a minted combat_id may use. Ids end in the actor's position within
 ## its side, so deriving that from the live array size would hand a departed combatant's id to
 ## the next arrival the moment release() compacts the array.
@@ -461,6 +485,9 @@ func start(
 	enemy_group: Array[BattleActor],
 	encounter_id: StringName = &""
 ) -> void:
+	_begin_work(true)
+	_pending_enemy = null
+	_last_enemy_turn_usec = 0
 	for holder_id: String in _holds.keys():
 		release_hold(holder_id, "battle_restarted")
 	allies = ally_group
@@ -501,6 +528,10 @@ func start(
 	_palm_wards.clear()
 	_greed_marks.clear()
 	_fading_spent.clear()
+	_door_holds.clear()
+	_another_face.clear()
+	_scar_spent.clear()
+	_shape_spent.clear()
 	material.reset()
 	_holds.clear()
 	_locked_intents.clear()
@@ -737,9 +768,12 @@ func query_action_for(
 		if not command_refusal.is_empty():
 			return _kit_blocked(command_refusal)
 	if not action.ancestry_signature.is_empty():
-		var signature_gate := _query_signature(actor, action)
+		var signature_gate := _query_signature(actor, action, target)
 		if not bool(signature_gate.get("allowed", false)):
 			return signature_gate
+	var face_gate := _another_face_refusal(actor, target)
+	if not face_gate.is_empty():
+		return face_gate
 	if action.requires_ally_target():
 		if target == null or not target.is_alive() or not _friends_of(actor).has(target):
 			return _blocked(&"no_target", "%s requires an explicit living ally target." % action.display_name, {"type": &"living_ally"})
@@ -849,6 +883,7 @@ func query_action_for(
 func submit_action(
 	action_id: StringName, target: BattleActor = null, options: Dictionary = {}
 ) -> Dictionary:
+	_begin_work(true)
 	var action := action_by_id(action_id)
 	if action != null and action.requires_enemy_target() and target == null:
 		target = _first_living(enemies)
@@ -898,6 +933,15 @@ func _commit_for(
 	if flat_soul > 0.0:
 		_set_soul_meter(_soul_meter() - flat_soul, "battle:soul_cost:%s" % action_id)
 	var resolved_options := options.duplicate(true)
+	# Hold the Door: the attack aimed at a guarded ally lands on its Ghorr. The query resolved it
+	# against the ally, so the commit resolves it again against the Ghorr, as a plain blow (an
+	# aim at the ally's body does not carry over). PROVISIONAL reading.
+	var warden := _door_warden(actor, target, committed_action)
+	if warden != target:
+		_take_the_door(actor, target, warden)
+		target = warden
+		query = {}
+		resolved_options.erase("aim_location")
 	if query.has("resolution"):
 		resolved_options["_resolution"] = query["resolution"]
 		resolved_options["_resolution_context"] = query.get("context", {})
@@ -942,6 +986,7 @@ func _commit_for(
 func submit_speech(
 	action_id: StringName, check_result: Dictionary, option: CombatSpeechOption
 ) -> Dictionary:
+	_begin_work(true)
 	var action := action_by_id(action_id)
 	var query := query_action(action)
 	if not bool(query.get("allowed", false)):
@@ -1012,6 +1057,7 @@ func submit_speech(
 func end_turn() -> bool:
 	if state != State.ALLY_TURN or active_actor() == null:
 		return false
+	_begin_work(true)
 	var actor := active_actor()
 	var forfeited_ap := actor.action_points
 	# Yield before publishing the end-of-turn transition. Charge time can refuse a third
@@ -1786,7 +1832,16 @@ static func calculate_damage(
 ## through however many actors resolve automatically — every living enemy that becomes
 ## ready — until it is a living ally's turn or the battle ends, so presentation always
 ## gets a clean, ordered event stream with a bounded call stack.
-func _drive_scheduler() -> void:
+func _drive_scheduler(resuming: bool = false) -> void:
+	var taken := 0
+	if resuming and _pending_enemy != null:
+		var seated := _pending_enemy
+		_pending_enemy = null
+		# Seated and announced last frame; nothing between frames can take its turn away except
+		# leaving the fight, and then the scheduler has already let it go.
+		if enemies.has(seated) and seated.is_alive():
+			_take_enemy_turn(seated)
+			taken += 1
 	while state != State.FINISHED:
 		_check_holds()
 		if not _has_living(allies):
@@ -1871,9 +1926,56 @@ func _drive_scheduler() -> void:
 					_class_resource_of(other).on_ally_turn_start(actor.combat_id)
 		_last_turn_actor = actor
 		_last_side = &"enemy"
-		_resolve_enemy_actor(actor)
+		if _turn_budget_spent(taken, resuming):
+			_pending_enemy = actor
+			return
+		_take_enemy_turn(actor)
+		taken += 1
 		# Loop continues: the next scheduler.advance() picks whoever is ready next, ally or
 		# enemy, without this function recursing into itself.
+
+
+## True while a paced drive has stopped before an enemy's turn (`enemy_turn_budget_ms`). The
+## party cannot act until `resume_turns()` has taken every enemy turn before theirs.
+func turns_pending() -> bool:
+	return _pending_enemy != null and state != State.FINISHED
+
+
+## Carries a paced drive on: the pending enemy's turn first, then on as far as the budget allows.
+## With the budget at zero it takes every turn up to the party's. A no-op when nothing is pending.
+func resume_turns() -> void:
+	if not turns_pending():
+		_pending_enemy = null
+		return
+	_begin_work(false)
+	_drive_scheduler(true)
+
+
+## True when a call other than `resume_turns()` already ran in this process frame.
+func called_this_frame() -> bool:
+	return _call_frame == Engine.get_process_frames()
+
+
+func _begin_work(stamp_frame: bool) -> void:
+	_work_started_usec = Time.get_ticks_usec()
+	if stamp_frame:
+		_call_frame = Engine.get_process_frames()
+
+
+func _take_enemy_turn(actor: BattleActor) -> void:
+	var started := Time.get_ticks_usec()
+	_resolve_enemy_actor(actor)
+	_last_enemy_turn_usec = Time.get_ticks_usec() - started
+
+
+## Whether a paced drive stops before the enemy turn it is about to take: taking it would carry
+## the call past the budget, judged by what the last enemy turn cost. A resumed drive takes at
+## least one turn first, so the fight always moves.
+func _turn_budget_spent(taken: int, resuming: bool) -> bool:
+	if enemy_turn_budget_ms <= 0.0 or (resuming and taken == 0):
+		return false
+	var projected := Time.get_ticks_usec() - _work_started_usec + _last_enemy_turn_usec
+	return float(projected) >= enemy_turn_budget_ms * 1000.0
 
 
 ## Translates the scheduler's optional round bookkeeping (`round_started` / `refreshed` /
@@ -1976,6 +2078,11 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 	else:
 		# Planned as an advance, but the target came into reach: aim as an unread enemy would.
 		aim_options = choose_enemy_aim(actor, target, enemy_action)
+	# Hold the Door: the strike aimed at a guarded ally lands on its Ghorr, as a plain blow.
+	var aimed_at := target
+	target = _door_warden(actor, target, enemy_action)
+	if target != aimed_at:
+		aim_options = {}
 	var resolution_gate := _query_attack_resolution(actor, target, enemy_action, aim_options)
 	if not bool(resolution_gate.get("allowed", false)):
 		_emit_event(
@@ -1993,6 +2100,8 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		)
 		_force_pass(actor)
 		return
+	if target != aimed_at:
+		_take_the_door(actor, aimed_at, target)
 	_face_toward(actor, target)
 	var apply_options := aim_options.duplicate(true)
 	apply_options["_resolution"] = resolution_gate["resolution"]
@@ -2079,6 +2188,7 @@ func _even_seating() -> Array[BattleActor]:
 func autoplay_step() -> bool:
 	if not autoplay_allies or state != State.ALLY_TURN:
 		return false
+	_begin_work(true)
 	var actor := active_actor()
 	if actor == null:
 		return false
@@ -2242,6 +2352,15 @@ func shown_intent(enemy: BattleActor) -> Dictionary:
 	var target := actor_by_id(StringName(str(shown.get("target_id", ""))))
 	if target == null:
 		return {}
+	if str(shown.get("kind", "")) == "strike":
+		# Hold the Door: show the strike where it will land, as the commit resolves it.
+		var warden := _door_warden(enemy, target, action_by_id(StringName(str(shown.get("action_id", "")))))
+		if warden != target:
+			shown["redirected_from"] = String(target.combat_id)
+			shown["redirected_by"] = "Hold the Door"
+			shown["target_id"] = String(warden.combat_id)
+			shown["aim_location"] = ""
+			target = warden
 	shown["target_name"] = target.display_name
 	shown["weaknesses"] = _scanned_weaknesses(enemy)
 	shown["element"] = String(enemy.element_id)
@@ -2675,6 +2794,7 @@ func _apply_action(
 ) -> Dictionary:
 	var result: Dictionary = {"message": "%s uses %s." % [actor.display_name, action.display_name]}
 	_spend_blindside(actor, action)
+	_drop_another_face(actor, action)
 	if options.has("_object"):
 		result.merge(_apply_object_action(actor, action, options), true)
 		return result
@@ -2970,6 +3090,14 @@ func _finalize_resolution_damage(
 			injury["id"] = str(serious.get("id", injury.get("id", "")))
 			injury["severity"] = CombatInjury.PERSISTENT_SEVERITY
 			injury["effects"] = (serious.get("effects", {}) as Dictionary).duplicate(true)
+		# Snarlin's The Shape That Survives: the first Injury each battle is negated. Read here,
+		# where forecast and commit both finalize, so the forecast names it too.
+		if _shape_ready(target):
+			injury["negated"] = true
+		if bool(injury.get("negated", false)) and bool(injury["applies"]):
+			injury["applies"] = false
+			injury["escalated"] = false
+			writes.append({"kind": "injury_negated", "target_id": String(target.combat_id), "injury_id": str(injury.get("id", ""))})
 		if bool(injury["applies"]):
 			writes.append({
 				"kind": "injury", "target_id": String(target.combat_id),
@@ -3048,6 +3176,14 @@ func _apply_resolution_writes(
 				if bool(applied.get("applied", false)):
 					_emit_event(&"injury_applied", actor, target, applied)
 					_interrupt_voice(target)
+			&"injury_negated":
+				var shaped := _actor_by_id(str(write.get("target_id", "")))
+				if shaped != null and _shape_ready(shaped):
+					_shape_spent[String(shaped.combat_id)] = true
+					_emit_event(&"injury_negated", actor, shaped, {
+						"pattern": "the_shape_that_survives", "injury_id": str(write.get("injury_id", "")),
+						"message": "%s takes another shape; the wound does not hold." % shaped.display_name,
+					})
 			&"breath":
 				actor.breath = int(write.get("after", actor.breath))
 			&"aftertones":
@@ -3064,10 +3200,10 @@ func _apply_resolution_writes(
 					spent_aftertones += removed
 			&"tempo":
 				var tempo_actor := _actor_by_id(str(write.get("target_id", actor.combat_id)))
-				if (
-					tempo_actor != null and int(write.get("after", tempo_actor.tempo)) < tempo_actor.tempo
-					and _cinder_ink_keeps(tempo_actor, actor, "tempo")
-				):
+				var lowered := tempo_actor != null and int(write.get("after", tempo_actor.tempo)) < tempo_actor.tempo
+				if lowered and _steady_pulse_holds(tempo_actor, actor):
+					pass
+				elif lowered and _cinder_ink_keeps(tempo_actor, actor, "tempo"):
 					pass
 				elif tempo_actor != null:
 					tempo_actor.tempo = int(write.get("after", tempo_actor.tempo))
@@ -3170,7 +3306,7 @@ func _feed_the_table(fallen_id: StringName) -> void:
 
 ## Ancestry Signatures (owner item 53): who may use one, and whether it is still unspent. A
 ## combatant of another people gets `not_your_people`, which the bar treats as "not in kit".
-func _query_signature(actor: BattleActor, action: CombatAction) -> Dictionary:
+func _query_signature(actor: BattleActor, action: CombatAction, target: BattleActor = null) -> Dictionary:
 	var signature := String(action.ancestry_signature)
 	if not AncestryKits.carries_signature(actor, action.ancestry_signature):
 		return _blocked(
@@ -3199,7 +3335,46 @@ func _query_signature(actor: BattleActor, action: CombatAction) -> Dictionary:
 				&"hp", "%s costs %d HP; %s has %d." % [action.display_name, cost, actor.display_name, actor.hp],
 				{"type": &"hp", "minimum": cost + 1},
 			)
+	if action.ancestry_signature == AncestryKits.SIGNATURE_HOLD_THE_DOOR and target != null:
+		if target == actor:
+			return _blocked(
+				&"target", "%s guards another ally, not %s." % [action.display_name, actor.display_name],
+				{"type": &"other_ally"},
+			)
+		var reach := GridMetric.reach(AncestryKits.HOLD_THE_DOOR_RANGE)
+		var here: Variant = _actor_cell(actor)
+		var there: Variant = _actor_cell(target)
+		if here is Vector2i and there is Vector2i and GridMetric.distance(here as Vector2i, there as Vector2i) > reach:
+			return _blocked(
+				&"blocked_by_range", "%s needs an adjacent ally; %s is not." % [action.display_name, target.display_name],
+				{"type": &"range", "range": reach},
+			)
+	if action.ancestry_signature == AncestryKits.SIGNATURE_DOUBLE_TAP:
+		var hasten := scheduler.can_hasten(actor)
+		if not bool(hasten.get("allowed", false)):
+			return _blocked(
+				&"no_charge_time",
+				"%s brings your next turn sooner; it needs charge time, and this battle runs in rounds." % action.display_name,
+				{"type": &"charge_time"},
+			)
 	return _allowed()
+
+
+## What a Signature will do, read the same way at forecast and at commit: Hold the Door's
+## guarded ally, Double-Tap's charge, Another Face's last round and reach. Empty for the
+## Signatures whose effect the forecast already shows.
+func _signature_preview(actor: BattleActor, target: BattleActor, action: CombatAction) -> Dictionary:
+	match action.ancestry_signature:
+		AncestryKits.SIGNATURE_HOLD_THE_DOOR:
+			return {"guarded_id": String(target.combat_id) if target != null else ""}
+		AncestryKits.SIGNATURE_DOUBLE_TAP:
+			return {
+				"charge_sooner": AncestryKits.DOUBLE_TAP_CT,
+				"charge_after": scheduler.charge_of(actor) + AncestryKits.DOUBLE_TAP_CT,
+			}
+		AncestryKits.SIGNATURE_ANOTHER_FACE:
+			return {"until_round": round_number + 1, "range": GridMetric.reach(AncestryKits.ANOTHER_FACE_RANGE)}
+	return {}
 
 
 ## Settle spends every AP the actor still holds (at least its authored 1). Under charge time,
@@ -3265,6 +3440,28 @@ func _apply_signature(actor: BattleActor, target: BattleActor, action: CombatAct
 			actor.display_name, revealed.size(), "enemy" if revealed.size() == 1 else "enemies",
 			GridMetric.steps_text(GridMetric.reach(AncestryKits.PALM_RADIUS)), actor.display_name,
 		]
+	elif signature == AncestryKits.SIGNATURE_HOLD_THE_DOOR:
+		out.merge(_signature_preview(actor, target, action), true)
+		_door_holds[key] = String(target.combat_id)
+		out["message"] = "%s holds the door: the next attack aimed at %s strikes %s instead, until %s's next turn." % [
+			actor.display_name, target.display_name, actor.display_name, actor.display_name,
+		]
+	elif signature == AncestryKits.SIGNATURE_DOUBLE_TAP:
+		var preview := _signature_preview(actor, target, action)
+		var hastened := scheduler.hasten(actor, AncestryKits.DOUBLE_TAP_CT)
+		out.merge(preview, true)
+		out["charge_after"] = int(hastened.get("charge", preview["charge_after"]))
+		out["message"] = "%s's pulse taps twice: the next turn comes %d charge sooner." % [
+			actor.display_name, AncestryKits.DOUBLE_TAP_CT,
+		]
+	elif signature == AncestryKits.SIGNATURE_ANOTHER_FACE:
+		var preview := _signature_preview(actor, target, action)
+		out.merge(preview, true)
+		_another_face[key] = int(preview["until_round"])
+		out["message"] = "%s wears another face: no enemy farther than %s can target %s until %s attacks or casts, or round %d ends." % [
+			actor.display_name, GridMetric.steps_text(int(preview["range"])), actor.display_name,
+			actor.display_name, int(preview["until_round"]),
+		]
 	elif signature == AncestryKits.SIGNATURE_MIRRORED_SCARS:
 		var removed := AncestryKits.scars_target(actor)
 		var cost := AncestryKits.signature_hp_cost(actor)
@@ -3294,6 +3491,79 @@ func _expire_signature_holds(actor: BattleActor) -> void:
 		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_SETTLE)})
 	if _palm_wards.erase(key):
 		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_PALM_TO_SOIL)})
+	if _door_holds.erase(key):
+		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_HOLD_THE_DOOR)})
+	if _another_face.has(key) and not _another_face_holds(actor):
+		_another_face.erase(key)
+		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_ANOTHER_FACE)})
+
+
+## Hold the Door: the combatant that takes an attack `attacker` aims at `target`. A Ghorr
+## holding the door for `target` takes the next attack a foe aims at it, until the Ghorr's next
+## turn. Otherwise `target` itself. "Attack" reads as a weapon attack: a working (a cast, a
+## spell card) or a Defining Strike is not redirected. PROVISIONAL reading.
+func _door_warden(attacker: BattleActor, target: BattleActor, action: CombatAction) -> BattleActor:
+	if attacker == null or target == null or action == null or _door_holds.is_empty():
+		return target
+	if action.spell or action.kind != CombatAction.Kind.ATTACK:
+		return target
+	if not _foes_of(target).has(attacker):
+		return target
+	for warden: BattleActor in _friends_of(target):
+		if warden != target and warden.is_alive() and str(_door_holds.get(String(warden.combat_id), "")) == String(target.combat_id):
+			return warden
+	return target
+
+
+## Closes the door once it has taken its attack.
+func _take_the_door(attacker: BattleActor, guarded: BattleActor, warden: BattleActor) -> void:
+	_door_holds.erase(String(warden.combat_id))
+	_emit_event(&"signature_fired", warden, attacker, {
+		"signature": String(AncestryKits.SIGNATURE_HOLD_THE_DOOR), "guarded_id": String(guarded.combat_id),
+		"message": "%s takes the blow meant for %s." % [warden.display_name, guarded.display_name],
+	})
+
+
+## Another Face holds on `actor` this round: used, not yet ended by an attack or a cast, and
+## not past the end of the round after the one it was worn in.
+func _another_face_holds(actor: BattleActor) -> bool:
+	if actor == null or not _another_face.has(String(actor.combat_id)):
+		return false
+	return round_number <= int(_another_face[String(actor.combat_id)])
+
+
+## Another Face: a foe farther than one tile cannot target the Snarlin. `{}` when it may.
+func _another_face_refusal(actor: BattleActor, target: BattleActor) -> Dictionary:
+	if target == null or target == actor or not _another_face_holds(target) or not _foes_of(target).has(actor):
+		return {}
+	var reach := GridMetric.reach(AncestryKits.ANOTHER_FACE_RANGE)
+	var here: Variant = _actor_cell(actor)
+	var there: Variant = _actor_cell(target)
+	if not (here is Vector2i and there is Vector2i):
+		return {}
+	var distance := GridMetric.distance(here as Vector2i, there as Vector2i)
+	if distance <= reach:
+		return {}
+	return _blocked(
+		&"another_face",
+		"%s wears Another Face: only an enemy within %s can target them; %s is %d away." % [
+			target.display_name, GridMetric.steps_text(reach), actor.display_name, distance,
+		],
+		{"type": &"another_face", "range": reach, "distance": distance},
+	)
+
+
+## Another Face ends when its wearer attacks or casts.
+func _drop_another_face(actor: BattleActor, action: CombatAction) -> void:
+	if actor == null or action == null or not _another_face.has(String(actor.combat_id)):
+		return
+	var attacks := action.spell or action.kind in [
+		CombatAction.Kind.ATTACK, CombatAction.Kind.CAST, CombatAction.Kind.DEFINING_STRIKE,
+	]
+	if not attacks:
+		return
+	_another_face.erase(String(actor.combat_id))
+	_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_ANOTHER_FACE)})
 
 
 ## Settle: no Imposition can be applied to a settled combatant. `{}` lets it land; otherwise
@@ -3340,6 +3610,15 @@ func _add_signature_terms(context: Dictionary, actor: BattleActor, target: Battl
 		context["reroll_failure"] = true
 	if _fading_ready(actor):
 		context["fading_year"] = true
+	if _scar_ready(actor):
+		context["overreach_discount"] = AncestryKits.overreach_discount(actor)
+
+
+## Ghorr's Scar-Banked: the first overreach each battle costs less Soul.
+func _scar_ready(actor: BattleActor) -> bool:
+	if actor == null or not _pays_soul(actor) or _scar_spent.has(String(actor.combat_id)):
+		return false
+	return AncestryKits.overreach_discount(actor) > 0.0
 
 
 ## Vaerin's The Fading: once a battle, a Shelved Year pays an overreach in place of Soul.
@@ -3359,11 +3638,13 @@ func _settle_signature_rolls(actor: BattleActor, pending_hits: Array[Dictionary]
 	var notes := PackedStringArray()
 	var reroll: Dictionary = {}
 	var year_paid := false
+	var scar_paid := false
 	for pending: Dictionary in pending_hits:
 		var resolved: Dictionary = pending["resolution"]
 		if reroll.is_empty():
 			reroll = (resolved.get("rerolled", {}) as Dictionary).duplicate(true)
 		year_paid = year_paid or bool(resolved.get("fading_year", false))
+		scar_paid = scar_paid or bool(resolved.get("overreach_discounted", false))
 		if str(_greed_marks.get(key, "")) == String((pending["target"] as BattleActor).combat_id):
 			_greed_marks.erase(key)
 	if not reroll.is_empty() and str(_signature_ready.get(key, "")) == String(AncestryKits.SIGNATURE_NOLES_TENSE):
@@ -3381,6 +3662,10 @@ func _settle_signature_rolls(actor: BattleActor, pending_hits: Array[Dictionary]
 		notes.append("A Shelved Year pays the overreach; %d %s left." % [
 			actor.source_member.shelved_years, "remains" if actor.source_member.shelved_years == 1 else "remain",
 		])
+	if scar_paid and _scar_ready(actor):
+		_scar_spent[key] = true
+		_emit_event(&"scar_banked_spent", actor, null, {"discount": AncestryKits.overreach_discount(actor)})
+		notes.append("Scar-Banked: the first overreach costs %d%% less Soul." % roundi(AncestryKits.overreach_discount(actor) * 100.0))
 	return " ".join(notes)
 
 
@@ -3406,6 +3691,22 @@ func _cinder_ink_keeps(holder: BattleActor, source: BattleActor, what: String) -
 	return true
 
 
+## Snarlin's The Shape That Survives: true while this combatant's first Injury of the battle is
+## still to be negated.
+func _shape_ready(actor: BattleActor) -> bool:
+	return actor != null and AncestryKits.negates_first_injury(actor) and not _shape_spent.has(String(actor.combat_id))
+
+
+## Orthos's Steady Pulse: a foe's effect cannot lower the holder's Tempo.
+func _steady_pulse_holds(holder: BattleActor, source: BattleActor) -> bool:
+	if holder == null or source == null or not _foes_of(holder).has(source):
+		return false
+	if not AncestryKits.holds_tempo(holder):
+		return false
+	_emit_event(&"tempo_held", holder, source, {"pattern": "steady_pulse"})
+	return true
+
+
 ## The Signature state presentation reads for one combatant.
 func signature_state(actor: BattleActor) -> Dictionary:
 	if actor == null:
@@ -3419,6 +3720,11 @@ func signature_state(actor: BattleActor) -> Dictionary:
 		"warding": _palm_wards.has(key),
 		"greed_target": str(_greed_marks.get(key, "")),
 		"year_spent": _fading_spent.has(key),
+		"door_for": str(_door_holds.get(key, "")),
+		"another_face": _another_face_holds(actor),
+		"face_until": int(_another_face.get(key, 0)),
+		"scar_spent": _scar_spent.has(key),
+		"shape_spent": _shape_spent.has(key),
 	}
 
 
@@ -3870,6 +4176,18 @@ func forecast_action(
 			"context": gate["context"],
 			"positioning": (gate["context"].get("positioning", {}) as Dictionary).duplicate(true),
 		})
+	if not action.ancestry_signature.is_empty() and action.kind == CombatAction.Kind.PASS:
+		# A Signature deals no damage (item 53 budget). The forecast prices it as the commit
+		# does and previews its effect from the same reader `_apply_signature` uses.
+		var priced_signature := _priced_signature_action(actor, action)
+		return _allowed({
+			"action_id": action.id,
+			"ap_cost": priced_signature.ap_cost,
+			"ct_cost": priced_signature.ct_cost,
+			"damage": 0,
+			"description": action.description,
+			"signature_effect": _signature_preview(actor, target, action),
+		})
 	var context := forecast_context(actor, target, action, options)
 	var resolution := _finalize_resolution_damage(
 		Resolution.resolve(context), target,
@@ -3920,7 +4238,8 @@ func _injury_forecast(resolution: Dictionary, damage_on_hit: int) -> Dictionary:
 		return {}
 	var injury: Dictionary = resolution["injury"]
 	var chances: Dictionary = resolution.get("injury_chance", {})
-	var eligible := damage_on_hit >= int(injury.get("min_damage", 1))
+	var negated := bool(injury.get("negated", false))
+	var eligible := damage_on_hit >= int(injury.get("min_damage", 1)) and not negated
 	var serious: Dictionary = injury.get("serious", {})
 	var serious_eligible := (
 		eligible and not serious.is_empty()
@@ -3936,6 +4255,7 @@ func _injury_forecast(resolution: Dictionary, damage_on_hit: int) -> Dictionary:
 		"eligible": eligible, "min_damage": int(injury.get("min_damage", 1)),
 		"serious_eligible": serious_eligible,
 		"serious_min_damage": int(serious.get("min_damage", 0)) if not serious.is_empty() else 0,
+		"negated": negated, "negated_by": "The Shape That Survives" if negated else "",
 	}
 
 
@@ -5040,6 +5360,13 @@ func _apply_cell_action(actor: BattleActor, action: CombatAction, options: Dicti
 		paid_breath = _paid_breath(resolution)
 		_apply_resolution_writes(actor, actor, resolution, true, &"cast")
 		result["resolution"] = resolution
+		# A cell working reads the same Signature and Pattern terms as a strike
+		# (`_cell_cast_context` builds on `forecast_context`), so it spends them the same way: a
+		# Shelved Year or Scar-Banked that paid its overreach, a Nole's Tense that rolled again.
+		var cast_terms: Array[Dictionary] = [{"target": actor, "resolution": resolution}]
+		var signature_note := _settle_signature_rolls(actor, cast_terms)
+		if not signature_note.is_empty():
+			result["signature_note"] = signature_note
 		if bool(resolution.get("fizzled", false)):
 			_class_resource_of(actor).on_fizzle(resolution)
 			result["fizzled"] = true
@@ -6588,6 +6915,7 @@ func class_resources_to_dict() -> Dictionary:
 	var ancestry_state := {
 		"table_fed": _table_fed, "used": _signature_used, "ready": _signature_ready,
 		"settled": _settled, "palm_wards": _palm_wards, "greed": _greed_marks, "fading": _fading_spent,
+		"doors": _door_holds, "faces": _another_face, "scar": _scar_spent, "shape": _shape_spent,
 	}
 	for part: String in ancestry_state.keys():
 		if (ancestry_state[part] as Dictionary).is_empty():
@@ -6660,6 +6988,10 @@ func restore_class_resources(data: Dictionary) -> void:
 		_palm_wards = (saved.get("palm_wards", {}) as Dictionary).duplicate(true)
 		_greed_marks = (saved.get("greed", {}) as Dictionary).duplicate(true)
 		_fading_spent = (saved.get("fading", {}) as Dictionary).duplicate(true)
+		_door_holds = (saved.get("doors", {}) as Dictionary).duplicate(true)
+		_another_face = (saved.get("faces", {}) as Dictionary).duplicate(true)
+		_scar_spent = (saved.get("scar", {}) as Dictionary).duplicate(true)
+		_shape_spent = (saved.get("shape", {}) as Dictionary).duplicate(true)
 	for actor: BattleActor in allies + enemies:
 		actor.signature_defense_bonus = (
 			AncestryKits.SETTLE_DEFENSE if _settled.has(String(actor.combat_id)) else 0
