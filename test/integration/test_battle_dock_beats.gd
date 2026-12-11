@@ -236,3 +236,60 @@ func _until_enemy_turns_taken(limit_frames: int = 600) -> void:
 		if not Battle.enemy_turns_pending():
 			return
 		await get_tree().process_frame
+
+
+## FR-904 (#681's probe): the party rows are refreshed in place, not rebuilt, while the company
+## is unchanged, and still show each refresh's HP; a change of company rebuilds them.
+func test_party_rows_refresh_in_place_until_the_company_changes() -> void:
+	var session := await _grid_session("PartyRowsWight")
+	var bar: CombatBar = session.bar
+	var box := bar.get("_party_box") as Node
+	assert_int(box.get_child_count()).is_equal(Battle.allies.size())
+	var first_entry := box.get_child(0)
+	var ally := Battle.allies[0]
+	var shown := _party_hp_text(bar, ally)
+	assert_str(shown).starts_with("HP ")
+
+	# A stale label is rewritten by the next refresh, on the same row node.
+	(first_entry.get_node("HPRow/HP") as Label).text = "stale"
+	bar.call("_refresh")
+	assert_object(box.get_child(0)).is_same(first_entry)
+	assert_str(_party_hp_text(bar, ally)).is_equal(shown)
+
+	var leaving: BattleActor = Battle.allies.pop_back()
+	bar.call("_refresh")
+	assert_int(box.get_child_count()).is_equal(Battle.allies.size())
+	if not Battle.allies.is_empty():
+		assert_str(_party_hp_text(bar, Battle.allies[0])).starts_with("HP ")
+	Battle.allies.append(leaving)
+
+
+## FR-904: the field overlay draws only what lies in view (plus a margin), so a camera move that
+## leaves the drawn rect must redraw it, or a bar coming into view would be missing.
+func test_overlay_redraws_when_the_view_leaves_what_it_drew() -> void:
+	var session := await _grid_session("CullWight")
+	var overlay := (session.field as Node).find_child("CombatOverlay", true, false) as Node2D
+	assert_object(overlay).is_not_null()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var drawn_before: Rect2 = overlay.get("_drawn_view")
+	assert_bool(drawn_before.has_area()).is_true()
+	var draws := [0]
+	overlay.draw.connect(func() -> void: draws[0] += 1)
+
+	# Whichever camera the viewport uses (the room's, or the player's).
+	var camera := overlay.get_viewport().get_camera_2d()
+	assert_object(camera).is_not_null()
+	# The room's limits would clamp the move; lift them so the view really leaves the drawn rect.
+	camera.limit_left = -1000000
+	camera.limit_right = 1000000
+	camera.limit_smoothed = false
+	camera.offset += Vector2(drawn_before.size.x * 2.0, 0.0)
+	camera.force_update_scroll()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_int(draws[0]).override_failure_message("a moved view must redraw the overlay").is_greater(0)
+	var visible: Rect2 = overlay.call("_visible_rect")
+	assert_bool((overlay.get("_drawn_view") as Rect2).encloses(visible)).is_true()
+	await _close(session)

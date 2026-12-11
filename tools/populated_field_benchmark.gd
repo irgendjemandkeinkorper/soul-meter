@@ -37,6 +37,11 @@ extends SceneTree
 ## #603 opt-in comparison: --planner-variant none|full|cached|fallback24 --planner-output PATH.
 ## Timing-only reruns: --planner-reuse-legibility PATH keeps previously inspected evidence.
 ## Use tools/planner_spike/measure_capped.py for isolated, memory-capped rendered evidence.
+## #663 render attribution (rendered runs only): `--render-ablate` stops after the in-session
+## window and hides one group of visuals at a time, recording frame interval, the viewport's CPU
+## and GPU render time and draw calls; `--capture-dir DIR` also saves the frame, the hex grid alone
+## and the CombatOverlay alone as PNGs; `--render-output PATH` writes the report to PATH. Method
+## and results: docs/qa/fr904-idle-frame-2026-12-06/.
 
 const PerformanceBenchmark := preload("res://tools/performance_benchmark.gd")
 ## Loaded at runtime, never preloaded: it names `Hostile`, `FieldMap` and `Battle`, whose
@@ -200,6 +205,10 @@ func _run() -> void:
 	for _frame: int in WARMUP_FRAMES:
 		await process_frame
 	var session_samples := await _sample_window(SAMPLE_COUNT)
+	# #663: opt-in render attribution of the admitted, idle fight. It prints its own report.
+	if OS.get_cmdline_user_args().has("--render-ablate"):
+		await _run_render_ablation()
+		return
 
 	# Window 3: enemy AI decisions.
 	var attribute := OS.get_cmdline_user_args().has("--attribute-listeners")
@@ -1299,3 +1308,255 @@ func _run_planner_spike() -> void:
 		file.store_string(JSON.stringify(report, "\t") + "\n")
 	print(JSON.stringify(report))
 	quit(0 if _errors.is_empty() else 1)
+
+
+# --- #663 render attribution (opt-in: --render-ablate) ---
+
+const RENDER_PASS_FRAMES := 150
+const RENDER_PASS_WARMUP := 30
+
+
+## The median frame of one pass: wall-clock interval, the root viewport's measured CPU and GPU
+## render time, frame setup time, and draw calls.
+func _render_pass() -> Dictionary:
+	var viewport := root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(viewport, true)
+	for _frame: int in RENDER_PASS_WARMUP:
+		await process_frame
+	var interval: Array[float] = []
+	var cpu: Array[float] = []
+	var gpu: Array[float] = []
+	var setup: Array[float] = []
+	var draws: Array[float] = []
+	for _frame: int in RENDER_PASS_FRAMES:
+		var started := Time.get_ticks_usec()
+		await process_frame
+		interval.append(_elapsed_ms(started, Time.get_ticks_usec()))
+		cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(viewport))
+		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(viewport))
+		setup.append(RenderingServer.get_frame_setup_time_cpu())
+		draws.append(float(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	return {
+		"interval_p50_ms": _render_percentile(interval, 0.5),
+		"interval_p95_ms": _render_percentile(interval, 0.95),
+		"render_cpu_p50_ms": _render_percentile(cpu, 0.5),
+		"render_gpu_p50_ms": _render_percentile(gpu, 0.5),
+		"setup_cpu_p50_ms": _render_percentile(setup, 0.5),
+		"draw_calls_p50": _render_percentile(draws, 0.5),
+	}
+
+
+func _render_percentile(values: Array[float], q: float) -> float:
+	var sorted := values.duplicate()
+	sorted.sort()
+	return snappedf(float(sorted[clampi(int(q * (sorted.size() - 1)), 0, sorted.size() - 1)]), 0.001)
+
+
+## Groups of visible things to hide one at a time. Each entry is [label, Array of nodes].
+func _render_ablation_sets() -> Array:
+	var sets: Array = []
+	var scene := current_scene
+	for layer: Node in root.get_children():
+		if layer is CanvasLayer and (layer as CanvasLayer).visible:
+			sets.append(["layer:%s" % layer.name, [layer]])
+	for child: Node in scene.get_children():
+		if child is CanvasLayer and (child as CanvasLayer).visible:
+			sets.append(["scene_layer:%s" % child.name, [child]])
+	# The scene's direct children, grouped by script (repeated actors) or by name.
+	var by_key := {}
+	for child: Node in scene.get_children():
+		if not (child is CanvasItem) or not (child as CanvasItem).visible:
+			continue
+		var script := child.get_script() as Script
+		var key := "scene_child:%s" % (
+			script.resource_path.get_file() if script != null else String(child.name)
+		)
+		if not by_key.has(key):
+			by_key[key] = []
+		(by_key[key] as Array).append(child)
+	for key: String in by_key:
+		sets.append([key, by_key[key]])
+	# FieldMap holds the hex grid layer and, in a fight, the CombatOverlay: one set per child.
+	for child: Node in scene.get_children():
+		var script := child.get_script() as Script
+		if script == null or not script.resource_path.ends_with("field_map.gd"):
+			continue
+		for part: Node in child.get_children():
+			if part is CanvasItem and (part as CanvasItem).visible:
+				sets.append(["field_map_child:%s" % part.name, [part]])
+			if part.name == "CombatOverlay" and part.get_child_count() > 0:
+				sets.append(["combat_overlay_children", part.get_children()])
+	# The parts of every hostile, grouped by node name.
+	var parts := {}
+	var hostiles: Array = []
+	var stack: Array[Node] = [scene]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		var script := node.get_script() as Script
+		if script != null and script.resource_path.ends_with("hostile.gd"):
+			hostiles.append(node)
+			for part: Node in node.get_children():
+				if part is CanvasItem and (part as CanvasItem).visible:
+					var key := "hostile_part:%s" % part.name
+					if not parts.has(key):
+						parts[key] = []
+					(parts[key] as Array).append(part)
+			continue
+		for child: Node in node.get_children():
+			stack.append(child)
+	sets.append(["hostiles", hostiles])
+	for key: String in parts:
+		sets.append([key, parts[key]])
+	sets.append(["whole_scene", [scene]])
+	var everything: Array = [scene]
+	for layer: Node in root.get_children():
+		if layer is CanvasLayer:
+			everything.append(layer)
+	sets.append(["everything", everything])
+	return sets
+
+
+func _render_census() -> Dictionary:
+	var by_class := {}
+	var materials := {}
+	var textures := {}
+	var visible_items := 0
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child: Node in node.get_children():
+			stack.append(child)
+		if not (node is CanvasItem) or not (node as CanvasItem).is_visible_in_tree():
+			continue
+		visible_items += 1
+		var script := node.get_script() as Script
+		var key := "%s%s" % [node.get_class(), ("(" + script.resource_path.get_file() + ")") if script != null else ""]
+		by_class[key] = int(by_class.get(key, 0)) + 1
+		var item := node as CanvasItem
+		if item.material != null:
+			materials[item.material.get_instance_id()] = item.material.resource_path
+		if node is Sprite2D and (node as Sprite2D).texture != null:
+			textures[(node as Sprite2D).texture.resource_path] = true
+	var top: Array = []
+	for key: String in by_class:
+		top.append([key, by_class[key]])
+	top.sort_custom(func(a: Array, b: Array) -> bool: return int(a[1]) > int(b[1]))
+	var overlay := current_scene.find_child("CombatOverlay", true, false)
+	var overlay_census := {}
+	if overlay != null:
+		var actors := overlay.get("_actors") as Dictionary
+		var facing := 0
+		for id: Variant in actors:
+			if str((actors[id] as Dictionary).get("facing", "")) != "":
+				facing += 1
+		overlay_census = {
+			"actors": actors.size(),
+			"actors_with_facing": facing,
+			"range_visible": overlay.get("_range_visible"),
+			"reachable_cells": (overlay.get("_reachable") as Dictionary).size(),
+			"shroud_light_fire_mark_charged": [
+				(overlay.get("_shroud_cells") as Dictionary).size(),
+				(overlay.get("_light_cells") as Dictionary).size(),
+				(overlay.get("_fire_cells") as Dictionary).size(),
+				(overlay.get("_mark_cells") as Dictionary).size(),
+				(overlay.get("_charged_cells") as Dictionary).size(),
+			],
+			"children": overlay.get_child_count(),
+		}
+	return {
+		"combat_overlay": overlay_census,
+		"visible_canvas_items": visible_items,
+		"by_class_top": top.slice(0, 25),
+		"distinct_materials": materials.size(),
+		"distinct_sprite_textures": textures.size(),
+	}
+
+
+func _set_hidden(nodes: Array, hidden: bool) -> void:
+	for node: Node in nodes:
+		if not is_instance_valid(node):
+			continue
+		if hidden:
+			node.set_meta(&"render_ablate_visible", node.get(&"visible"))
+			node.set(&"visible", false)
+		elif node.has_meta(&"render_ablate_visible"):
+			node.set(&"visible", bool(node.get_meta(&"render_ablate_visible")))
+			node.remove_meta(&"render_ablate_visible")
+
+
+func _run_render_ablation() -> void:
+	var report := {
+		"renderer": ProjectSettings.get_setting("rendering/renderer/rendering_method"),
+		"video_adapter": RenderingServer.get_video_adapter_name(),
+		"window_size": root.size,
+		"census": _render_census(),
+		"baselines": [],
+		"hidden": [],
+	}
+	(report["baselines"] as Array).append(await _render_pass())
+	var sets := _render_ablation_sets()
+	var since_baseline := 0
+	for entry: Array in sets:
+		var nodes: Array = entry[1]
+		_set_hidden(nodes, true)
+		var measured := await _render_pass()
+		_set_hidden(nodes, false)
+		measured["label"] = entry[0]
+		measured["count"] = nodes.size()
+		(report["hidden"] as Array).append(measured)
+		since_baseline += 1
+		if since_baseline == 4:
+			since_baseline = 0
+			(report["baselines"] as Array).append(await _render_pass())
+	(report["baselines"] as Array).append(await _render_pass())
+	var capture_dir := _spike_argument("--capture-dir")
+	if not capture_dir.is_empty():
+		report["captures"] = await _render_captures(capture_dir)
+	if not _errors.is_empty():
+		report["errors"] = _errors.duplicate()
+	var output_path := _spike_argument("--render-output")
+	if not output_path.is_empty():
+		var file := FileAccess.open(output_path, FileAccess.WRITE)
+		if file != null:
+			file.store_string(JSON.stringify(report, "\t") + "\n")
+	print("RENDER_ABLATE " + JSON.stringify(report))
+	quit(0)
+
+
+## Before/after evidence for a render change: the whole frame, then the hex grid alone and the
+## CombatOverlay alone (everything else hidden), as PNGs in `directory`.
+func _render_captures(directory: String) -> Dictionary:
+	DirAccess.make_dir_recursive_absolute(directory)
+	var written := {}
+	written["frame"] = await _capture_to(directory.path_join("frame.png"))
+	var scene := current_scene
+	var field: Node = null
+	for child: Node in scene.get_children():
+		var script := child.get_script() as Script
+		if script != null and script.resource_path.ends_with("field_map.gd"):
+			field = child
+	if field == null:
+		return written
+	for keep: String in ["FieldGridLayer", "CombatOverlay"]:
+		var hidden: Array = []
+		for layer: Node in root.get_children():
+			if layer is CanvasLayer:
+				hidden.append(layer)
+		for child: Node in scene.get_children():
+			if child != field and (child is CanvasItem or child is CanvasLayer):
+				hidden.append(child)
+		for part: Node in field.get_children():
+			if part.name != keep and part is CanvasItem:
+				hidden.append(part)
+		_set_hidden(hidden, true)
+		written[keep] = await _capture_to(directory.path_join("%s.png" % keep))
+		_set_hidden(hidden, false)
+	return written
+
+
+func _capture_to(path: String) -> String:
+	for _frame: int in 6:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	return path if image != null and image.save_png(path) == OK else ""

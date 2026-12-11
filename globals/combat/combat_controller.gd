@@ -531,6 +531,10 @@ func start(
 	_admission_ordinal = {&"ally": allies.size(), &"enemy": enemies.size()}
 	_attach_class_resources(allies)
 	_attach_class_resources(enemies)
+	# A fight is one scene for the Expert reroll ("one reroll per scene", phase 0 ratification).
+	if skill_check_service != null:
+		for combatant: BattleActor in allies:
+			skill_check_service.reset_scene_rerolls("combat-%s" % combatant.combat_id)
 	battlefield.setup(allies, enemies)
 	scheduler.setup(_even_seating() if even_sides else allies + enemies)
 	_reset_tile_states()
@@ -594,6 +598,7 @@ func admit(actor: BattleActor, cell: Vector2i, side: StringName = &"enemy") -> D
 	var single: Array[BattleActor] = [actor]
 	_attach_class_resources(single)
 	group.append(actor)
+	_apply_balance_band(false)
 	return _allowed({
 		"combat_id": String(actor.combat_id),
 		"side": String(side),
@@ -679,6 +684,18 @@ func release(combat_id: StringName) -> Dictionary:
 		_last_turn_actor = null
 	active_ally_index = allies.find(scheduler.active_actor())
 	return _allowed({"combat_id": String(combat_id), "from_side": String(side)})
+
+
+## #668: what `action` costs `actor` on this fight's clock, labelled by that clock: "30 CT" under
+## charge time, "2 AP" only under the AP shim (until #604). The number is the scheduler's own
+## quote, so the label and the charge agree.
+func cost_text(actor: BattleActor, action: CombatAction) -> String:
+	if action == null:
+		return ""
+	if scheduler == null:
+		return CombatRules.default_ct_text(action)
+	var amount := scheduler.quote(actor, action)
+	return ("%d AP" if _scheduler_mode() == "ap_round" else "%d CT") % amount
 
 
 func active_actor() -> BattleActor:
@@ -779,6 +796,11 @@ func query_action_for(
 			return _blocked(&"soul", "Requires %d Soul." % int(command_soul), {
 				"type": &"soul", "minimum": command_soul,
 			})
+	var flat_soul := _flat_soul_cost(actor, action)
+	if flat_soul > 0.0 and _soul_meter() < flat_soul:
+		return _blocked(&"soul", "Requires %d Soul." % int(flat_soul), {
+			"type": &"soul", "minimum": flat_soul, "delta": flat_soul - _soul_meter(),
+		})
 	# `_price_reachable()` skips every gate above for a `_plain_move()`: none of them reads the
 	# destination then. A gate that reads `options["destination"]` belongs in `_query_move()`.
 	if action.kind == CombatAction.Kind.MOVE:
@@ -855,7 +877,11 @@ func submit_action(
 		last_refusal = query.duplicate(true)
 		_emit_event(&"action_refused", active_actor(), target, {"action_id": action_id, "reason": query})
 		return query
-	var outcome := _commit_for(active_actor(), action, target, options, query)
+	var actor := active_actor()
+	if target != null and target != actor:
+		# FR-105a, as enemies and AUTO do: the order turns its user to whom it names.
+		_face_toward(actor, target)
+	var outcome := _commit_for(actor, action, target, options, query)
 	if bool(outcome.get("_commit_refused", false)):
 		outcome.erase("_commit_refused")
 		return outcome
@@ -888,6 +914,9 @@ func _commit_for(
 		var refused := commit_result.duplicate(true)
 		refused["_commit_refused"] = true
 		return refused
+	var flat_soul := _flat_soul_cost(actor, committed_action)
+	if flat_soul > 0.0:
+		_set_soul_meter(_soul_meter() - flat_soul, "battle:soul_cost:%s" % action_id)
 	var resolved_options := options.duplicate(true)
 	if query.has("resolution"):
 		resolved_options["_resolution"] = query["resolution"]
@@ -1124,6 +1153,11 @@ func move_query(destination: StringName) -> Dictionary:
 ## scheduler: the full `to_dict()` serializes every combatant's charge, ~0.15 ms an event with
 ## 99 hostiles, to answer a name that never changes (#642).
 var _scheduler_mode_of: Array = [0, ""]
+
+
+## True when this fight runs charge time; false only under the AP round shim (#604).
+func uses_charge_time() -> bool:
+	return _scheduler_mode() != "ap_round"
 
 
 func _scheduler_mode() -> String:
@@ -2164,6 +2198,16 @@ func _autoplay_pass(actor: BattleActor) -> void:
 	_drive_scheduler()
 
 
+## The ability a Cast uses when nobody named one: the caster's only action ability, or "".
+func default_ability_id(actor: BattleActor) -> String:
+	if actor == null or actor.source_member == null or _tactical_tables == null:
+		return ""
+	var abilities := _tactical_tables.abilities_for_unit(
+		actor.source_member.id, AbilityDefinition.SLOT_ACTION
+	)
+	return abilities[0].id if abilities.size() == 1 else ""
+
+
 ## The actor's own side and the other side (read-only views for KitAI and the presentation).
 func friends_of(actor: BattleActor) -> Array[BattleActor]:
 	return _friends_of(actor)
@@ -2371,7 +2415,7 @@ func choose_enemy_aim(actor: BattleActor, target: BattleActor, action: CombatAct
 ## scheduler quotes the priced action against the actor's points; CT legality of the
 ## surcharge was already settled by `_query_aim` against the action cost limit.
 func _enemy_can_pay(actor: BattleActor, priced: CombatAction) -> bool:
-	if scheduler != null and scheduler.has_method("quote"):
+	if scheduler != null and not uses_charge_time() and scheduler.has_method("quote"):
 		return int(scheduler.call("quote", actor, priced)) <= actor.action_points
 	return true
 
@@ -2397,6 +2441,10 @@ func _enemy_attack_value(actor: BattleActor, target: BattleActor, action: Combat
 ## Grid-capable enemies spend movement on height and rear access before closing directly. The
 ## capability check keeps zone combat on its legacy attack-or-pass behavior and avoids a concrete
 ## GridBattlefieldModel dependency at this consumer seam.
+##
+## Before, never instead: a stand that can't strike must be nearer than the cell the enemy holds,
+## or as near and better. Each turn then makes progress until a striking stand is in the choice.
+## With no such stand (a detour around a wall), every reachable one is weighed as it was.
 func _best_enemy_position(actor: BattleActor, target: BattleActor) -> StringName:
 	var capabilities: Dictionary = battlefield.capabilities()
 	if not bool(capabilities.get("cells", false)):
@@ -2404,21 +2452,47 @@ func _best_enemy_position(actor: BattleActor, target: BattleActor) -> StringName
 	var target_position: Dictionary = battlefield.describe_position(battlefield.position_of(target))
 	if not target_position.has("cell"):
 		return &""
+	var target_cell: Vector2i = target_position["cell"]
+	var enemy_action := action_by_id(&"enemy-strike")
+	var melee := enemy_action != null and enemy_action.target_profile == &"melee"
+	var jump := maxi(actor.attribute_value(&"jump"), 0)
+	var held := battlefield.position_of(actor)
+	var held_at: Dictionary = battlefield.describe_position(held)
+	var held_distance := -1
+	var held_score := 0
+	if held_at.has("cell"):
+		held_distance = GridMetric.distance(held_at["cell"], target_cell)
+		held_score = _enemy_position_score(held, held_at, target_position, target)
 	var candidates: Array[StringName] = battlefield.reachable_positions(actor, _enemy_move_budget(actor))
 	var best := &""
 	var best_score := -2147483648
+	var best_advances := false
 	for candidate in candidates:
 		var described: Dictionary = battlefield.describe_position(candidate)
 		if not described.has("cell"):
 			continue
 		var score := _enemy_position_score(candidate, described, target_position, target)
+		var distance := GridMetric.distance(described["cell"], target_cell)
+		# `target_query`'s melee rule, asked of a cell the enemy is not standing on yet.
+		var rise := absi(int(described.get("elevation", 0)) - int(target_position.get("elevation", 0)))
+		var advances := (
+			(melee and distance <= 1 and rise <= jump)
+			or distance < held_distance
+			or (distance == held_distance and score > held_score)
+		)
+		if best_advances and not advances:
+			continue
 		# Tie-break through String: StringName's `<` orders by interning pointer,
 		# which varies with process history — the same tie resolved differently
 		# in two tests of one run before this was made genuinely lexical.
-		if score > best_score \
-				or (score == best_score and (best == &"" or String(candidate) < String(best))):
+		if (
+			(advances and not best_advances)
+			or score > best_score
+			or (score == best_score and (best == &"" or String(candidate) < String(best)))
+		):
 			best = candidate
 			best_score = score
+			best_advances = advances
 	return best
 
 
@@ -3831,7 +3905,8 @@ func forecast_action(
 			"cells": FireField.cells_to_data(gate.get("cells", [] as Array[Vector2i])),
 			"fizzle_percent": float(cell_resolution.get("fizzle_percent", 0.0)),
 			"breath_cost": action.breath_cost,
-			"soul_cost": float(gate.get("soul_cost", 0.0)),
+			"soul_cost": _forecast_soul_cost(gate.get("context", {})),
+			"soul_on_fizzle": _forecast_soul_on_fizzle(gate.get("context", {}), cell_resolution),
 			"description": action.description,
 			"resolution": cell_resolution,
 			"context": gate.get("context", {}),
@@ -3848,7 +3923,8 @@ func forecast_action(
 			"hush_fizzle_tax": float(card_resolution.get("hush_fizzle_tax", 0.0)),
 			"fizzle_resonance": float(card_resolution.get("fizzle_resonance", 0.0)),
 			"breath_cost": action.breath_cost,
-			"soul_cost": float(gate.get("soul_cost", 0.0)),
+			"soul_cost": _forecast_soul_cost(gate["context"]),
+			"soul_on_fizzle": _forecast_soul_on_fizzle(gate["context"], card_resolution),
 			"resolution": card_resolution,
 			"context": gate["context"],
 			"positioning": (gate["context"].get("positioning", {}) as Dictionary).duplicate(true),
@@ -3867,7 +3943,8 @@ func forecast_action(
 			"hush_fizzle_tax": float(cast_resolution.get("hush_fizzle_tax", 0.0)),
 			"fizzle_resonance": float(cast_resolution.get("fizzle_resonance", 0.0)),
 			"breath_cost": int(gate.get("breath_cost", 0)),
-			"soul_cost": float(gate.get("soul_cost", 0.0)),
+			"soul_cost": _forecast_soul_cost(gate["context"]),
+			"soul_on_fizzle": _forecast_soul_on_fizzle(gate["context"], cast_resolution),
 			"resolution": cast_resolution,
 			"context": gate["context"],
 			"positioning": (gate["context"].get("positioning", {}) as Dictionary).duplicate(true),
@@ -3892,6 +3969,27 @@ func forecast_action(
 		"positioning": (context.get("positioning", {}) as Dictionary).duplicate(true),
 		"injury_forecast": _injury_forecast(resolution, _forecast_damage_on_hit(context, target)),
 	})
+
+
+## The Soul a cast spends whatever it rolls: its overreach past Breath. The gate's own number
+## includes the rolled failure cost, so showing that one gave the fizzle away.
+func _forecast_soul_cost(context: Dictionary) -> float:
+	if context.is_empty():
+		return 0.0
+	for write: Dictionary in Resolution.preview_on_hit(context).get("writes", []):
+		if StringName(str(write.get("kind", ""))) == &"soul_meter":
+			return -float(write.get("delta", 0.0))
+	return 0.0
+
+
+## The further Soul at stake if the cast fizzles; read from the chance, never from the roll.
+func _forecast_soul_on_fizzle(context: Dictionary, resolution: Dictionary) -> int:
+	if float(resolution.get("fizzle_percent", 0.0)) <= 0.0 or bool(context.get("second_casting", false)):
+		return 0
+	var elements: Dictionary = resolution.get("element_relationship", {})
+	return ElementMatrix.soul_on_failure(
+		elements.get("attack_element", ""), elements.get("defend_element", "")
+	)
 
 
 ## The three chances a forecast must label separately: to hit, to injure ON hit, overall.
@@ -4617,6 +4715,16 @@ func _attach_class_resources(group: Array[BattleActor]) -> void:
 				actor.source_member.carried_resource = {}
 		actor.class_resource.owner_id = actor.combat_id
 		actor.class_resource.host = self
+
+
+## An action's printed Soul price (Paradox, a speech route). Casts are absent on purpose: their
+## writes come from Resolution. Class commands have `_class_soul_cost` and its waivers.
+func _flat_soul_cost(actor: BattleActor, action: CombatAction) -> float:
+	if action.soul_cost <= 0.0 or action.verb == CombatAction.Verb.CAST:
+		return 0.0
+	if not action.class_resource_action.is_empty() or not _pays_soul(actor):
+		return 0.0
+	return action.soul_cost
 
 
 ## A class command's Soul price after the resource's say (Pocketed Gear's free Jam, #285 slice 3).

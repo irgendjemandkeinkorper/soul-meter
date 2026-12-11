@@ -568,6 +568,15 @@ func test_corrupted_primary_save_loads_from_last_known_good_backup() -> void:
 	assert_bool(FileAccess.file_exists(saves.backup_path)).is_true()
 
 
+## An interrupted replacement leaves only the backup. Continue and the overwrite warning must see it.
+func test_the_backup_alone_still_counts_as_a_save() -> void:
+	assert_bool(saves.save()).is_true()
+	assert_bool(saves.save()).is_true()
+	DirAccess.remove_absolute(saves.save_path)
+	assert_bool(saves.has_save()).is_true()
+	assert_bool(saves.load_save()).is_true()
+
+
 func test_corrupted_primary_and_backup_fail_cleanly_without_rotating_files() -> void:
 	assert_bool(saves.save()).is_true()
 	assert_bool(saves.save()).is_true()

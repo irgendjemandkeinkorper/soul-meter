@@ -50,7 +50,7 @@ func test_speech_is_a_data_declared_ap_costed_verb() -> void:
 	assert_int(action.verb).is_equal(CombatAction.Verb.SPEECH)
 	assert_int(action.kind).is_equal(CombatAction.Kind.PASS)
 	assert_int(action.ap_cost).is_greater(0)
-	assert_str(action.summary()).is_equal("Encounter · Opens combat dialogue · 2 AP")
+	assert_str(action.summary()).is_equal("Encounter · Opens combat dialogue · %s" % CombatRules.default_ct_text(action))
 	assert_object(_action(battle, BattleScript.ACTION_SPEECH)).is_not_null()
 
 

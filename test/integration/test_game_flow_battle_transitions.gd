@@ -84,6 +84,44 @@ func after_test() -> void:
 	SaveGame._pending_autosave_reason = _autosave_reason_before
 
 
+## Every real game runs with the follow-up content on (SaveGame sets it on New Game and Load).
+## The ruling must still open the recap, and only until the player chose Continue Exploring.
+func test_the_ruling_opens_the_recap_with_follow_up_content_on() -> void:
+	SaveGame._apply_runtime_feature_flags()
+	assert_bool(GameState.flag_is_true("prototype_extended_content")).is_true()
+	QuestSystem.completed.add_quest(QuestRegistry.DORTHKOR_ROAD)
+	GameState.set_flag("chapter_one_resolution", "demons-first")
+
+	GameFlow.notify_dialogue_closed()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).override_failure_message(
+		"the ruling never opened the chapter-complete screen"
+	).is_true()
+
+	GameState.set_flag("chapter_one_free_roam", true)
+	GameFlow.send_event(&"continue_exploring")
+	await get_tree().process_frame
+	assert_bool(_state_is_active(ACTIVE_STATE)).is_true()
+	GameFlow.notify_dialogue_closed()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).is_false()
+
+
+## Talk reached through Pause resumes the flow, so the conversation is not left under the menu.
+func test_a_menu_conversation_from_pause_returns_the_flow_to_the_field() -> void:
+	GameFlow.send_event(&"pause")
+	await get_tree().process_frame
+	UIManager.open(UIManager.PARTY)
+
+	GameFlow.call("leave_menus_for_conversation")
+
+	assert_bool(_state_is_active(ACTIVE_STATE)).is_true()
+	assert_bool(UIManager.is_open()).is_false()
+	assert_bool(get_tree().paused).is_false()
+
+
 func test_enter_battle_goes_directly_to_battle_and_pause_returns_there() -> void:
 	var music_depth_before: int = MusicDirector.get_context_stack().size()
 	Battle.start(EncounterIds.BOG_WIGHT)
@@ -450,6 +488,40 @@ func test_victory_downs_the_hostile_and_writes_its_group_flag() -> void:
 	assert_int(hostile.state).is_equal(Hostile.State.DOWNED)
 	assert_bool(hostile.get_collision_layer_value(1)).is_false()
 	assert_bool(GameState.flag_is_true("defeated_bog_wight")).is_true()
+
+
+## A win can unlock the next group with the party already inside its radius (the Dorthkor muster
+## after the vanguard). That fight waits for CONTINUE; opened under the outcome it lost its HUD.
+func test_a_foe_unlocked_under_the_outcome_fights_after_continue_with_the_hud() -> void:
+	GameState.set_flag("test_next_group_open", false)
+	var first := await _ambient_hostile(Vector2(96.0, 0.0))
+	assert_bool(Battle.session_active).is_true()
+	var next := (load("res://actors/hostile/hostile.tscn") as PackedScene).instantiate() as Hostile
+	next.name = "NextGroup"
+	next.unit_id = &"bog-wight"
+	next.group_id = &"next-group"
+	next.required_flag = "test_next_group_open"
+	next.realert_cooldown = 0.0
+	next.position = _field.player().global_position + Vector2(0.0, 96.0)
+	_field_scene.add_child(next)
+	await get_tree().physics_frame
+
+	first.battle_actor().hp = 0
+	Battle.controller.force_finish(CombatController.ResultState.VICTORY, &"slain")
+	GameState.set_flag("test_next_group_open", true)
+	for _frame: int in 4:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	assert_bool(Battle.session_active).override_failure_message(
+		"a second fight opened under the first one's outcome"
+	).is_false()
+
+	GameFlow.send_event(&"battle_end")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(Battle.session_active).is_true()
+	assert_bool(_state_is_active(BATTLE_STATE)).is_true()
+	assert_bool(_field.combat_mode_active()).is_true()
 
 
 func test_fleeing_returns_a_standing_hostile_to_idle_at_full_hp() -> void:

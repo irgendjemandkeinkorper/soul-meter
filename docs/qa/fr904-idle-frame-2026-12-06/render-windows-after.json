@@ -1,0 +1,490 @@
+{
+	"baselines": [
+		{
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 1.909,
+			"interval_p95_ms": 8.294,
+			"render_cpu_p50_ms": 0.533,
+			"render_gpu_p50_ms": 0.495,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.12,
+			"interval_p95_ms": 7.852,
+			"render_cpu_p50_ms": 0.539,
+			"render_gpu_p50_ms": 0.492,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.03,
+			"interval_p95_ms": 7.605,
+			"render_cpu_p50_ms": 0.552,
+			"render_gpu_p50_ms": 0.495,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.126,
+			"interval_p95_ms": 7.779,
+			"render_cpu_p50_ms": 0.557,
+			"render_gpu_p50_ms": 0.493,
+			"setup_cpu_p50_ms": 0.013
+		},
+		{
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.227,
+			"interval_p95_ms": 8.379,
+			"render_cpu_p50_ms": 0.582,
+			"render_gpu_p50_ms": 0.494,
+			"setup_cpu_p50_ms": 0.013
+		},
+		{
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.117,
+			"interval_p95_ms": 8.785,
+			"render_cpu_p50_ms": 0.551,
+			"render_gpu_p50_ms": 0.496,
+			"setup_cpu_p50_ms": 0.013
+		},
+		{
+			"draw_calls_p50": 263.0,
+			"interval_p50_ms": 2.092,
+			"interval_p95_ms": 5.497,
+			"render_cpu_p50_ms": 0.577,
+			"render_gpu_p50_ms": 0.489,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"draw_calls_p50": 263.0,
+			"interval_p50_ms": 2.33,
+			"interval_p95_ms": 6.017,
+			"render_cpu_p50_ms": 0.614,
+			"render_gpu_p50_ms": 0.493,
+			"setup_cpu_p50_ms": 0.014
+		},
+		{
+			"draw_calls_p50": 263.0,
+			"interval_p50_ms": 2.199,
+			"interval_p95_ms": 4.446,
+			"render_cpu_p50_ms": 0.585,
+			"render_gpu_p50_ms": 0.496,
+			"setup_cpu_p50_ms": 0.012
+		}
+	],
+	"captures": {
+		"CombatOverlay": "<WIN_DIR>/captures-after/CombatOverlay.png",
+		"FieldGridLayer": "<WIN_DIR>/captures-after/FieldGridLayer.png",
+		"frame": "<WIN_DIR>/captures-after/frame.png"
+	},
+	"census": {
+		"by_class_top": [
+			[
+				"CollisionShape2D",
+				229
+			],
+			[
+				"Sprite2D",
+				155
+			],
+			[
+				"Area2D",
+				111
+			],
+			[
+				"Polygon2D",
+				110
+			],
+			[
+				"CharacterBody2D(hostile.gd)",
+				104
+			],
+			[
+				"Label",
+				65
+			],
+			[
+				"Node2D()",
+				64
+			],
+			[
+				"VBoxContainer",
+				20
+			],
+			[
+				"HBoxContainer",
+				17
+			],
+			[
+				"Button",
+				13
+			],
+			[
+				"Node2D",
+				9
+			],
+			[
+				"PanelContainer",
+				9
+			],
+			[
+				"TextureRect",
+				9
+			],
+			[
+				"StaticBody2D",
+				6
+			],
+			[
+				"ProgressBar",
+				5
+			],
+			[
+				"VSeparator",
+				4
+			],
+			[
+				"Area2D(pickup.gd)",
+				4
+			],
+			[
+				"Sprite2D(ambient_prop_motion.gd)",
+				4
+			],
+			[
+				"Marker2D",
+				3
+			],
+			[
+				"Area2D(chest.gd)",
+				2
+			],
+			[
+				"ScrollContainer",
+				2
+			],
+			[
+				"Node2D(party_follower.gd)",
+				2
+			],
+			[
+				"Node2D(field_map.gd)",
+				1
+			],
+			[
+				"ColorRect",
+				1
+			],
+			[
+				"Node2D(combat_overlay.gd)",
+				1
+			]
+		],
+		"combat_overlay": {
+			"actors": 4,
+			"actors_with_facing": 4,
+			"children": 0,
+			"range_visible": true,
+			"reachable_cells": 317,
+			"shroud_light_fire_mark_charged": [
+				0,
+				0,
+				0,
+				0,
+				0
+			]
+		},
+		"distinct_materials": 2,
+		"distinct_sprite_textures": 29,
+		"visible_canvas_items": 967
+	},
+	"errors": [
+		"Admitted 99 of 100 requested hostiles."
+	],
+	"hidden": [
+		{
+			"count": 1,
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.172,
+			"interval_p95_ms": 6.9,
+			"label": "layer:UIManager",
+			"render_cpu_p50_ms": 0.568,
+			"render_gpu_p50_ms": 0.491,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 148.0,
+			"interval_p50_ms": 1.896,
+			"interval_p95_ms": 7.841,
+			"label": "scene_layer:FieldHUD",
+			"render_cpu_p50_ms": 0.407,
+			"render_gpu_p50_ms": 0.399,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 193.0,
+			"interval_p50_ms": 1.908,
+			"interval_p95_ms": 7.157,
+			"label": "scene_child:field_map.gd",
+			"render_cpu_p50_ms": 0.458,
+			"render_gpu_p50_ms": 0.414,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 261.0,
+			"interval_p50_ms": 2.113,
+			"interval_p95_ms": 7.238,
+			"label": "scene_child:WorldUnderlay",
+			"render_cpu_p50_ms": 0.562,
+			"render_gpu_p50_ms": 0.445,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 261.0,
+			"interval_p50_ms": 2.136,
+			"interval_p95_ms": 7.322,
+			"label": "scene_child:Floor",
+			"render_cpu_p50_ms": 0.554,
+			"render_gpu_p50_ms": 0.445,
+			"setup_cpu_p50_ms": 0.013
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 261.0,
+			"interval_p50_ms": 2.209,
+			"interval_p95_ms": 7.21,
+			"label": "scene_child:TerrainBackdrop",
+			"render_cpu_p50_ms": 0.601,
+			"render_gpu_p50_ms": 0.412,
+			"setup_cpu_p50_ms": 0.014
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.252,
+			"interval_p95_ms": 7.29,
+			"label": "scene_child:Walls",
+			"render_cpu_p50_ms": 0.579,
+			"render_gpu_p50_ms": 0.496,
+			"setup_cpu_p50_ms": 0.013
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 260.0,
+			"interval_p50_ms": 2.098,
+			"interval_p95_ms": 8.584,
+			"label": "scene_child:player.gd",
+			"render_cpu_p50_ms": 0.536,
+			"render_gpu_p50_ms": 0.493,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.135,
+			"interval_p95_ms": 7.95,
+			"label": "scene_child:SpawnDefault",
+			"render_cpu_p50_ms": 0.573,
+			"render_gpu_p50_ms": 0.496,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.035,
+			"interval_p95_ms": 7.777,
+			"label": "scene_child:SpawnFromDom",
+			"render_cpu_p50_ms": 0.558,
+			"render_gpu_p50_ms": 0.493,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 259.0,
+			"interval_p50_ms": 2.011,
+			"interval_p95_ms": 8.167,
+			"label": "scene_child:npc.gd",
+			"render_cpu_p50_ms": 0.545,
+			"render_gpu_p50_ms": 0.493,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"count": 4,
+			"draw_calls_p50": 250.0,
+			"interval_p50_ms": 2.609,
+			"interval_p95_ms": 7.821,
+			"label": "scene_child:pickup.gd",
+			"render_cpu_p50_ms": 0.651,
+			"render_gpu_p50_ms": 0.494,
+			"setup_cpu_p50_ms": 0.017
+		},
+		{
+			"count": 104,
+			"draw_calls_p50": 254.0,
+			"interval_p50_ms": 2.028,
+			"interval_p95_ms": 7.742,
+			"label": "scene_child:hostile.gd",
+			"render_cpu_p50_ms": 0.435,
+			"render_gpu_p50_ms": 0.488,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 259.0,
+			"interval_p50_ms": 2.15,
+			"interval_p95_ms": 7.499,
+			"label": "scene_child:travel_exit.gd",
+			"render_cpu_p50_ms": 0.567,
+			"render_gpu_p50_ms": 0.491,
+			"setup_cpu_p50_ms": 0.013
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 238.0,
+			"interval_p50_ms": 1.93,
+			"interval_p95_ms": 7.164,
+			"label": "scene_child:SetDressing",
+			"render_cpu_p50_ms": 0.503,
+			"render_gpu_p50_ms": 0.427,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 249.0,
+			"interval_p50_ms": 1.978,
+			"interval_p95_ms": 7.839,
+			"label": "scene_child:FieldRoomDressing",
+			"render_cpu_p50_ms": 0.518,
+			"render_gpu_p50_ms": 0.471,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 260.0,
+			"interval_p50_ms": 2.254,
+			"interval_p95_ms": 5.884,
+			"label": "scene_child:AmbientWanderers",
+			"render_cpu_p50_ms": 0.586,
+			"render_gpu_p50_ms": 0.491,
+			"setup_cpu_p50_ms": 0.014
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 262.0,
+			"interval_p50_ms": 2.192,
+			"interval_p95_ms": 8.148,
+			"label": "scene_child:SpawnSlotGladeSouth",
+			"render_cpu_p50_ms": 0.612,
+			"render_gpu_p50_ms": 0.495,
+			"setup_cpu_p50_ms": 0.014
+		},
+		{
+			"count": 2,
+			"draw_calls_p50": 256.0,
+			"interval_p50_ms": 2.02,
+			"interval_p95_ms": 8.284,
+			"label": "scene_child:chest.gd",
+			"render_cpu_p50_ms": 0.546,
+			"render_gpu_p50_ms": 0.49,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 216.0,
+			"interval_p50_ms": 2.005,
+			"interval_p95_ms": 7.763,
+			"label": "field_map_child:FieldGridLayer",
+			"render_cpu_p50_ms": 0.503,
+			"render_gpu_p50_ms": 0.425,
+			"setup_cpu_p50_ms": 0.013
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 239.0,
+			"interval_p50_ms": 2.162,
+			"interval_p95_ms": 5.365,
+			"label": "field_map_child:CombatOverlay",
+			"render_cpu_p50_ms": 0.557,
+			"render_gpu_p50_ms": 0.49,
+			"setup_cpu_p50_ms": 0.014
+		},
+		{
+			"count": 104,
+			"draw_calls_p50": 254.0,
+			"interval_p50_ms": 1.797,
+			"interval_p95_ms": 4.823,
+			"label": "hostiles",
+			"render_cpu_p50_ms": 0.443,
+			"render_gpu_p50_ms": 0.487,
+			"setup_cpu_p50_ms": 0.01
+		},
+		{
+			"count": 104,
+			"draw_calls_p50": 258.0,
+			"interval_p50_ms": 2.007,
+			"interval_p95_ms": 4.991,
+			"label": "hostile_part:Shadow",
+			"render_cpu_p50_ms": 0.537,
+			"render_gpu_p50_ms": 0.492,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"count": 104,
+			"draw_calls_p50": 258.0,
+			"interval_p50_ms": 2.01,
+			"interval_p95_ms": 5.054,
+			"label": "hostile_part:Sprite2D",
+			"render_cpu_p50_ms": 0.531,
+			"render_gpu_p50_ms": 0.485,
+			"setup_cpu_p50_ms": 0.012
+		},
+		{
+			"count": 104,
+			"draw_calls_p50": 263.0,
+			"interval_p50_ms": 2.455,
+			"interval_p95_ms": 6.65,
+			"label": "hostile_part:CollisionShape2D",
+			"render_cpu_p50_ms": 0.584,
+			"render_gpu_p50_ms": 0.495,
+			"setup_cpu_p50_ms": 0.015
+		},
+		{
+			"count": 104,
+			"draw_calls_p50": 263.0,
+			"interval_p50_ms": 2.027,
+			"interval_p95_ms": 6.772,
+			"label": "hostile_part:AlertSensor",
+			"render_cpu_p50_ms": 0.527,
+			"render_gpu_p50_ms": 0.498,
+			"setup_cpu_p50_ms": 0.011
+		},
+		{
+			"count": 1,
+			"draw_calls_p50": 118.0,
+			"interval_p50_ms": 1.864,
+			"interval_p95_ms": 5.545,
+			"label": "whole_scene",
+			"render_cpu_p50_ms": 0.276,
+			"render_gpu_p50_ms": 0.208,
+			"setup_cpu_p50_ms": 0.013
+		},
+		{
+			"count": 2,
+			"draw_calls_p50": 118.0,
+			"interval_p50_ms": 1.717,
+			"interval_p95_ms": 6.138,
+			"label": "everything",
+			"render_cpu_p50_ms": 0.258,
+			"render_gpu_p50_ms": 0.249,
+			"setup_cpu_p50_ms": 0.012
+		}
+	],
+	"renderer": "gl_compatibility",
+	"video_adapter": "Radeon RX 580 Series",
+	"window_size": "(1920, 1080)"
+}

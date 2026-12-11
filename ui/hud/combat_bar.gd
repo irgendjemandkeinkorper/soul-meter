@@ -17,6 +17,8 @@ var _enemy_lbl: Label
 var _balance_lbl: Label
 var _balance_bar: ProgressBar
 var _party_box: VBoxContainer
+## The allies the party rows were built for, in order (`_update_party_status`).
+var _party_row_allies: Array[BattleActor] = []
 ## The hotbar: the active member's eight slotted commands, in slot order.
 var _actions_box: HFlowContainer
 var _action_scroll: ScrollContainer
@@ -70,12 +72,12 @@ var _pending_result: BattleResult
 var _built := false
 
 
-## Column minimums (px) on the 1920 x 1080 logical viewport: 240 plate, 240 log (grows),
+## Column minimums (px) on the 1920 x 1080 logical viewport: 246 plate, 176 log (wraps, grows),
 ## 720 command, 250 party (a member's name and HP on one line), 124 controls, plus the four
-## rules, inside the bar's 1626 px.
+## rules and their gaps, inside the bar's 1626 px. Past that the bar grows over the SoulGauge.
 ## The project scales the whole canvas (canvas_items stretch), so 1366 x 768 renders this
 ## same layout at 0.71 and nothing reflows or clips.
-const LOG_WIDTH := 240
+const LOG_WIDTH := 176
 const COMMAND_WIDTH := 720
 const PARTY_WIDTH := 250
 const CONTROLS_WIDTH := 124
@@ -160,6 +162,10 @@ func host_aim_row(row: Control) -> void:
 ## While the AIM row is up it takes the FOE readout's place on the footer line (the tooltip
 ## at the body names the foe); MORE and TARGET stay reachable beside it.
 func _set_aiming(aiming: bool) -> void:
+	# Hiding the host re-fires the row's visibility signal, so the outcome has to outrank it.
+	if outcome_shown():
+		_aim_host.visible = false
+		return
 	_aim_host.visible = aiming
 	_enemy_lbl.visible = not aiming
 
@@ -182,6 +188,8 @@ func _build() -> void:
 	cursor_readout.theme_type_variation = "HeadingLabel"
 	cursor_readout.text = ""
 	cursor_readout.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	cursor_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cursor_readout.max_lines_visible = 2
 	log_column.add_child(cursor_readout)
 	var balance_row := HBoxContainer.new()
 	balance_row.name = "BalanceRow"
@@ -251,11 +259,7 @@ func _build() -> void:
 	_locked_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_locked_box.visible = false
 	stack.add_child(_locked_box)
-	for action in Battle.available_actions():
-		var tile := _command_tile(action)
-		_actions_box.add_child(tile)
-		_action_buttons.append(tile)
-		_cards.append({})
+	_sync_tiles(Battle.available_actions())
 	_outcome_box = VBoxContainer.new()
 	_outcome_box.name = "Outcome"
 	_outcome_box.theme_type_variation = "HudBarColumn"
@@ -345,6 +349,30 @@ func _build() -> void:
 
 ## One command tile: the glyph, the name under it, the slot key top left and the AP top right.
 ## Everything else about the command is on its hover card.
+## Tiles are read by position, so they are rebuilt whenever the offered commands change: a
+## group joining a running fight brings routes, and a resolved one takes them away.
+func _sync_tiles(actions: Array[CombatAction]) -> void:
+	var same := actions.size() == _action_buttons.size()
+	for i: int in actions.size() if same else 0:
+		same = same and StringName(_action_buttons[i].get_meta("action_id")) == actions[i].id
+	if same:
+		return
+	if _card_source != null:
+		_hide_card(_card_source)
+	for tile: Button in _action_buttons:
+		tile.get_parent().remove_child(tile)
+		tile.queue_free()
+	_action_buttons.clear()
+	_slot_keys.clear()
+	_tile_costs.clear()
+	_cards.clear()
+	for action: CombatAction in actions:
+		var tile := _command_tile(action)
+		_actions_box.add_child(tile)
+		_action_buttons.append(tile)
+		_cards.append({})
+
+
 func _command_tile(action: CombatAction) -> Button:
 	var tile := Button.new()
 	tile.text = action.display_name.to_upper()
@@ -370,12 +398,12 @@ func _command_tile(action: CombatAction) -> Button:
 	key.visible = false
 	tile.add_child(key)
 	_slot_keys.append(key)
-	# AP round economy: the tile's badge is the same `ap_cost` the controller charges.
+	# #668: the tile's badge is the cost the fight's clock charges ("30 CT"; "2 AP" under the shim).
 	var cost := Label.new()
 	cost.name = "TileCost"
 	cost.theme_type_variation = "HudTileCost"
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cost.text = "%d AP" % action.ap_cost
+	cost.text = Battle.action_cost_text(action)
 	cost.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, DS.SPACE_3)
 	tile.add_child(cost)
 	_tile_costs.append(cost)
@@ -560,6 +588,10 @@ func _use_action(action_id: StringName) -> void:
 	if action != null and is_instance_valid(_interface):
 		if action.targets_cells() or action.targets_any_side() or (
 			action.class_resource_action.is_empty() and action.target_side == "ally"
+		) or (
+			# An ally command with someone to choose between is picked on the stage too.
+			action.requires_ally_target()
+			and Battle.allies.filter(func(a: BattleActor) -> bool: return a.is_alive()).size() > 1
 		):
 			# Cell workings and creature-side cards are aimed on the stage; the button only arms.
 			_interface.select_pointer_action(action_id)
@@ -646,9 +678,9 @@ func _update_weakness_forecast(index: int) -> void:
 	var resolution: Dictionary = forecast.get("resolution", {})
 	var accuracy: Dictionary = resolution.get("accuracy_breakdown", {})
 	_weakness_forecast.text = (
-		"COST %d AP  ·  KNOWLEDGE %.0f%%  ·  HIT %d%%\nFORECAST %d DAMAGE ON HIT\n%s requires a successful knowledge check and a hit."
+		"COST %s  ·  KNOWLEDGE %.0f%%  ·  HIT %d%%\nFORECAST %d DAMAGE ON HIT\n%s requires a successful knowledge check and a hit."
 		% [
-			int(forecast.get("ap_cost", 0)),
+			Battle.action_cost_text(Battle.controller.action_by_id(&"definition")) if Battle.controller != null else "%d AP" % int(forecast.get("ap_cost", 0)),
 			float(forecast.get("chance", 0.0)),
 			int(accuracy.get("effective_hit_chance", resolution.get("hit_chance", 100))),
 			int(forecast.get("damage_on_hit", forecast.get("damage", 0))),
@@ -716,6 +748,7 @@ func _refresh() -> void:
 		return
 
 	var actions := Battle.available_actions()
+	_sync_tiles(actions)
 	var cell_battlefield := _battlefield_has_cells()
 	var offered: Array[bool] = []
 	var ready: Array[bool] = []
@@ -771,7 +804,7 @@ func _refresh() -> void:
 		_slot_keys[i].visible = slot >= 0
 		_slot_keys[i].text = str(slot + 1)
 		_slot_keys[i].theme_type_variation = "HudTileKey" if ready[i] else "HudTileKeyDim"
-		_tile_costs[i].text = "%d AP" % actions[i].ap_cost
+		_tile_costs[i].text = Battle.action_cost_text(actions[i])
 		_cards[i] = _card_for(actions[i], reason, hints[i], forecast, slot)
 		button.theme_type_variation = (
 			"HudCommandTileArmed" if actions[i].id == armed and ready[i] else "HudCommandTile"
@@ -980,17 +1013,27 @@ func _update_enemy_status() -> void:
 ## two lines each overflowed the bar upward over the map, so each member is one line now.
 ## Entry children: [0] the HP row (marker, name, HP label), [1] the meter.
 func _update_party_status() -> void:
-	for child in _party_box.get_children():
-		child.free()
 	# Alone, the column would repeat the unit plate; it shows once there is company.
 	var party_column := _party_box.get_parent() as Control
 	party_column.visible = Battle.allies.size() > 1
 	var rule := party_column.get_parent().get_child(party_column.get_index() - 1) as Control
 	if rule is VSeparator:
 		rule.visible = party_column.visible
+	# The rows are rebuilt only when the company changes and are refreshed in place otherwise:
+	# #681's probe timed the rebuild at ~2 ms of every paced enemy frame.
+	if _party_row_allies != Battle.allies or _party_box.get_child_count() != Battle.allies.size():
+		_build_party_rows()
 	var rows := _presented_rows()
-	for actor in Battle.allies:
-		var hp_now := _presented_hp(actor, rows)
+	for index: int in Battle.allies.size():
+		var actor := Battle.allies[index]
+		_fill_party_row(_party_box.get_child(index), actor, _presented_hp(actor, rows))
+
+
+func _build_party_rows() -> void:
+	for child in _party_box.get_children():
+		child.free()
+	_party_row_allies = Battle.allies.duplicate()
+	for _actor: BattleActor in Battle.allies:
 		var entry := VBoxContainer.new()
 		entry.theme_type_variation = "BattleTightColumn"
 		_party_box.add_child(entry)
@@ -999,33 +1042,44 @@ func _update_party_status() -> void:
 		hp_row.theme_type_variation = "BattlePartyRow"
 		entry.add_child(hp_row)
 		var marker := Label.new()
-		marker.text = "▶" if actor == Battle.current_ally() and hp_now.x > 0 else "·"
+		marker.name = "Marker"
 		marker.custom_minimum_size = Vector2(12, 0)
 		marker.theme_type_variation = "EyebrowLabel"
 		hp_row.add_child(marker)
 		var name_label := Label.new()
 		name_label.name = "Name"
-		name_label.text = actor.display_name.to_upper()
-		if hp_now.x <= 0:
-			name_label.text += "  ·  FALLEN"
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		name_label.tooltip_text = name_label.text
 		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
 		name_label.theme_type_variation = "StatLabel"
 		hp_row.add_child(name_label)
 		var hp := Label.new()
 		hp.name = "HP"
-		hp.text = "HP %d / %d" % [hp_now.x, hp_now.y]
 		hp.theme_type_variation = "StatLabel"
 		hp_row.add_child(hp)
 		var bar := _make_meter()
 		bar.name = "Meter"
-		bar.max_value = hp_now.y
-		bar.value = hp_now.x
 		bar.custom_minimum_size = Vector2(0, 3)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		entry.add_child(bar)
+
+
+## Writes one ally's row. A Label ignores a text it already shows, so an unchanged row costs no
+## relayout.
+func _fill_party_row(entry: Node, actor: BattleActor, hp_now: Vector2i) -> void:
+	(entry.get_node("HPRow/Marker") as Label).text = (
+		"▶" if actor == Battle.current_ally() and hp_now.x > 0 else "·"
+	)
+	var name_text := actor.display_name.to_upper()
+	if hp_now.x <= 0:
+		name_text += "  ·  FALLEN"
+	var name_label := entry.get_node("HPRow/Name") as Label
+	name_label.text = name_text
+	name_label.tooltip_text = name_text
+	(entry.get_node("HPRow/HP") as Label).text = "HP %d / %d" % [hp_now.x, hp_now.y]
+	var bar := entry.get_node("Meter") as ProgressBar
+	bar.max_value = hp_now.y
+	bar.value = hp_now.x
 
 
 ## AP round economy: every command tile surfaces its AP cost (ratified
@@ -1043,10 +1097,13 @@ func _tile_caption(action: CombatAction, reason: String = "") -> String:
 func _card_for(
 	action: CombatAction, reason: String, hint: String, forecast: Dictionary, slot: int
 ) -> Dictionary:
-	var stats := PackedStringArray(["%d AP" % action.ap_cost])
+	var stats := PackedStringArray([Battle.action_cost_text(action)])
 	if action.kind == CombatAction.Kind.CAST and not forecast.is_empty():
 		stats.append(tr("Breath %d") % int(forecast.get("breath_cost", 0)))
 		stats.append(tr("Soul %d") % int(forecast.get("soul_cost", 0.0)))
+		var soul_stake := int(forecast.get("soul_on_fizzle", 0))
+		if soul_stake > 0:
+			stats.append(tr("+%d Soul on fizzle") % soul_stake)
 		var tone_relief := float(forecast.get("fizzle_tone_relief", 0.0))
 		if tone_relief > 0.0:
 			# SR9: a held Tone's share of the chance, shown as its own step.
@@ -1082,7 +1139,7 @@ func _card_for(
 		"reach": "  ·  ".join(reach),
 		"effect": action.effect_text(),
 		"lock": reason,
-		"hint": "" if hint.is_empty() else tr("%s Click a foe on the field: out of reach, the unit walks in first.") % hint,
+		"hint": "" if hint.is_empty() else tr("%s Click a foe on the field.") % hint,
 	}
 
 
@@ -1228,6 +1285,7 @@ func _show_outcome() -> void:
 	_pending_result = null
 	if result == null or outcome_shown():
 		return
+	_outcome_box.visible = true
 	_action_scroll.visible = false
 	_aim_host.visible = false
 	_target_button.visible = false
@@ -1237,7 +1295,6 @@ func _show_outcome() -> void:
 	append_log(result.message)
 	if not result.cause.is_empty():
 		append_log(result.cause)
-	_outcome_box.visible = true
 	var outcome := Label.new()
 	outcome.text = "ENCOUNTER RESOLVED"
 	outcome.theme_type_variation = "EyebrowLabel"
