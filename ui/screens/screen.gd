@@ -168,6 +168,14 @@ func _add_opaque_backdrop(color: Color = DS.VOID_1) -> void:
 	move_child(backdrop, 0)
 
 
+## For a screen that is one list of commands or settings: rows hold a readable measure
+## in the middle instead of running the width of the display.
+func _center_column(column: Control) -> void:
+	column.custom_minimum_size.x = float(DS.RAIL_W * 2)
+	# ScrollContainer centres only a child that also expands.
+	column.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+
+
 func _make_shell_window(title_text: String) -> VBoxContainer:
 	var shell := _make_shell()
 	shell_header = shell[0] as HBoxContainer

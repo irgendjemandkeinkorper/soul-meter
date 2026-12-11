@@ -33,6 +33,8 @@ const GROUP := &"field_map"
 ## sans. Each world-space label gets the UI theme and, unless it asks for something more
 ## specific than the eyebrow face, the WorldLabel variation (Cinzel, outlined).
 const WORLD_LABEL_VARIATIONS: Array[StringName] = [&"", &"EyebrowLabel"]
+## Over the y-sorted props (0) and the combat overlay (1), so a sprite cannot slice a name.
+const WORLD_LABEL_Z := 2
 
 
 func _ready() -> void:
@@ -78,6 +80,7 @@ func _theme_world_label(node: Node) -> void:
 		label.theme = UIManager.ui_theme
 	if StringName(label.theme_type_variation) in WORLD_LABEL_VARIATIONS:
 		label.theme_type_variation = &"WorldLabel"
+		label.z_index = WORLD_LABEL_Z
 
 
 func ground() -> TileMapLayer:
@@ -144,13 +147,13 @@ func set_combat_mode(active: bool) -> void:
 		# #281 G5: field names and prompts ("Loamroot Sprig", "LOCKED — …", "E — Take",
 		# "RETURN TO DOM") would print over the combatants. Their scripts toggle `visible` on
 		# range changes, which combat motion can trigger, so the labels go transparent instead.
-		if _is_field_interactable(node) or node is TravelExit:
-			for label: Node in node.find_children("*", "Label", true, false):
-				var canvas_label := label as Label
-				_restore_controls.append(
-					canvas_label.set.bind("self_modulate", canvas_label.self_modulate)
-				)
-				canvas_label.self_modulate = Color(canvas_label.self_modulate, 0.0)
+		# The names a town paints over its facades and a room's own hints go with them.
+		var world_label := node as Label
+		if world_label != null and world_label.get_canvas_layer_node() == null:
+			_restore_controls.append(
+				world_label.set.bind("self_modulate", world_label.self_modulate)
+			)
+			world_label.self_modulate = Color(world_label.self_modulate, 0.0)
 	# The field HUD stays up: its one bar grows the combat parts (owner 2026-11-01), driven by
 	# GameFlow through FieldHUD.enter_combat()/exit_combat().
 	for node: Node in root.find_children("*", "TravelExit", true, false):
@@ -166,7 +169,9 @@ func set_combat_mode(active: bool) -> void:
 func set_world_labels_muted(muted: bool) -> void:
 	if not muted:
 		for restore: Callable in _label_restore:
-			restore.call()
+			# The conversation may have freed the label's owner; the others still come back.
+			if restore.is_valid():
+				restore.call()
 		_label_restore.clear()
 		return
 	if not _label_restore.is_empty():

@@ -563,7 +563,7 @@ position = Vector2(1150, 790)
 position = Vector2(1900, 790)
 
 [node name="SpawnSlotFieldMargin" type="Marker2D" parent="."]
-position = Vector2(2900, 1450)
+position = Vector2(2878, 1441)
 
 [node name="RoadToKesselford" parent="." instance=ExtResource("1_weftlumin")]
 position = Vector2(60, 900)
@@ -592,3 +592,12 @@ lock_modifier = 0.0
 lock_id = "ashlaren-warehouse-challenge"
 locked_message = "Make the warehouse watch flinch."
 lock_failed_message = "The watch holds your gaze."
+
+; The prop beside it is the thing to read; the template square stays off, as on Dom's doors.
+[node name="Marker" parent="WarehouseChallenge"]
+visible = false
+
+[node name="Accent" parent="WarehouseChallenge"]
+visible = false
+
+[editable path="WarehouseChallenge"]

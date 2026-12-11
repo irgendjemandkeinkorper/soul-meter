@@ -1,6 +1,7 @@
 extends Screen
 ## Opened by Esc during gameplay. Routes to the sub-screens; the tree stays paused until closed.
 
+const CHAPTER_COMPLETE := preload("res://ui/screens/chapter_complete.gd")
 const SAVE_FAILURE_MESSAGE := (
 	"Could not save your progress. Please check your available storage and try again."
 )
@@ -11,7 +12,9 @@ var _armed_slot := 0
 
 
 func _build() -> void:
+	_add_opaque_backdrop()
 	var vbox := _make_shell_window("Paused")
+	_center_column(vbox)
 	# Flow buttons send chart events; overlay buttons stack views above this screen.
 	_menu_button(vbox, "Resume", func() -> void: GameFlow.send_event("resume"))
 	_menu_button(
@@ -37,6 +40,12 @@ func _build() -> void:
 		_slot_buttons.append(button)
 	_save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_save_status)
+	var save_blocked := SaveGame.save_block_reason()
+	if not save_blocked.is_empty():
+		for button: Button in _slot_buttons:
+			button.disabled = true
+			button.tooltip_text = save_blocked
+		_save_status.text = save_blocked
 	SaveGame.save_failed.connect(_on_save_failed)
 	_menu_button(
 		vbox, "Settings", func() -> void: UIManager.open(UIManager.SETTINGS)
@@ -50,6 +59,16 @@ func _build() -> void:
 			func() -> void: UIManager.open(load("res://ui/screens/debug_menu.tscn"))
 		)
 		debug_button.name = "DebugMenuButton"
+	# #652 gap 5: after Continue Exploring the chapter-complete screen never returns, so the
+	# mock NG+ rollover is offered here once the chapter is in free roam (owner, 2026-11-20).
+	if ChapterOneProgress.in_free_roam():
+		var ng_plus_button := _menu_button(
+			vbox, "Begin Mock NG+", func() -> void: CHAPTER_COMPLETE.begin_mock_ng_plus()
+		)
+		ng_plus_button.name = "BeginMockNgPlus"
+		# The rollover saves this run first, which a live fight refuses.
+		ng_plus_button.disabled = not save_blocked.is_empty()
+		ng_plus_button.tooltip_text = save_blocked
 	_menu_button(vbox, "Main Menu", func() -> void: GameFlow.send_event("to_main_menu"))
 	_menu_button(vbox, "Quit", func() -> void: get_tree().quit())
 
@@ -79,7 +98,11 @@ func _slot_label(slot: int) -> String:
 	if not bool(summary.get("exists", false)):
 		return "Save — Slot %d (empty)" % slot
 	var location_id := str(summary.get("location_id", ""))
-	var place := location_id.replace("-", " ").capitalize() if not location_id.is_empty() else "Chapter save"
+	var place := (
+		LocationRegistry.place_name(StringName(location_id))
+		if not location_id.is_empty()
+		else "Chapter save"
+	)
 	var minutes := int(summary.get("elapsed_seconds", 0)) / 60
 	return "Save — Slot %d (%s · %dm)" % [slot, place, minutes]
 

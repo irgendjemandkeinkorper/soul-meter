@@ -111,6 +111,14 @@ func test_separate_copies_can_be_equipped_but_a_physical_item_cannot_be_shared()
 	assert_object(GameState.equipped_item(_lead, &"main")).is_same(second)
 
 
+func test_removing_one_of_two_copies_spares_the_worn_one() -> void:
+	var worn := GameState.inventory.create_and_add_item(ItemIds.WEAPONS_FORGE_HAMMER)
+	GameState.inventory.create_and_add_item(ItemIds.WEAPONS_FORGE_HAMMER)
+	assert_bool(GameState.equip_item(_lead, worn, &"main")).is_true()
+	assert_bool(GameState.remove_items(ItemIds.WEAPONS_FORGE_HAMMER, 1)).is_true()
+	assert_object(GameState.equipped_item(_lead, &"main")).is_same(worn)
+
+
 func test_same_prototype_on_two_members_survives_save_restore_without_sharing() -> void:
 	var first := GameState.inventory.create_and_add_item(ItemIds.WEAPONS_FORGE_HAMMER)
 	var second := GameState.inventory.create_and_add_item(ItemIds.WEAPONS_FORGE_HAMMER)

@@ -25,5 +25,6 @@ spawns = {
 "from_town_hall": "from_town_hall",
 "from_trial_hall": "from_trial_hall",
 "from_wilds": "from_wilds",
+"from_wound_lip": "from_wound_lip",
 "new_game": "new_game"
 }

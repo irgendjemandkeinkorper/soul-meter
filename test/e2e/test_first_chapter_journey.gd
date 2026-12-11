@@ -100,7 +100,7 @@ func after_test() -> void:
 func test_opening_arc_reaches_the_elder_and_starts_the_driving_journey() -> void:
 	GameState.set_soul_meter_with_cause(37.0, "test:previous_run")
 	SaveGame.new_game()
-	assert_array(GameState.soul_trace_entries()).is_empty()
+	assert_array(GameState.soul_log_entries()).is_empty()
 	GameFlow._on_intro_narration_entered()
 	var intro := UIManager._stack.back() as IntroNarrationScreen
 	assert_object(intro).is_not_null()
@@ -144,6 +144,12 @@ func test_opening_arc_reaches_the_elder_and_starts_the_driving_journey() -> void
 	)
 	var elder_dialogue: DialogueResource = route.get("resource") as DialogueResource
 	assert_object(elder_dialogue).is_not_null()
+	# Owner item 48(b): without a company Gaath sends the player to the Four Arms first.
+	assert_bool(GameState.has_selected_companions()).is_false()
+	await _choose_response(elder_dialogue, "start", "carry the Council's charge")
+	assert_bool(QuestRegistry.is_active(QuestRegistry.DORTHKOR_ROAD)).is_false()
+	var candidates := GameState.recruitable_candidates()
+	GameState.set_companions([candidates[0], candidates[1]])
 	await _choose_response(elder_dialogue, "start", "carry the Council's charge")
 	assert_bool(QuestRegistry.is_active(QuestRegistry.DORTHKOR_ROAD)).is_true()
 	assert_str(QuestRegistry.DORTHKOR_ROAD.quest_giver).is_equal("Themka Gaath")
@@ -200,6 +206,8 @@ func test_council_elder_checked_route_also_offers_the_driving_quest() -> void:
 	member.skill_tiers["undertone"] = "untrained"
 	member.skill_percentages["undertone"] = 95.0
 	SkillCheck.random_number_generator.seed = _winning_percentile_seed()
+	var candidates := GameState.recruitable_candidates()
+	GameState.set_companions([candidates[0], candidates[1]])
 	var resource := load(COUNCIL_ELDER_DIALOGUE_PATH) as DialogueResource
 
 	await _choose_response(resource, "start", "Ask what truth matters")
@@ -730,7 +738,7 @@ func _winning_percentile_seed() -> int:
 func _reset_fixture() -> void:
 	GameState.flags.clear()
 	GameState.set_soul_meter_with_cause(50.0, "test:setup")
-	GameState.clear_soul_trace()
+	GameState.clear_soul_log()
 	GameState._seed_demo_data()
 	Reputation.from_dict({})
 	Renown.from_dict({})
@@ -763,7 +771,7 @@ func test_soul_touching_journey_paths_trace_each_mutation_once_with_its_cause() 
 		3, "quest:%s:bring-them-home" % quest.id, before, before + 8.0
 	)
 	assert_bool(QuestRegistry.resolve_side_quest(quest, &"bring-them-home")).is_false()
-	assert_int(GameState.soul_trace_entries().size()).is_equal(3)
+	assert_int(GameState.soul_log_entries().size()).is_equal(3)
 
 	before = GameState.soul_meter
 	assert_bool(QuestRegistry.resolve_companion_quest(
@@ -776,7 +784,7 @@ func test_soul_touching_journey_paths_trace_each_mutation_once_with_its_cause() 
 	assert_bool(QuestRegistry.resolve_companion_quest(
 		"serai-lun", QuestRegistry.SERAI_LUN_QUEST, 6.0, "test:companion_resolution"
 	)).is_false()
-	assert_int(GameState.soul_trace_entries().size()).is_equal(4)
+	assert_int(GameState.soul_log_entries().size()).is_equal(4)
 
 	var battle: Node = auto_free(BattleScript.new())
 	battle.start(EncounterIds.BOG_WIGHT)
@@ -786,7 +794,7 @@ func test_soul_touching_journey_paths_trace_each_mutation_once_with_its_cause() 
 
 	# The whole sequence is continuous: missing, duplicate, empty, or fallback
 	# entries fail independently of the individual final-value assertions.
-	var entries := GameState.soul_trace_entries()
+	var entries := GameState.soul_log_entries()
 	var previous_after := 50.0
 	for i: int in entries.size():
 		assert_int(entries[i]["index"]).is_equal(i + 1)
@@ -796,9 +804,27 @@ func test_soul_touching_journey_paths_trace_each_mutation_once_with_its_cause() 
 		previous_after = entries[i]["after"]
 	assert_float(previous_after).is_equal(GameState.soul_meter)
 
+	# P2.4 (#597): the log survives a save and load whole, and the chapter-complete lines and
+	# the playtest export each carry it entry for entry, with a readable label on every row.
+	var saved := GameState.to_dict()
+	GameState.set_soul_meter_with_cause(GameState.soul_meter - 1.0, "test:after_save")
+	assert_bool(GameState.from_dict(saved)).is_true()
+	assert_array(GameState.soul_log_entries()).is_equal(entries)
+	var chapter_lines := SoulLog.chapter_lines(entries)
+	var export_lines := SoulLog.export_markdown(entries)
+	assert_int(chapter_lines.size()).is_equal(entries.size())
+	assert_int(export_lines.size()).is_equal(entries.size() + 2)
+	for i: int in entries.size():
+		var label := SoulLog.label_for(str(entries[i]["cause"]))
+		assert_str(label).is_not_empty().is_not_equal("Unrecorded cause")
+		assert_str(chapter_lines[i]).starts_with(label)
+		assert_str(export_lines[i + 2]).starts_with("| %d | `%s` | %s |" % [
+			int(entries[i]["index"]), str(entries[i]["cause"]), label
+		])
+
 
 func _assert_soul_trace_step(count: int, cause: String, before: float, after: float) -> void:
-	var entries := GameState.soul_trace_entries()
+	var entries := GameState.soul_log_entries()
 	assert_int(entries.size()).override_failure_message(
 		"%s must append exactly one Soul entry" % cause
 	).is_equal(count)
@@ -1133,3 +1159,30 @@ func _json(path: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	assert_bool(parsed is Dictionary).is_true()
 	return parsed as Dictionary
+
+
+## Owner item 48(b), 2026-11-20: Gaath's charge needs two companions, as Coiljaw's commission
+## does. Without them neither charge option starts the road; Gaath names the Four Arms instead.
+func test_council_elder_sends_a_lone_player_to_the_four_arms() -> void:
+	var lone: Array[PartyMember] = []
+	if GameState.protagonist() != null:
+		lone.append(GameState.protagonist())
+	GameState.set_party(lone)
+	assert_bool(GameState.has_selected_companions()).is_false()
+	var resource := load(COUNCIL_ELDER_DIALOGUE_PATH) as DialogueResource
+	var line := await _line_with_responses(resource, "start")
+	var texts: Array[String] = []
+	for response: DialogueResponse in line.responses:
+		if response.is_allowed:
+			texts.append(response.text)
+	assert_array(texts).not_contains(["Ask what truth matters before taking the road."])
+
+	var refusal: DialogueLine = null
+	for response: DialogueResponse in line.responses:
+		if response.is_allowed and response.text.contains("carry the Council's charge"):
+			refusal = await DialogueManager.get_next_dialogue_line(resource, response.next_id)
+			break
+	assert_object(refusal).is_not_null()
+	assert_str(refusal.character).is_equal("Themka Gaath")
+	assert_str(refusal.text).contains("Four Arms")
+	assert_bool(QuestRegistry.is_active(QuestRegistry.DORTHKOR_ROAD)).is_false()

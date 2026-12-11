@@ -133,6 +133,9 @@ func test_effects_are_read_from_the_branch_mutations() -> void:
 
 
 func test_a_check_shows_the_chance_it_rolls() -> void:
+	# Gaath's charge, and the check that asks about it, need a company (owner item 48b).
+	var candidates := GameState.recruitable_candidates()
+	GameState.set_companions([candidates[0], candidates[1]])
 	var council := load(COUNCIL) as DialogueResource
 	var line: DialogueLine = await DialogueManager.get_next_dialogue_line(council, "start")
 	var response := _response(line, "Ask what truth matters before taking the road.")
@@ -228,3 +231,62 @@ func _response(line: DialogueLine, text: String) -> DialogueResponse:
 		if response.text.trim_prefix("\"").trim_suffix("\"") == text:
 			return response
 	return null
+
+
+## P2.1 (#594), owner item 42: a ruling's Soul cost and an act of Agreement's Soul gain show on
+## the option, read from the same data the resolver pays from. Read from the compiled branches,
+## so each option is checked without staging the whole chapter to make it visible.
+func test_ruling_options_show_their_soul_cost_and_agreements_their_gain() -> void:
+	var coiljaw := load("res://dialogue/marshal_coiljaw.dialogue") as DialogueResource
+	for text: String in [
+		"The demons are the immediate threat. Fortify the road first.",
+		"The dead knew a living muster. The Sentinels must take command.",
+		"Split the Companies. Neither front is a feint.",
+	]:
+		assert_str(_static_chips(coiljaw, text)).override_failure_message(text).starts_with("SOUL −8")
+	for text: String in [
+		"The empty guard is down. Authorize the Sentinel descent.",
+		"Seal the ledge. The living Companies come first.",
+		"Send Sentinels below and Company witnesses behind them.",
+	]:
+		assert_str(_static_chips(coiljaw, text)).override_failure_message(text).starts_with("SOUL −6")
+	var roar := load("res://dialogue/main/unanswered_roar.dialogue") as DialogueResource
+	for text: String in [
+		"Say it plainly, where the Arms can hear.", "The number is yours alone.", "I'll keep it.",
+	]:
+		assert_str(_static_chips(roar, text)).override_failure_message(text).starts_with("SOUL −6")
+	var side := load("res://dialogue/dom_side_quests.dialogue") as DialogueResource
+	var bring := _response_text_for(side, "QuestRegistry.resolve_side_quest(QuestRegistry.COLD_BOWL, \"bring-them-home\")")
+	var release := _response_text_for(side, "QuestRegistry.resolve_side_quest(QuestRegistry.COLD_BOWL, \"release-the-roll\")")
+	var bring_delta := float(QuestRegistry.COLD_BOWL.outcome_for("bring-them-home")["soul_delta"])
+	assert_float(bring_delta).is_greater(0.0)
+	assert_str(_static_chips(side, bring)).starts_with("SOUL +%d" % roundi(bring_delta))
+	assert_str(_static_chips(side, release)).not_contains("SOUL")
+
+
+## The chips of the response whose text is `text`, read from the compiled resource.
+func _static_chips(resource: DialogueResource, text: String) -> String:
+	for key: String in resource.lines:
+		var line: Dictionary = resource.lines[key]
+		if str(line.get("type", "")) != "response":
+			continue
+		if str(line.get("text", "")).trim_prefix("\"").trim_suffix("\"") != text:
+			continue
+		var response := DialogueResponse.new()
+		response.next_id = str(line.get("next_id", ""))
+		return DialogueChoiceInfo.chips_text(DialogueChoiceInfo.effects(resource, response))
+	fail("no response reads '%s'" % text)
+	return ""
+
+
+## The text of the response whose branch begins with the mutation `expression_text`.
+func _response_text_for(resource: DialogueResource, expression_text: String) -> String:
+	var source := FileAccess.get_file_as_string(resource.resource_path).split("\n")
+	for i: int in range(1, source.size()):
+		if source[i].strip_edges() == "do " + expression_text:
+			var response_line := source[i - 1].strip_edges()
+			var start := response_line.find("\"")
+			var end := response_line.find("\"", start + 1)
+			return response_line.substr(start + 1, end - start - 1)
+	fail("no branch begins with %s" % expression_text)
+	return ""

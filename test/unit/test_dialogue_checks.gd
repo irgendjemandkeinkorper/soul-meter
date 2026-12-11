@@ -1,5 +1,9 @@
 extends GdUnitTestSuite
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const QuestAudit := preload("res://tools/quest_audit.gd")
 const DIALOGUE_PATH := "res://dialogue/dom_side_quests.dialogue"
 const DIALOGUE_TITLE := "dom_side_dishonest_casks_hub"
@@ -374,3 +378,12 @@ func _successful_seed() -> int:
 		if probe.randi_range(1, 100) <= 95:
 			return candidate
 	return 1
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

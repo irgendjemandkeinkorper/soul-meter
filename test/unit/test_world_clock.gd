@@ -3,6 +3,10 @@ extends GdUnitTestSuite
 ## 1–3 at the unit level: default phase, declared-trigger-only advancement,
 ## and save round-trip at every phase.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 var _phase_before: StringName
 var _phase_count_before: int
 
@@ -147,3 +151,12 @@ func test_advance_for_quest_requires_declaration() -> void:
 
 	WorldClock.advance_for_quest(null)
 	assert_str(String(WorldClock.phase())).is_equal("afternoon")
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)
