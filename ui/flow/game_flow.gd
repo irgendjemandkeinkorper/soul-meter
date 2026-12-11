@@ -395,7 +395,8 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 	var encounter_id := StringName(travel_plan.encounter_schedule[slot_index]["encounter_id"])
 	# A journey ambush is a set-piece fought where the party stands, with no deployment: an
 	# ambush gives no time to deploy (F0 D3 as read 2026-10-02; the Trial Hall keeps its slate).
-	var opened: Dictionary = Battle.start_set_piece(Battle._current_field_map(), encounter_id)
+	# Owner item 64 (b): an ambush never touches the field's flags (Battle._ambush).
+	var opened: Dictionary = Battle.start_set_piece(Battle._current_field_map(), encounter_id, true)
 	if not bool(opened.get("allowed", false)):
 		# No ground to seat both sides, or no living enemy: no fight exists, so the plan must
 		# not stay IN_BATTLE (#649). The prompt comes back and CANCEL works, as for the

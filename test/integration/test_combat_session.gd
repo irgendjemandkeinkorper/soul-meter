@@ -57,6 +57,13 @@ func _hostile(
 	field: FieldMap, node_name: String, cell: Vector2i,
 	unit_id: StringName = &"bog-wight", group_id: StringName = &""
 ) -> Hostile:
+	# Owner item 64 (a): a group is every member authored on the field. test_room places its own
+	# Bog Wight in `bog-wight`; a test that spawns that group stands in for it, so the authored
+	# one leaves first or it would hold the test's group open.
+	var authored := field.get_parent().get_node_or_null(^"BogWight") as Hostile
+	if group_id == &"bog-wight" and authored != null:
+		field.get_parent().remove_child(authored)
+		authored.free()
 	var hostile := (load(HOSTILE_SCENE) as PackedScene).instantiate() as Hostile
 	hostile.name = node_name
 	hostile.unit_id = unit_id
@@ -490,6 +497,67 @@ func test_downing_the_last_of_a_group_fires_its_ledger_and_marks_the_hostile_dow
 	assert_str(Reputation.history(1)[0].faction).is_equal("ssae-seeders")
 	assert_int(Battle.last_result.xp_awarded).is_greater(0)
 	assert_bool(Battle.session_active).is_false()
+	Reputation.from_dict(reputation_before)
+
+
+## Owner item 64 (a), 2026-12-11: a group is its authored members. Downing the only admitted one
+## while its groupmate still stands on the field (not yet in the fight) leaves the group open.
+func test_a_group_with_a_member_still_on_the_field_does_not_resolve() -> void:
+	var reputation_before := Reputation.to_dict().duplicate(true)
+	GameState.set_flag("defeated_bog_wight", false)
+	var field := await _field()
+	var wight := _hostile(field, "Wight", Vector2i(30, 30), &"bog-wight", &"bog-wight")
+	var mate := _hostile(field, "Wight Two", Vector2i(4, 4), &"bog-wight", &"bog-wight")
+	# Far from the fight and asleep, so nothing admits it: the group's other member stays out.
+	mate.process_mode = Node.PROCESS_MODE_DISABLED
+	assert_bool(Battle.start_session(field, wight).get("allowed", false)).is_true()
+	var events_before := Reputation.event_count()
+	var foe := wight.battle_actor()
+	foe.hp = 1
+
+	for _step: int in 60:
+		if wight.state == Hostile.State.DOWNED or Battle.ended:
+			break
+		_drive_until_ended(foe, 1, false)
+	assert_int(wight.state).is_equal(Hostile.State.DOWNED)
+	assert_int(mate.state).override_failure_message("the groupmate joined the fight").is_not_equal(
+		Hostile.State.IN_COMBAT
+	)
+	assert_bool(GameState.flag_is_true("defeated_bog_wight")).override_failure_message(
+		"the group must stay open while a member stands on the field"
+	).is_false()
+	assert_int(Reputation.event_count()).is_equal(events_before)
+	Reputation.from_dict(reputation_before)
+
+
+## Owner item 64 (c), 2026-12-11: Hollowmere's and Long Verge's Bog Wights are their own groups.
+## A placement's own defeated flag records its kill; the Wilds' flag (Field Debt's) stays unset.
+func test_a_placement_with_its_own_flag_records_only_that_flag() -> void:
+	for scene_path: String in ["res://world/hollowmere.tscn", "res://world/long_verge.tscn"]:
+		var packed := load(scene_path) as PackedScene
+		var state := packed.get_state()
+		var found := ""
+		for node_index: int in state.get_node_count():
+			for property_index: int in state.get_node_property_count(node_index):
+				if state.get_node_property_name(node_index, property_index) == &"defeated_flag_override":
+					found = str(state.get_node_property_value(node_index, property_index))
+		assert_str(found).override_failure_message(scene_path).starts_with("defeated_bog_wight_")
+
+	var reputation_before := Reputation.to_dict().duplicate(true)
+	GameState.set_flag("defeated_bog_wight", false)
+	GameState.set_flag("defeated_bog_wight_hollowmere", false)
+	var field := await _field()
+	var wight := _hostile(field, "Wight", Vector2i(30, 30), &"bog-wight", &"bog-wight")
+	wight.defeated_flag_override = "defeated_bog_wight_hollowmere"
+	assert_bool(Battle.start_session(field, wight).get("allowed", false)).is_true()
+	var foe := wight.battle_actor()
+	foe.hp = 1
+	if not _drive_until_ended(foe):
+		return
+	assert_bool(GameState.flag_is_true("defeated_bog_wight_hollowmere")).is_true()
+	assert_bool(GameState.flag_is_true("defeated_bog_wight")).override_failure_message(
+		"another map's wight must not complete the Wilds' group"
+	).is_false()
 	Reputation.from_dict(reputation_before)
 
 

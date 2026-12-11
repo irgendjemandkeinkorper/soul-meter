@@ -285,3 +285,20 @@ func test_element_rename_is_idempotent() -> void:
 	assert_str(SaveMigrations._rename_element("khash")).is_equal("khash")
 	assert_str(SaveMigrations._rename_element("khor")).is_equal("khor")
 	assert_str(SaveMigrations._rename_element("")).is_equal("")
+
+
+## Owner item 64 (c), 2026-12-11: a schema-11 save recorded every map's Bog Wight under one flag.
+## The split flags inherit it where it is set; a save that never beat a wight gains nothing.
+func test_schema_twelve_splits_the_bog_wight_flag_without_reviving_a_wight() -> void:
+	var beaten := {"schema_version": 11, "game_state": {"flags": {"defeated_bog_wight": true}}}
+	var prepared: Dictionary = SaveMigrations.prepare(beaten)
+	assert_bool(prepared["ok"]).is_true()
+	var flags: Dictionary = prepared["payload"]["game_state"]["flags"]
+	assert_bool(bool(flags.get("defeated_bog_wight_hollowmere", false))).is_true()
+	assert_bool(bool(flags.get("defeated_bog_wight_long_verge", false))).is_true()
+	assert_bool(bool(flags.get("defeated_bog_wight", false))).is_true()
+
+	var unbeaten := {"schema_version": 11, "game_state": {"flags": {"defeated_bog_wight": false}}}
+	var fresh: Dictionary = SaveMigrations.prepare(unbeaten)["payload"]["game_state"]["flags"]
+	assert_bool(fresh.has("defeated_bog_wight_hollowmere")).is_false()
+	assert_bool(fresh.has("defeated_bog_wight_long_verge")).is_false()

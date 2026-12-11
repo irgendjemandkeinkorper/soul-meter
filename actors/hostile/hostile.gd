@@ -10,6 +10,10 @@ enum State { IDLE, ALERTED, IN_COMBAT, DOWNED }
 
 @export var unit_id: StringName
 @export var group_id: StringName
+## Owner item 64 (c), 2026-12-11: a placement that fights an encounter shared with another map
+## records its own defeat here, so each map's group is its own (three maps' Bog Wights shared
+## `defeated_bog_wight`, and Hollowmere's pre-completed Field Debt). Empty: the encounter's flag.
+@export var defeated_flag_override: String = ""
 @export var alert_radius: float = 320.0 # PROVISIONAL — F0 D4.
 @export var chain_radius: float = 192.0 # PROVISIONAL — F0 D4.
 ## Seconds this hostile stays deaf after a session it triggered was refused for want of room
@@ -60,7 +64,7 @@ func _ready() -> void:
 	# actor it stands in for is already in the controller — retiring the body would leave the
 	# fight with an enemy nobody can see.
 	if group_id != &"" and not _adopted and not _from_spawn_slot:
-		var defeated_flag := EncounterCatalog.defeated_flag(group_id)
+		var defeated_flag := defeated_flag()
 		if not defeated_flag.is_empty() and GameState.flag_is_true(defeated_flag):
 			_retire()
 			return
@@ -111,6 +115,13 @@ func _apply_variation_tell(sprite: Sprite2D) -> void:
 
 ## A beaten mob leaves the field: hide it, switch the sensor off, drop it out of physics, and
 ## free it on a later idle frame so nothing that found it this frame touches a dead object.
+## The flag that records this body's group as beaten: its own override, else the encounter's.
+func defeated_flag() -> String:
+	if not defeated_flag_override.is_empty():
+		return defeated_flag_override
+	return EncounterCatalog.defeated_flag(group_id)
+
+
 func _retire() -> void:
 	visible = false
 	remove_from_group(&"hostile")

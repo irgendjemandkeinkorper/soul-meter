@@ -264,6 +264,34 @@ func test_arrival_advances_exact_route_phase_cost_and_uses_travel_path() -> void
 	assert_str(GameFlow._target_scene).is_equal(GameFlow.DORTHKOR_SCENE)
 
 
+## Owner item 64 (b), 2026-12-11: a journey ambush never reads or writes the field's flags. Won
+## while the placed group still stands, it leaves that group's defeated flag unset; won after the
+## group was cleared, it still pays its kill XP.
+func test_a_won_ambush_pays_xp_and_leaves_the_field_flags_alone() -> void:
+	var defeated_flag := EncounterCatalog.defeated_flag(&"loam-boar")
+	assert_str(defeated_flag).is_not_empty()
+	for cleared: bool in [false, true]:
+		GameState.set_flag(defeated_flag, cleared)
+		var plan := _prompt_plan(_seed_for_avoidance(_avoidance_chance(), false))
+		plan.progress_step = 2
+		_install_plan(plan)
+		var opened: Dictionary = GameFlow.resolve_encounter_prompt(true)
+		assert_str(opened["event"]).is_equal("battle_started")
+		assert_str(Battle.encounter_id).is_equal("loam-boar")
+
+		Battle.controller.force_finish(CombatController.ResultState.VICTORY, &"slain")
+		await get_tree().process_frame
+
+		assert_int(Battle.last_result.state).is_equal(BattleResult.State.VICTORY)
+		assert_int(Battle.last_result.xp_awarded).override_failure_message(
+			"an ambush pays its kill XP (field group cleared: %s)" % cleared
+		).is_greater(0)
+		assert_bool(GameState.flag_is_true(defeated_flag)).override_failure_message(
+			"an ambush must not touch the field's defeated flag"
+		).is_equal(cleared)
+		assert_bool(Battle._ambush).is_false()
+
+
 func test_battle_victory_grants_spoils_exactly_once_across_duplicate_events_and_reload() -> void:
 	var plan := _prompt_plan(23)
 	plan.progress_step = 2

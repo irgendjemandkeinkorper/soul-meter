@@ -20,7 +20,12 @@ const ELEMENT_RENAMES_V8: Dictionary = {
 ## DRAMGID deletes Alchemy outright rather than renaming it, which is why it is the
 ## one skill id the rename table maps to an empty string.
 const ALCHEMY_SKILL_ID := "alchemy"
-const CURRENT_SCHEMA_VERSION := 11
+const CURRENT_SCHEMA_VERSION := 12
+## Schema 12 (owner item 64 (c), 2026-12-11): the Hollowmere and Long Verge Bog Wights record
+## their own defeat instead of sharing the Wilds' `defeated_bog_wight`.
+const SPLIT_BOG_WIGHT_FLAGS_V12: PackedStringArray = [
+	"defeated_bog_wight_hollowmere", "defeated_bog_wight_long_verge",
+]
 const LOCATION_RENAMES_V10: Dictionary = {
 	"dorthkor-road": "dorthkor_road",
 	"wound-lip": "wound_lip",
@@ -62,11 +67,29 @@ static func prepare(payload: Variant) -> Dictionary:
 		migrated = _migrate_v9_to_v10(migrated)
 	if source_version <= 10 and migrated.get("game_state") is Dictionary:
 		migrated["game_state"] = migrate_equipment_state(migrated["game_state"])
+	if source_version <= 11:
+		migrated = _migrate_v11_to_v12(migrated)
 	migrated["skill_check"] = SkillCheckService.normalize_save_data(
 		migrated.get("skill_check", {})
 	)
 	migrated["schema_version"] = CURRENT_SCHEMA_VERSION
 	return {"ok": true, "payload": migrated, "error": ""}
+
+
+## Schema 12: an older save recorded every map's Bog Wight under `defeated_bog_wight`. Where it
+## is set, the split flags inherit it, so no wight hidden before the split comes back after it.
+static func _migrate_v11_to_v12(source: Dictionary) -> Dictionary:
+	var migrated: Dictionary = source.duplicate(true)
+	var state: Variant = migrated.get("game_state")
+	if not state is Dictionary:
+		return migrated
+	var flags: Variant = state.get("flags")
+	if not flags is Dictionary or not bool(flags.get("defeated_bog_wight", false)):
+		return migrated
+	for split_flag: String in SPLIT_BOG_WIGHT_FLAGS_V12:
+		if not flags.has(split_flag):
+			flags[split_flag] = true
+	return migrated
 
 
 ## Schema 11: the old live rail was a flat slot -> prototype record. Move ONLY
