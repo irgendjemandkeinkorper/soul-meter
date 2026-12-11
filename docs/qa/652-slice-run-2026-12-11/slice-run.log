@@ -1,0 +1,186 @@
+Godot Engine v4.7.1.stable.official.a13da4feb - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.2 (Core Profile) Mesa 23.2.1-1ubuntu3.1~22.04.4 - Compatibility - Using Device: Microsoft - D3D12 (Radeon RX 580 Series)
+
+capture 01-title.jpg: OK
+chargen: 2 roll(s) of RANDOMIZE ALL, wintervast-rimewalker background, Undertone 41
+capture 02-chargen-origin.jpg: OK
+capture 03-chargen-randomized.jpg: OK
+capture 04-intro.jpg: OK
+protagonist: Tesser Vane; check skills: beastbond 16, sway 40, undertone 41, slip 16, recall 51, sounding 16, unweave 16, varum 40, strain 40, wayfinding 16
+capture 05-lower-trial-hall.jpg: OK
+EntranceAide: choose '[UNDERTONE] | 41% | "Read the trial's intent and ask to pass."' of ["[UNDERTONE] | 41% | \"Read the trial\'s intent and ask to pass.\"", "\"I will take the trial.\""]
+capture 06-trial-aide-choice.jpg: OK
+TrialKeeper: choose '[SWAY] | 40% | "No blood is needed; yielding proves the same lesson."' of ["[SWAY] | 40% | \"No blood is needed; yielding proves the same lesson.\"", "\"Fight me, then.\"", "\"I need a moment.\""]
+capture 07-trial-keeper-choice.jpg: OK
+TrialKeeper: choose '"Fight me, then."' of ["\"Fight me, then.\"", "\"I need a moment.\""]
+capture 08-trial-keeper-fight-choice.jpg: OK
+capture 09-trial-keeper-fight.jpg: OK
+trial-keeper fight ended: VICTORY after 7 autoplay steps
+capture 10-trial-keeper-ended.jpg: OK
+capture 11-spoils.jpg: OK
+took ExitToDom to starting_town.tscn
+capture 12-dom-arrival.jpg: OK
+Dom notices: ["THE COUNCIL AWAITS IN THE COUNCIL CHAMBER."]
+used TavernDoor into dom_tavern.tscn
+at the counter: in_range=true paused=false player=(960.0, 620.0)
+picker heading: ["LEAD  •  Tesser Vane  •  River-Mother  •  30 HP", "Renown 3  •  Infamy 0", "Won\'t talk to you yet — needs Renown 10 (you have 3)."]
+capture 13-four-arms-picker.jpg: OK
+confirm button: 'Confirm Tesser's Company'
+capture 14-four-arms-chosen.jpg: OK
+took Exit to starting_town.tscn
+used TownHallEntrance into town_hall.tscn
+hadrik-vale: choose '"Reconstruct the rainbound register."' of ["\"Reconstruct the rainbound register.\"", "\"Close the drawer.\""]
+capture 15-hadrik-take-choice.jpg: OK
+used ExitDoor into starting_town.tscn
+heard brinna-fourbells
+heard enna-grayscar
+heard kessa-nightrail
+used TownHallEntrance into town_hall.tscn
+hadrik-vale: choose '"The census name matches both watch records."' of ["\"The census name matches both watch records.\"", "[UNWEAVE] | \"Reconstruct the crossed-out entry from all three records.\" | Unweave 50 needed — you have 16.", "\"Close the drawer.\""]
+capture 16-hadrik-trace-choice.jpg: OK
+hadrik-vale: choose 'SOUL +8 | "Restore the crossed-out name as an active witness."' of ["SOUL +8 | \"Restore the crossed-out name as an active witness.\"", "\"Close the disputed entry and release the night road.\"", "\"Close the drawer.\""]
+capture 17-hadrik-ruling-choice.jpg: OK
+Rain in the Register ruled restore-the-entry; standing moved: rennen 0.0 -> 6.0; notices: ["RAIN IN THE REGISTER — Return to Hadrik Vale and rule on the disputed entry.", "WORD OF YOU SPREADS — Restored a storm-damaged witness entry to the Rennen road register"]
+capture 18-register-ruled.jpg: OK
+used ExitDoor into starting_town.tscn
+MarshalCoiljaw: choose '"Give me the road commission."' of ["\"Give me the road commission.\"", "\"Nothing yet.\""]
+capture 19-coiljaw-commission-choice.jpg: OK
+took NorthRoad to dorthkor_road.tscn
+capture 20-dorthkor-arrival.jpg: OK
+walked up to BreachHound: the fight opened
+capture 21-vanguard-fight.jpg: OK
+seen scheduler: turn order by charge_time_scheduler.gd
+seen balance: Balance 0 at Tesser Vane's first turn
+seen weather: weather { "element_id": "tham", "weather_hush": false, "ticks_since_application": 15, "total_ticks": 15, "measures_applied": 0 }
+seen facing-front: facing front (Tesser Vane vs Gnaal Rift-Scavenger)
+locked commands at Tesser Vane's first turn: strike[ATTACK]=position, definition[DEFINING_STRIKE]=position, paradox[ATTACK]=position, move-front[MOVE]=position, move-back[MOVE]=position, move-flank[MOVE]=position, move[MOVE]=position, spend-scars[PASS]=class_resource, spend-clarity[PASS]=class_resource, spend-token[PASS]=class_resource, file-sentence[PASS]=class_resource, jam-the-gears[PASS]=class_resource, bind-hostility[PASS]=class_resource, kindle[ATTACK spell]=blocked_by_range, douse[ATTACK spell]=blocked_by_range, unveil[ATTACK spell]=blocked_by_range, second-breath[ATTACK spell]=no_effect, thrust[ATTACK]=blocked_by_range, hook-and-draw[ATTACK]=blocked_by_range, close-strike[ATTACK]=position, shove[ATTACK]=position, unseat[ATTACK]=position, quick-cut[ATTACK]=position, open-seam[ATTACK]=position, blinding-throw[ATTACK]=blocked_by_range, sentence-of-ash[ATTACK spell]=class_resource, herd[ATTACK]=class_resource, verdict-by-fire[ATTACK spell]=class_resource, term-of-witness[PASS]=class_resource, term-of-daylight[ATTACK spell]=class_resource, noon-contract[ATTACK spell]=class_resource, opened-sluice[ATTACK spell]=class_resource, wash-the-gears[ATTACK spell]=class_resource, floodgate[ATTACK spell]=class_resource, blindside-bite[ATTACK spell]=class_resource, eclipse-feast[ATTACK spell]=class_resource, sever[ATTACK spell]=no_target, hold-note[ATTACK spell]=no_target, anchor[ATTACK spell]=no_target, reflection[PASS]=class_resource, debt-of-arms[PASS]=class_resource, sequenced-verdict[PASS]=class_resource, cash-in[PASS]=class_resource, bind-cast[PASS]=class_resource, sacred-clarity[PASS]=class_resource, noles-tense[PASS]=not_your_people, greed-for-truth[PASS]=not_your_people, palm-to-soil[PASS]=not_your_people, mirrored-scars[PASS]=not_your_people, cinder-ink[PASS]=not_your_people, hold-the-door[PASS]=not_your_people, double-tap[PASS]=not_your_people, another-face[PASS]=not_your_people
+blocked cast: { "action": "Second Breath", "ally": "Tesser Vane", "blocked_by": "no_effect", "message": "Serai-Lun has no Breath to restore.", "nearest_unblock": "{ \"type\": &\"breath_room\" }" }
+capture 22-blocked-cast.jpg: OK
+135 open raised cells; nearest to Tesser Vane at (-76, 119) is (-92, 141), 22 away
+Tesser Vane heads for the rock at (-92, 141): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+seen facing-side: facing side (Tesser Vane vs Gnaal Rift-Scavenger)
+Serai-Lun heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Old Grumbrand heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Tesser Vane heads for the rock at (-92, 141): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+seen facing-back: facing back (Tesser Vane vs Gnaal Rift-Scavenger)
+Old Grumbrand heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Serai-Lun heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Old Grumbrand heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Old Grumbrand heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Serai-Lun heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Tesser Vane heads for the rock at (-92, 141): now at height 1 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+capture 23-climbed-height-1.jpg: OK
+Old Grumbrand heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Old Grumbrand heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Old Grumbrand heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+Old Grumbrand heads for the rock at (-53, 98): now at height 0 (true); forecast height_advantage_steps=0 vs Gnaal Rift-Scavenger
+seen height: height_advantage_steps=1 (Tesser Vane vs Gnaal Rift-Scavenger)
+Defining Strike on Gnaal Rift-Scavenger (vanguard): the hand that holds it; forecast { "allowed": true, "blocked_by": &"", "nearest_unblock": {  }, "message": "", "action_id": &"definition", "weakness_id": &"gnaal-rift-scavenger/disarm", "weakness_name": "the hand that holds it", "damage": 13, "damage_on_hit": 13, "ap_cost": 3, "chance": 51.0, "effect_id": &"disarm", "effect_parameters": { "attack_delta": -2.0, "disarmed": true }, "resolution": { "allowed": true, "direct_damage_en
+capture 24-vanguard-defining-strike-offered.jpg: OK
+Defining Strike result: { "fight": "vanguard", "target": "Gnaal Rift-Scavenger", "weakness": "gnaal-rift-scavenger/disarm", "used": true, "hp": "18 -> 18", "balance": "-16 -> 9" }
+capture 25-vanguard-defining-strike.jpg: OK
+no spell card could land for Old Grumbrand this turn (offered: kindle)
+no cell card could land for Old Grumbrand this turn (offered: firebreak, crown-of-embers, witness-light, noonday-revelation, turning-tide, great-confluence, sentence-of-ash, verdict-by-fire, term-of-daylight, noon-contract, wash-the-gears, floodgate, shroud, eclipse-procession, eclipse-feast)
+spell cast: Tesser Vane cast Kindle at Gnaal Rift-Scavenger; tiles now: none
+capture 26-spell-cast.jpg: OK
+spell cast: Tesser Vane cast Kindle at Gnaal Rift-Scavenger; tiles now: none
+capture 27-spell-cast.jpg: OK
+spell cast: Tesser Vane cast Kindle at Gnaal Rift-Scavenger; tiles now: none
+capture 28-spell-cast.jpg: OK
+no spell card could land for Serai-Lun this turn (offered: kindle)
+no cell card could land for Serai-Lun this turn (offered: firebreak, crown-of-embers, witness-light, noonday-revelation, turning-tide, great-confluence, sentence-of-ash, verdict-by-fire, term-of-daylight, noon-contract, wash-the-gears, floodgate, shroud, eclipse-procession, eclipse-feast)
+spell cast: Tesser Vane cast Kindle at Gnaal Breach-Hound; tiles now: none
+capture 29-spell-cast.jpg: OK
+no cell card could land for Old Grumbrand this turn (offered: firebreak, crown-of-embers, witness-light, noonday-revelation, turning-tide, great-confluence, sentence-of-ash, verdict-by-fire, term-of-daylight, noon-contract, wash-the-gears, floodgate, shroud, eclipse-procession, eclipse-feast)
+cell cast: Tesser Vane cast Crown of Embers at [{ "x": -92, "y": 140 }, { "x": -93, "y": 141 }, { "x": -92, "y": 141 }]; tiles now: none
+capture 30-cell-cast.jpg: OK
+cell cast: Tesser Vane cast Witness Light at [{ "x": -92, "y": 140 }]; tiles now: none
+capture 31-cell-cast.jpg: OK
+tile: Serai-Lun's tile charged khash x1
+cell cast: Serai-Lun cast Turning Tide at [{ "x": -92, "y": 140 }]; tiles now: Serai-Lun's tile charged khash x1
+capture 32-cell-cast.jpg: OK
+vanguard fight ended: VICTORY after 21 autoplay steps
+capture 33-vanguard-ended.jpg: OK
+capture 34-spoils.jpg: OK
+walked up to MusteredDead: the fight opened
+capture 35-bloodbellow-fight.jpg: OK
+seen routes: muster routes on the bar: release=true speak=true
+seen route-speak-muster-name-lock: speak-muster-name: { "allowed": false, "blocked_by": &"balance", "nearest_unblock": { "type": &"balance_range", "minimum": 50, "maximum": 100 }, "message": "Requires Order +50 and 3 Soul to break the binding." }
+seen route-release-bound-soldier-lock: release-bound-soldier: { "allowed": false, "blocked_by": &"enemy_rounds", "nearest_unblock": { "type": &"enemy_rounds", "minimum": 1, "delta": 1 }, "message": "Survive one enemy round, then hold Balance between -20 and +20." }
+capture 36-muster-routes.jpg: OK
+combat speech release-bound-soldier at Balance 0 after 1 enemy round(s): used=true
+capture 37-combat-speech.jpg: OK
+bloodbellow fight ended: VICTORY after 0 autoplay steps
+capture 38-bloodbellow-ended.jpg: OK
+capture 39-spoils.jpg: OK
+Bloodbellow outcome: released; dorthkor_muster_outcome=released
+combat events: { &"battle_started": 3, &"turn_started": 40, &"action_resolved": 60, &"measure_started": 9, &"blinded_applied": 1, &"enemy_turn_started": 17, &"imposition_expired": 1, &"deferred_queued": 1, &"deferred_effect_fired": 1, &"battle_finished": 3, &"weather_applied": 7, &"balance_changed": 21, &"burning_applied": 2, &"burn_tick": 1, &"injury_applied": 1, &"aftertone_consumed": 1, &"balance_band_changed": 3 }
+took ReturnToDom to starting_town.tscn
+used TownHallEntrance into town_hall.tscn
+hadrik-vale: choose '"How is the restored witness recorded?"' of ["\"How is the restored witness recorded?\"", "\"Close the drawer.\""]
+capture 40-hadrik-readback-choice.jpg: OK
+Hadrik's read-back: The restored name remains on every gate copy, marked WITNESS rather than MISSING. (all lines: ["The restored name remains on every gate copy, marked WITNESS rather than MISSING."])
+used ExitDoor into starting_town.tscn
+capture 41-before-save.jpg: OK
+save: 'Saved to slot 1.'
+capture 42-saved.jpg: OK
+load slot: 'Slot 1 — Dom · 1m' disabled=false
+capture 43-load-screen.jpg: OK
+capture 44-after-load.jpg: OK
+state before save: { "scene": "res://world/starting_town.tscn", "position": "(2400, 1188)", "party": "Tesser Vane 21/30, Serai-Lun 30/30, Old Grumbrand 38/38", "gp": 250, "register": "restore-the-entry", "muster": "released", "rennen": "6.0", "renown": "9.0", "gauge": "23.0", "objective": "RETURN" }
+state after load: { "scene": "res://world/starting_town.tscn", "position": "(2400, 1188)", "party": "Tesser Vane 21/30, Serai-Lun 30/30, Old Grumbrand 38/38", "gp": 250, "register": "restore-the-entry", "muster": "released", "rennen": "6.0", "renown": "9.0", "gauge": "23.0", "objective": "RETURN" }
+MarshalCoiljaw: choose '"I held the Gauge at center and released the soldier inside."' of ["\"I held the Gauge at center and released the soldier inside.\"", "\"Nothing yet.\""]
+capture 45-coiljaw-report-choice.jpg: OK
+MarshalCoiljaw: choose '"How will the roll record the muster?"' of ["\"How will the roll record the muster?\"", "[IRON-COMPANIES] | SOUL −8 | \"The demons are the immediate threat. Fortify the road first.\"", "[IRONBRAND-SENTINELS] | SOUL −8 | \"The dead knew a living muster. The Sentinels must take command.\"", "[EQUILIBRIUM] | SOUL −8 | \"Split the Companies. Neither front is a feint.\" | Soul 40 needed — you have 23.", "\"Nothing yet.\""]
+MarshalCoiljaw: choose '[IRON-COMPANIES] | SOUL −8 | "The demons are the immediate threat. Fortify the road first."' of ["\"How will the roll record the muster?\"", "[IRON-COMPANIES] | SOUL −8 | \"The demons are the immediate threat. Fortify the road first.\"", "[IRONBRAND-SENTINELS] | SOUL −8 | \"The dead knew a living muster. The Sentinels must take command.\"", "[EQUILIBRIUM] | SOUL −8 | \"Split the Companies. Neither front is a feint.\" | Soul 40 needed — you have 23.", "\"Nothing yet.\""]
+Coiljaw's report and ruling: ["Right priority. Not the whole truth—but the wall deals with what reaches it first. The Companies march tonight."]
+capture 46-chapter-complete.jpg: OK
+title after the rollover: MOCK NG+  ·  New Game starts over carrying 18 style points and Chapter One's completion.
+capture 47-title-armed.jpg: OK
+capture 48-title.jpg: OK
+chargen: 1 roll(s) of RANDOMIZE ALL, wintervast-rimewalker background, Undertone 60
+capture 49-chargen-origin.jpg: OK
+capture 50-chargen-randomized.jpg: OK
+capture 51-intro.jpg: OK
+protagonist: Tesser Vane; check skills: beastbond 40, sway 29, undertone 60, slip 21, recall 52, sounding 40, unweave 32, varum 24, strain 16, wayfinding 40
+capture 52-lower-trial-hall.jpg: OK
+EntranceAide: choose '[UNDERTONE] | 60% | "Read the trial's intent and ask to pass."' of ["[UNDERTONE] | 60% | \"Read the trial\'s intent and ask to pass.\"", "\"I will take the trial.\""]
+capture 53-trial-aide-choice.jpg: OK
+TrialKeeper: choose '"Fight me, then."' of ["[SWAY] | \"No blood is needed; yielding proves the same lesson.\" | Sway 40 needed — you have 29.", "\"Fight me, then.\"", "\"I need a moment.\""]
+capture 54-trial-keeper-choice.jpg: OK
+capture 55-trial-keeper-fight.jpg: OK
+trial-keeper fight ended: VICTORY after 6 autoplay steps
+capture 56-trial-keeper-ended.jpg: OK
+capture 57-spoils.jpg: OK
+took ExitToDom to starting_town.tscn
+NG+ active: true; block { "style_points": 18, "purchased_carry_overs": [], "completion_metadata": { "chapter_completions": 1, "mock": true } }
+MarshalCoiljaw: choose '"You gave me this commission once before."' of ["\"You gave me this commission once before.\"", "\"I need a company before I take the road.\"", "\"Nothing yet.\""]
+capture 58-coiljaw-echo-choice.jpg: OK
+MarshalCoiljaw: choose '"Nothing yet."' of ["\"You gave me this commission once before.\"", "\"I need a company before I take the road.\"", "\"Nothing yet.\""]
+used TownHallEntrance into town_hall.tscn
+hadrik-vale: choose '"Close the drawer."' of ["\"Reconstruct the rainbound register.\"", "\"Close the drawer.\""]
+capture 59-hadrik-echo-choice.jpg: OK
+Hadrik's NG+ echo: NOT offered (hub: ["\"Reconstruct the rainbound register.\"", "\"Close the drawer.\""])
+ITEM 1 Explore Dom and form the company: Dom walked (Trial Hall exit, Four Arms door and counter); company formed: Tesser Vane, Serai-Lun, Old Grumbrand
+ITEM 2 Complete one visible dialogue skill check: EntranceAide UNDERTONE check '[UNDERTONE] | 41% | "Read the trial's intent and ask to pass."', failed
+ITEM 3 Resolve a consequence-bearing side thread and observe a later read-back: Rain in the Register in the Town Hall, ruled restore-the-entry; standing moved: rennen 0.0 -> 6.0; notices: ["RAIN IN THE REGISTER — Return to Hadrik Vale and rule on the disputed entry.", "WORD OF YOU SPREADS — Restored a storm-damaged witness entry to the Rennen road register"]. After the Dorthkor Road fights, Hadrik reads it back: 'The restored name remains on every gate copy, marked WITNESS rather than MISSING.'
+ITEM 4 One full tactical encounter: CT, grid, elevation/facing, Defining Strike, Balance/weather, combat speech, tile charge/residue/detonation: CT: turn order by charge_time_scheduler.gd | elevation: height_advantage_steps=1 (Tesser Vane vs Gnaal Rift-Scavenger) | facing: front, side, back | Defining Strike: { "fight": "vanguard", "target": "Gnaal Rift-Scavenger", "weakness": "gnaal-rift-scavenger/disarm", "used": true, "hp": "18 -> 18", "balance": "-16 -> 9" } | Balance/weather: Balance 0 at Tesser Vane's first turn; weather { "element_id": "tham", "weather_hush": false, "ticks_since_application": 15, "total_ticks": 15, "measures_applied": 0 }; 21 balance events | combat speech: Bloodbellow released | tile charge/residue: Serai-Lun's tile charged khash x1 | detonation: not produced
+ITEM 5 A blocked cast whose FR-606 refusal names the system and unblock condition: Second Breath for Tesser Vane: blocked_by=no_effect, 'Serai-Lun has no Breath to restore.', nearest unblock { "type": &"breath_room" }
+ITEM 6 Save and load; compare the visible state: slot 1 saved and loaded through the title; 10 visible fields match (scene, position, party, gp, register, muster, rennen, renown, gauge, objective)
+ITEM 7 Inspect the mock NG+ rollover and visible carry-over: chapter complete -> Begin Mock NG+ -> title 'MOCK NG+  ·  New Game starts over carrying 18 style points and Chapter One's completion.' -> new game with NG+ active=true; Coiljaw: 'You gave me this commission once before.' -> 'Nothing is what the road-drum said. I already know how that sounds.'. Hadrik's echo line: NOT offered (hub: ["\"Reconstruct the rainbound register.\"", "\"Close the drawer.\""])
+SLICE-RUN: ok
+ERROR: Texture with GL ID of 51: leaked 1572861 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:82)
+ERROR: Texture with GL ID of 270: leaked 349524 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:82)
+ERROR: Texture with GL ID of 277: leaked 349524 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:82)
+ERROR: Texture with GL ID of 594: leaked 1572861 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:82)
+WARNING: 5946 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 66 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+ERROR: 4 RID allocations of type 'N5GLES37TextureE' were leaked at exit.
