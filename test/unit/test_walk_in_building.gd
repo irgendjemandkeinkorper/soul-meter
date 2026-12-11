@@ -210,6 +210,24 @@ func test_the_look_follows_the_party_room_by_room() -> void:
 	map.free()
 
 
+## Owner item 70 (2026-12-11): only the party ghosts a building. A resident standing behind it,
+## under the roof's silhouette, leaves the roof on.
+func test_a_resident_behind_the_building_does_not_ghost_it() -> void:
+	var map := await _map(SHOP, 0)
+	var building: WalkInBuilding = map.get_node("Building")
+	var walker: Node2D = map.get_node("Walker")
+	var roof := building.get_node("Roof") as Sprite2D
+	walker.position = Vector2(-4000, -4000)
+	var resident := Node2D.new()
+	resident.add_to_group(&"generated_townsfolk")
+	map.add_child(resident)
+	resident.global_position = building.to_global(building.corner(0, 0) - Vector2(0, 40))
+	await _settle()
+	assert_int(building.current_look()).is_equal(WalkInBuilding.Look.OUTSIDE)
+	assert_float(roof.modulate.a).is_equal_approx(1.0, 0.01)
+	map.free()
+
+
 ## A shop's vendor stands on its vendor cell, behind the counter, and trades across it.
 func test_a_vendor_keeps_shop_behind_the_counter() -> void:
 	var map := await _map(SHOP, 0, PackedStringArray(["ford-chandlery"]), Vector2i(2, 2))

@@ -161,6 +161,21 @@ func test_a_level_gained_is_announced_and_a_perk_level_says_so() -> void:
 	assert_int(notices.pending_notice_count()).is_equal(0)
 
 
+## Owner item 73d: a milestone level is announced like any other level, for the active party.
+func test_a_milestone_level_is_announced_for_the_party() -> void:
+	var notices: ConsequenceNoticesScript = _notices()
+	var member := PartyMember.new()
+	member.id = "gdunit-vex"
+	member.display_name = "Vex"
+	GameState.set_party([member] as Array[PartyMember])
+
+	GameState.milestone_level_granted.emit(&"gdunit_milestone", {"gdunit-vex": 3, "gdunit-bench": 4})
+
+	assert_array(notices.visible_notice_texts()).contains_exactly([
+		"VEX REACHES LEVEL 3 — skill points to spend",
+	])
+
+
 func test_an_award_without_a_level_says_nothing() -> void:
 	var notices: ConsequenceNoticesScript = _notices()
 

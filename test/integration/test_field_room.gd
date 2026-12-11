@@ -112,7 +112,9 @@ func test_player_moves_right_when_holding_move_right() -> void:
 	var start_center: Vector2 = _grid_center(runner, player.global_position)
 
 	assert_object(followers).is_not_null()
-	assert_vector(followers.trail_target_for(0)).is_equal(start_center)
+	# Owner item 71: a companion still stacked on the hero's cell stands on the hero itself.
+	assert_vector(followers.trail_target_for(0)).is_equal(player.global_position)
+	assert_bool(start_center.distance_to(player.global_position) <= 64.0).is_true()
 
 	runner.simulate_action_press("move_right")
 	await runner.simulate_frames(30)

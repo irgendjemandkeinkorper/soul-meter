@@ -108,8 +108,12 @@ func test_party_followers_spawn_on_the_shared_grid_cell_center() -> void:
 	# The shared grid's cell: a hex on hexes (hex slice H3b).
 	var grid := (runner.find_child("FieldMap", true, false) as FieldMap).iso_grid()
 	var player_center: Vector2 = grid.cell_to_world(grid.world_to_cell(player.global_position))
-	assert_vector(manager.trail_target_for(0)).is_equal(player_center)
-	assert_vector(manager.followers()[0].global_position).is_equal(player_center)
+	# Still on the hero's own cell: the companion stands on the hero (owner item 71).
+	assert_vector(manager.trail_target_for(0)).is_equal(player.global_position)
+	assert_vector(manager.followers()[0].global_position).is_equal(player.global_position)
+	assert_bool(
+		grid.world_to_cell(manager.followers()[0].global_position) == grid.world_to_cell(player_center)
+	).is_true()
 	var follower_node: Node = manager.followers()[0]
 	assert_bool(follower_node is CollisionObject2D).is_false()
 

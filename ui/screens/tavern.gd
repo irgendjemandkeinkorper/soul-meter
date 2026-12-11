@@ -20,6 +20,7 @@ var _candidates: Array[PartyMember] = []
 var _row_portraits: Array[TextureRect] = []
 var _confirm_btn: Button
 var _hint_lbl: Label
+var _rest_btn: Button
 
 var _focused_member: PartyMember
 var _detail_portrait: TextureRect
@@ -127,6 +128,12 @@ func _build() -> void:
 	)
 	_confirm_btn.theme_type_variation = "BronzeButton"
 	_update_hint()
+
+	# Owner item 56 (b): the inn rest. DRAFT label; PROVISIONAL price (GameState).
+	_rest_btn = _menu_button(
+		vbox, "Rest the Night — %d gp" % GameState.INN_REST_PRICE_GP, _on_rest
+	)
+	_update_rest()
 
 	_add_back_button(vbox, "Leave without choosing")
 	var back_btn := vbox.get_child(-1) as Button
@@ -332,6 +339,24 @@ func _on_create_recruit() -> void:
 	var screen := UIManager.open(load("res://ui/screens/character_creation.tscn")) as CharacterCreationScreen
 	if screen != null:
 		screen.mode = CharacterCreationScreen.Mode.RECRUIT
+
+
+func _on_rest() -> void:
+	if GameState.rest_at_inn():
+		if _focused_member != null:
+			_focus_member(_focused_member, false)
+	_update_rest()
+
+
+func _update_rest() -> void:
+	if _rest_btn == null:
+		return
+	var needed := GameState.party_needs_rest()
+	_rest_btn.disabled = not needed or not GameState.can_afford(GameState.INN_REST_PRICE_GP)
+	_rest_btn.tooltip_text = (
+		"Everyone wakes at full health and Breath. Injuries still need treatment."
+		if needed else "No one needs the rest."
+	)
 
 
 func _on_confirm() -> void:

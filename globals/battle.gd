@@ -1476,6 +1476,16 @@ func _finish(state: BattleResult.State, outcome_id: StringName) -> void:
 		for member in GameState.party:
 			member.hp = maxi(1, ceili(member.max_hp * 0.5))
 		GameState.party_changed.emit()
+	elif state == BattleResult.State.VICTORY:
+		# Owner item 56 (a), 2026-12-11: a member downed in a won fight gets up at 1 HP, as SR8's
+		# "injuries only" reads, instead of starting every later fight down. Injuries persist.
+		var stood := false
+		for member in GameState.party:
+			if member.hp <= 0:
+				member.hp = 1
+				stood = true
+		if stood:
+			GameState.party_changed.emit()
 	var result := BattleResult.new()
 	result.state = state
 	result.encounter_id = encounter_id
