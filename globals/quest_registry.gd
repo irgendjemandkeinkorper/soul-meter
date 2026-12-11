@@ -1061,6 +1061,47 @@ func debug_force_complete(quest: Quest) -> bool:
 	return is_done(quest)
 
 
+## Owner item 67 (b), 2026-12-11: a side-quest giver accepts "the accounts agree" only once the
+## player has heard every authored participant. Talking to a participant records it as a save
+## flag, per actor: a participant's account is the same whichever quest asks for it.
+const HEARD_FLAG_PREFIX := "heard_participant_"
+
+
+## Called when the player opens a conversation with `actor_id`. Records only side-quest
+## participants, so the save does not collect a flag per townsperson.
+func note_spoken_with(actor_id: String) -> void:
+	if actor_id.is_empty():
+		return
+	var flag := HEARD_FLAG_PREFIX + actor_id
+	if GameState.flag_is_true(flag):
+		return
+	for quest: DomSideQuest in _registered_side_quests():
+		if quest.participant_actor_ids.has(actor_id) and quest.giver_actor_id != actor_id:
+			GameState.set_flag(flag, true)
+			return
+
+
+## Whether the player has heard every participant of `quest` other than its giver.
+func participants_heard(quest: DomSideQuest) -> bool:
+	if quest == null:
+		return false
+	for actor_id: String in quest.participant_actor_ids:
+		if actor_id != quest.giver_actor_id and not GameState.flag_is_true(HEARD_FLAG_PREFIX + actor_id):
+			return false
+	return true
+
+
+## The participants of `quest` the player has not heard yet, for a giver's "who is left" line.
+func participants_unheard(quest: DomSideQuest) -> PackedStringArray:
+	var unheard := PackedStringArray()
+	if quest == null:
+		return unheard
+	for actor_id: String in quest.participant_actor_ids:
+		if actor_id != quest.giver_actor_id and not GameState.flag_is_true(HEARD_FLAG_PREFIX + actor_id):
+			unheard.append(actor_id)
+	return unheard
+
+
 func side_quest_for_giver(actor_id: String) -> DomSideQuest:
 	for quest: DomSideQuest in _registered_side_quests():
 		if quest.giver_actor_id == actor_id:
