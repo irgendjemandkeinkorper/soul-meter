@@ -13,6 +13,9 @@ var _ground: TileMapLayer
 ## snapshot builds fresh ones). tile_at() hands out copies.
 var _tiles: Dictionary = {}
 var _tiles_source: Array = []  ## the payload array _tiles was read from; same array, same tiles
+## #663: marked-cell fills waiting to be drawn as one triangle array (see `_queue_tint()`).
+var _tint_points := PackedVector2Array()
+var _tint_colors := PackedColorArray()
 ## StringName -> the snapshot's actor row, by reference (read-only here; each snapshot builds
 ## fresh rows).
 var _actors: Dictionary = {}
@@ -1208,29 +1211,32 @@ func _draw() -> void:
 		var tile: Dictionary = _tiles[cell]
 		var diamond := _cell_shape(cell)
 		if _range_visible and _reachable.has(cell):
-			draw_colored_polygon(diamond, Color(DS.TILE_SELECT_RIM, 0.12))
+			_queue_tint(diamond, Color(DS.TILE_SELECT_RIM, 0.12))
 		if _shroud_cells.has(cell):
-			draw_colored_polygon(diamond, Color(0.22, 0.16, 0.36, 0.30))
+			_queue_tint(diamond, Color(0.22, 0.16, 0.36, 0.30))
 		if _light_cells.has(cell):
-			draw_colored_polygon(diamond, Color(1.0, 0.94, 0.70, 0.22))
+			_queue_tint(diamond, Color(1.0, 0.94, 0.70, 0.22))
 		if _fire_cells.has(cell):
-			draw_colored_polygon(diamond, Color(0.94, 0.42, 0.16, 0.34))
+			_queue_tint(diamond, Color(0.94, 0.42, 0.16, 0.34))
 		elif _mark_cells.has(cell):
-			draw_colored_polygon(diamond, Color(0.94, 0.42, 0.16, 0.14))
+			_queue_tint(diamond, Color(0.94, 0.42, 0.16, 0.14))
 		var charge := int(tile.get("charge_level", 0))
 		if charge > 0:
 			var element_color := Color(str(tile.get("element_color", DS.MOTE_3.to_html())))
-			draw_colored_polygon(diamond, DS.charge_tint(element_color, charge))
+			_queue_tint(diamond, DS.charge_tint(element_color, charge))
 		if _approach_path.has(cell):
 			var walk_tint := DS.TILE_SELECT_RIM if _approach_affordable else DS.CINDER_3
-			draw_colored_polygon(diamond, Color(walk_tint, 0.26))
+			_queue_tint(diamond, Color(walk_tint, 0.26))
 			if cell == _approach_path.back():
 				var rim := diamond.duplicate()
 				rim.append(rim[0])
+				_flush_tints()
 				draw_polyline(rim, walk_tint, 2.0)
 		if cell == _selected or cell == _hovered:
 			diamond.append(diamond[0])
+			_flush_tints()
 			draw_polyline(diamond, DS.TILE_SELECT_RIM, 2.0)
+	_flush_tints()
 	_draw_reach_ring()
 	# #281 G2: everything attached to a combatant is drawn at its body, so it travels with a
 	# move slide or lunge instead of waiting at the destination cell.
@@ -1260,6 +1266,29 @@ func _draw() -> void:
 			for index: int in diamond.size():
 				diamond[index] += shift
 			draw_polyline(diamond, DS.BRONZE_3 if id == _active_id else DS.CINDER_3, 3.0)
+
+
+## #663: a marked cell's fill, queued as fan triangles; `_flush_tints()` draws everything queued as
+## one triangle array, in the order queued, so the pixels match one `draw_colored_polygon` per
+## cell. A polygon never batches: a reach range of 317 cells cost 317 draw calls on every frame.
+## Cell shapes are convex (diamonds and hexes), so a fan from the first corner covers each.
+func _queue_tint(shape: PackedVector2Array, color: Color) -> void:
+	for index: int in range(1, shape.size() - 1):
+		_tint_points.append_array([shape[0], shape[index], shape[index + 1]])
+		_tint_colors.append_array([color, color, color])
+
+
+## Draws the queued fills. Called before anything that must sit above them (a rim) and at the end.
+func _flush_tints() -> void:
+	if _tint_points.is_empty():
+		return
+	var indices := PackedInt32Array()
+	indices.resize(_tint_points.size())
+	for index: int in indices.size():
+		indices[index] = index
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, _tint_points, _tint_colors)
+	_tint_points = PackedVector2Array()
+	_tint_colors = PackedColorArray()
 
 
 ## Hex slice H3: the armed command's reach around the acting unit, on the player's turn.
