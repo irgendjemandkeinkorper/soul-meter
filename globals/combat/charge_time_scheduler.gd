@@ -449,6 +449,23 @@ func delay(actor: BattleActor, ct: int) -> Dictionary:
 	return _allowed({"charge": int(_charge[key])})
 
 
+func can_hasten(actor: BattleActor) -> Dictionary:
+	if actor == null or not _seat_of.has(_key(actor)):
+		return _blocked(&"not_participating", "There is no seated combatant to hasten.", {})
+	return _allowed({"charge": int(_charge[_key(actor)])})
+
+
+func hasten(actor: BattleActor, ct: int) -> Dictionary:
+	var gate := can_hasten(actor)
+	if not bool(gate.get("allowed", false)):
+		return gate
+	if ct <= 0:
+		return _blocked(&"no_hasten", "A hasten must be positive.", {})
+	var key := _key(actor)
+	_charge[key] = int(_charge[key]) + ct
+	return _allowed({"charge": int(_charge[key])})
+
+
 func remove_participant(actor: BattleActor) -> void:
 	var key := _key(actor)
 	if not _seat_of.has(key):

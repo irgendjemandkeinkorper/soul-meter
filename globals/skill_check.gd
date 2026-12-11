@@ -65,9 +65,12 @@ func preview(
 	var tier_name := _normalize_tier(str(subject.skill_tiers.get(normalized_skill, "untrained")))
 	var tier_bonus := float(TIER_BONUS.get(tier_name, 0.0))
 	var advancement_percent := float(subject.skill_percentages.get(normalized_skill, 0.0))
+	# Ancestry Blood (owner item 53): a people's canon check modifier, e.g. Ghorr −10 on
+	# Alacrity checks.
+	var ancestry_modifier := AncestryKits.check_modifier(subject, attribute_name)
 	return clampf(
 		attribute_value * PERCENT_PER_ATTRIBUTE_POINT + tier_bonus + advancement_percent + situational_modifiers
-			+ karma_bonus(normalized_skill),
+			+ karma_bonus(normalized_skill) + ancestry_modifier,
 		0.0,
 		MAX_EFFECTIVE_PERCENT
 	)

@@ -208,12 +208,13 @@ static func from_dict(data: Dictionary) -> PartyMember:
 		member.ancestry_id = str(data.get("ancestry_id", ""))
 		member.culture_id = str(data.get("culture_id", ""))
 	else:
-		# A member saved before the kits: read the people out of `race`, and give it the
-		# Blood skill its people now starts Trained (it never lowers a held tier).
+		# A member saved before the kits: read the people out of `race`.
 		var inferred := AncestryKits.infer_from_race(member.race)
 		member.ancestry_id = str(inferred["ancestry_id"])
 		member.culture_id = str(inferred["culture_id"])
-		AncestryKits.apply_blood(member)
+	# The Blood skill its people starts Trained. A member saved before its people had a kit (a
+	# companion saved before 2026-12-06) gains it here; it never lowers a held tier.
+	AncestryKits.apply_blood(member)
 	if data.has("shelved_years"):
 		member.shelved_years = maxi(int(data.get("shelved_years", 0)), 0)
 	else:

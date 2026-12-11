@@ -40,11 +40,14 @@ func test_a_culture_overrides_its_peoples_row() -> void:
 	assert_bool(AncestryKits.kit_for("kes-reth", "ash-bound").has("cultures")).is_false()
 
 
-func test_only_the_five_chapter_one_peoples_have_a_kit() -> void:
+func test_the_chapter_one_peoples_and_companions_have_a_kit_and_no_one_else() -> void:
 	for entry: Dictionary in ChargenData.ANCESTRIES:
 		assert_dict(AncestryKits.kit_for(str(entry["id"]))).is_not_empty()
-	# The other fifteen stay PROPOSAL until item 53 rules them.
-	for unratified: String in ["ghorr", "orthos", "snarlin", "dragons", "giants"]:
+	# The Chapter 1 companions' peoples, ratified 2026-12-06.
+	for companion: String in ["ghorr", "orthos", "snarlin"]:
+		assert_dict(AncestryKits.kit_for(companion)).is_not_empty()
+	# The other twelve stay PROPOSAL until item 53 rules them.
+	for unratified: String in ["fiel", "shimari", "lunari", "dragons", "giants"]:
 		assert_dict(AncestryKits.kit_for(unratified)).is_empty()
 
 
@@ -106,7 +109,7 @@ func test_inheritance_lines_name_every_part_and_follow_the_culture() -> void:
 	assert_str(str(AncestryKits.inheritance_lines("vael", "keepers")[3]["name"])).is_equal("+10 Hospice Chain")
 	assert_str(str(AncestryKits.inheritance_lines("vael", "marchers")[3]["name"])).is_equal("+10 Solar Legature")
 	assert_str(str(AncestryKits.inheritance_lines("vael", "keepers")[1]["name"])).is_equal("+1 skill point")
-	assert_array(AncestryKits.inheritance_lines("ghorr")).is_empty()
+	assert_array(AncestryKits.inheritance_lines("fiel")).is_empty()
 
 
 func test_every_kin_faction_has_a_display_name() -> void:
@@ -202,10 +205,10 @@ func test_the_authored_recruits_carry_their_people() -> void:
 	var grumbrand: PartyMember = by_id["old-grumbrand"]
 	assert_str(grumbrand.ancestry_id).is_equal("kaan")
 	assert_str(str(grumbrand.skill_tiers.get("brace", ""))).is_equal("trained")
-	# Wyneth is Ghorr: an ancestry id and, until item 53 rules the Ghorr kit, no kit.
+	# Wyneth is Ghorr: the kit ratified 2026-12-06 (test_companion_kits.gd covers it).
 	var wyneth: PartyMember = by_id["wyneth-hallow-tide"]
 	assert_str(wyneth.ancestry_id).is_equal("ghorr")
-	assert_dict(AncestryKits.member_kit(wyneth)).is_empty()
+	assert_str(str(wyneth.skill_tiers.get("strain", ""))).is_equal("trained")
 
 
 # ─── Kin ────────────────────────────────────────────────────────────────────

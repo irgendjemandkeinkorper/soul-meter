@@ -13,6 +13,7 @@ const COMMAND_ICON := "res://assets/icons/png/64/commands/%s.png"
 const SIGNATURE_GLYPHS := {
 	&"noles_tense": "paradox", &"settle": "guard", &"greed_for_truth": "definition",
 	&"palm_to_soil": "tactical-data", &"mirrored_scars": "stabilize", &"cinder_ink": "focus",
+	&"hold_the_door": "guard", &"double_tap": "end-turn", &"another_face": "withdraw",
 }
 
 
