@@ -120,6 +120,28 @@ func _forecast_and_cast(controller: CombatController) -> Dictionary:
 	return committed
 
 
+## The spell cards are ATTACK-kind with `spell`; their tile writes land like the Cast seam's.
+func test_a_spell_card_leaves_residue_and_spends_the_charge_it_detonates() -> void:
+	var controller := _battle(&"khash")
+	var caster := controller.allies[0]
+	var source := controller.tile_state_at(Vector2i.ZERO)
+	var target := controller.tile_state_at(Vector2i(1, 0))
+	target.apply_residue(CombatController._clash_of(&"khash"))
+	var outcome := controller.submit_action(&"kindle", controller.enemies[0], {"seed": 1})
+	assert_bool(bool(outcome.get("allowed", false))).override_failure_message(str(outcome.get("message", ""))).is_true()
+	assert_int(caster.breath).is_equal(7)
+	assert_int(source.charge_level).override_failure_message("Kindle left no residue").is_equal(1)
+	assert_int(target.charge_level).override_failure_message("a detonated charge was not spent").is_equal(0)
+
+
+func test_a_weapon_attack_still_writes_no_tile() -> void:
+	var controller := _battle(&"khash")
+	var source := controller.tile_state_at(Vector2i.ZERO)
+	var outcome := controller.submit_action(&"strike", controller.enemies[0], {"seed": 1})
+	assert_bool(bool(outcome.get("allowed", false))).override_failure_message(str(outcome.get("message", ""))).is_true()
+	assert_int(source.charge_level).is_equal(0)
+
+
 func _battle(element: StringName, charge_time: bool = false, patron: String = "") -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
 	rules.use_charge_time = charge_time

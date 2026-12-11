@@ -100,6 +100,7 @@ func test_dock_plate_and_ct_strip_follow_the_presented_enemy_phase() -> void:
 	var checked := false
 	for _attempt: int in 12:
 		await _until_presented(stage)
+		await _until_enemy_turns_taken()
 		if Battle.ended:
 			break
 		if Battle.controller.state != CombatController.State.ALLY_TURN:
@@ -107,6 +108,8 @@ func test_dock_plate_and_ct_strip_follow_the_presented_enemy_phase() -> void:
 			continue
 		var hp_before := ally.hp
 		Battle.controller.end_turn()
+		# A paced enemy phase lands over frames (#175); the hit is in once it has resolved.
+		await _until_enemy_turns_taken()
 		if ally.hp == hp_before or Battle.ended:
 			continue
 		await get_tree().process_frame
@@ -145,6 +148,7 @@ func test_encounter_resolved_waits_for_the_presented_finishing_blow() -> void:
 	foe.hp = 1
 	for _attempt: int in 12:
 		await _until_presented(stage)
+		await _until_enemy_turns_taken()
 		if Battle.ended:
 			break
 		if Battle.controller.state != CombatController.State.ALLY_TURN:
@@ -224,6 +228,14 @@ func _party_hp_text(bar: CombatBar, ally: BattleActor) -> String:
 	var entries := (bar.get("_party_box") as Node).get_children()
 	var entry := entries[Battle.allies.find(ally)] as Node
 	return (entry.get_node("HPRow/HP") as Label).text
+
+
+## Enemy turns spread over frames (#175): waits until every pending one has resolved.
+func _until_enemy_turns_taken(limit_frames: int = 600) -> void:
+	for _frame: int in limit_frames:
+		if not Battle.enemy_turns_pending():
+			return
+		await get_tree().process_frame
 
 
 ## FR-904 (#681's probe): the party rows are refreshed in place, not rebuilt, while the company

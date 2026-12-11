@@ -9,7 +9,6 @@ display_name = "Sacred Clarity"
 kind = 5
 verb = 3
 ap_cost = 1
-ct_cost = 1
 target_profile = &"ranged"
 player_available = true
 class_resource_action = &"sacred_clarity"

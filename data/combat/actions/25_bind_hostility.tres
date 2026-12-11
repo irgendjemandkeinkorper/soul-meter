@@ -9,7 +9,6 @@ display_name = "Bind Hostility"
 kind = 5
 verb = 3
 ap_cost = 2
-ct_cost = 2
 target_profile = &"melee"
 player_available = true
 class_resource_action = &"bind_hostility"

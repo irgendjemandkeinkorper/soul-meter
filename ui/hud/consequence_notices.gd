@@ -33,6 +33,9 @@ func _ready() -> void:
 	var xp_handler := Callable(self, "_on_xp_awarded")
 	if not GameState.xp_awarded.is_connected(xp_handler):
 		GameState.xp_awarded.connect(xp_handler)
+	var milestone_handler := Callable(self, "_on_milestone_level_granted")
+	if not GameState.milestone_level_granted.is_connected(milestone_handler):
+		GameState.milestone_level_granted.connect(milestone_handler)
 	var taken_up_handler := Callable(self, "_on_quest_taken_up")
 	if not QuestRegistry.quest_taken_up.is_connected(taken_up_handler):
 		QuestRegistry.quest_taken_up.connect(taken_up_handler)
@@ -55,6 +58,9 @@ func _exit_tree() -> void:
 	var xp_handler := Callable(self, "_on_xp_awarded")
 	if GameState.xp_awarded.is_connected(xp_handler):
 		GameState.xp_awarded.disconnect(xp_handler)
+	var milestone_handler := Callable(self, "_on_milestone_level_granted")
+	if GameState.milestone_level_granted.is_connected(milestone_handler):
+		GameState.milestone_level_granted.disconnect(milestone_handler)
 	var taken_up_handler := Callable(self, "_on_quest_taken_up")
 	if QuestRegistry.quest_taken_up.is_connected(taken_up_handler):
 		QuestRegistry.quest_taken_up.disconnect(taken_up_handler)
@@ -133,15 +139,24 @@ func _on_hollowing_state_changed(active: bool) -> void:
 ## because the pick is manual (`PerkCatalog.pick()` from the sheet).
 func _on_xp_awarded(_amount: int, _cause: String, levels_gained: Dictionary) -> void:
 	for member_id: Variant in levels_gained:
-		var level := int(levels_gained[member_id])
-		var hint := (
-			"a perk awaits on the sheet"
-			if PerkCatalog.PICK_LEVELS.has(level)
-			else "skill points to spend"
-		)
-		_enqueue(
-			"%s REACHES LEVEL %d — %s" % [_member_name(str(member_id)).to_upper(), level, hint]
-		)
+		_enqueue(level_text(_member_name(str(member_id)), int(levels_gained[member_id])))
+
+
+## Owner item 73d (2026-12-11): a story milestone levels the party through `Advancement`
+## directly, so `xp_awarded` never fires for it and the level arrived unannounced. It reads
+## back with the same line as any other level (DRAFT: the owner may give milestones their own).
+## Only the active party is told; a bench recruit's level shows on the tavern sheet.
+func _on_milestone_level_granted(_milestone_id: StringName, new_levels: Dictionary) -> void:
+	for member: PartyMember in GameState.party:
+		if new_levels.has(member.id):
+			_enqueue(level_text(member.display_name, int(new_levels[member.id])))
+
+
+static func level_text(member_name: String, level: int) -> String:
+	var hint := (
+		"a perk awaits on the sheet" if PerkCatalog.PICK_LEVELS.has(level) else "skill points to spend"
+	)
+	return "%s REACHES LEVEL %d — %s" % [member_name.to_upper(), level, hint]
 
 
 ## Q2 (docs/design/quest-system-sprint-2026-11-26.md): taking up a quest, and each step it moves

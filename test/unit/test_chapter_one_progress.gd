@@ -104,8 +104,13 @@ func test_fresh_run_default_state() -> void:
 	# Clear out any companions to ensure a fresh state
 	GameState.party.clear()
 	assert_int(ChapterOneProgress.current_stage()).is_equal(ChapterOneProgress.Stage.RECRUIT)
-	assert_str(ChapterOneProgress.objective()).is_equal("Enter the Four Arms and choose exactly two companions.")
+	# Owner item 73c: the chapter opens in the trial hall, and its first line follows the hall.
+	assert_str(ChapterOneProgress.objective()).is_equal(ChapterOneProgress.OPENING_OBJECTIVE)
+	assert_str(ChapterOneProgress.destination()).is_equal(ChapterOneProgress.OPENING_DESTINATION)
 	assert_str(ChapterOneProgress.title()).is_equal("THE BROKEN MUSTER")
+	GameState.set_flag(GameState.OPENING_GAUNTLET_COMPLETE_FLAG, true)
+	assert_str(ChapterOneProgress.objective()).is_equal("Enter the Four Arms and choose exactly two companions.")
+	assert_str(ChapterOneProgress.destination()).is_equal("The Four Arms in Dom")
 
 
 func test_all_three_bloodbellow_outcomes() -> void:

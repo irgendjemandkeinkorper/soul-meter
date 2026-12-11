@@ -49,7 +49,7 @@ func test_bar_actions_route_to_the_same_controller_commands() -> void:
 
 	# STRIKE arms the pointer action and strikes the current target through Battle.use_action.
 	await _until_presented(hud.battle_interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	var striker := Battle.controller.active_actor()
 	history_before = Battle._combat_history.size()
 	_press(bar, "STRIKE")
@@ -57,7 +57,7 @@ func test_bar_actions_route_to_the_same_controller_commands() -> void:
 
 	# END TURN hands the turn on.
 	await _until_presented(hud.battle_interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	var active_before := Battle.controller.active_actor()
 	var acted_before: Array = Battle.controller.snapshot().get("turn_order", [])
 	(bar.get("_end_turn_button") as Button).pressed.emit()
@@ -81,7 +81,7 @@ func test_enemy_hover_quotes_name_hp_hit_chance_and_damage() -> void:
 	var hud: FieldHUD = session.hud
 	var interface := hud.battle_interface
 	await _until_presented(interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	var foe := (session.hostile as Hostile).battle_actor()
 	var cell: Vector2i = Battle.controller.battlefield.cell_of(foe)
 	interface.select_pointer_action(&"strike")
@@ -267,7 +267,7 @@ func _assert_bar_fits(session: Dictionary) -> void:
 	var bar: CombatBar = hud.combat_bar
 	var interface := hud.battle_interface
 	await _until_presented(interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	await get_tree().create_timer(DS.DUR_BASE + 0.1).timeout
 	await get_tree().process_frame
 	var host := hud.bar()
@@ -416,7 +416,7 @@ func test_space_ends_the_turn_only_on_the_players_turn_and_without_focus() -> vo
 	var hud: FieldHUD = session.hud
 	var interface := hud.battle_interface
 	await _until_presented(interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	assert_bool(interface.end_turn_allowed()).is_true()
 	var space := InputEventAction.new()
 	space.action = &"combat_end_turn"
@@ -464,7 +464,7 @@ func test_the_hotbar_fills_by_role_and_number_keys_fire_its_slots() -> void:
 	var bar: CombatBar = hud.combat_bar
 	var interface := hud.battle_interface
 	await _until_presented(interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	await get_tree().process_frame
 	var ids := bar.hotbar_ids()
 	assert_int(ids.size()).is_equal(CombatBar.HOTBAR_SIZE)
@@ -520,7 +520,7 @@ func test_a_command_chosen_from_more_takes_the_least_used_slot() -> void:
 	var hud: FieldHUD = session.hud
 	var bar: CombatBar = hud.combat_bar
 	await _until_presented(hud.battle_interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	await get_tree().process_frame
 	var before := bar.hotbar_ids()
 	# Slot 7 has been used, so the tie between the unused slots goes to slot 8.
@@ -564,7 +564,7 @@ func test_slots_hold_their_commands_while_momentarily_locked() -> void:
 	var hud: FieldHUD = session.hud
 	var bar: CombatBar = hud.combat_bar
 	await _until_presented(hud.battle_interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	await get_tree().process_frame
 	var before := bar.hotbar_ids()
 	Battle.ended = true
@@ -593,7 +593,7 @@ func test_command_tiles_show_glyphs_and_a_hover_card() -> void:
 	var hud: FieldHUD = session.hud
 	var bar: CombatBar = hud.combat_bar
 	await _until_presented(hud.battle_interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	await get_tree().process_frame
 	var buttons: Array = bar.get("_action_buttons")
 	var actions := Battle.available_actions()
@@ -637,7 +637,7 @@ func test_a_foe_out_of_reach_arms_the_command_instead_of_locking_it() -> void:
 	var hud: FieldHUD = session.hud
 	var bar: CombatBar = hud.combat_bar
 	await _until_presented(hud.battle_interface.stage)
-	_await_ally_turn()
+	await _await_ally_turn()
 	# Push the foe out of melee reach: the first free cell three or more steps from the ally.
 	var model := Battle.controller.battlefield as GridBattlefieldModel
 	var foe := (session.hostile as Hostile).battle_actor()
@@ -793,6 +793,40 @@ func _enemy_turns() -> int:
 	return count
 
 
+func test_the_bar_waits_while_enemy_turns_resolve_over_frames() -> void:
+	var session := await _session("PacedWight")
+	var hud := session.hud as FieldHUD
+	var bar := hud.combat_bar
+	var end_turn := bar.get("_end_turn_button") as Button
+	var withdraw := bar.get("_withdraw_button") as Button
+	var checked := false
+	for _attempt: int in 12:
+		await _until_presented(hud.battle_interface.stage)
+		await _await_ally_turn()
+		if Battle.ended:
+			break
+		# Stop before every enemy turn (#175), so the enemy phase spans frames.
+		Battle.controller.enemy_turn_budget_ms = 0.001
+		end_turn.pressed.emit()
+		if not Battle.enemy_turns_pending():
+			continue
+		bar.call("_refresh")
+		assert_bool(end_turn.disabled).override_failure_message("END TURN during the enemy phase").is_true()
+		assert_bool(withdraw.disabled).override_failure_message("WITHDRAW during the enemy phase").is_true()
+		for button: Button in bar.get("_action_buttons"):
+			assert_bool(button.disabled).override_failure_message("%s during the enemy phase" % button.text).is_true()
+		await _await_ally_turn()
+		if Battle.ended:
+			break
+		bar.call("_refresh")
+		assert_bool(end_turn.disabled).override_failure_message("END TURN on the party's turn").is_false()
+		assert_bool(withdraw.disabled).override_failure_message("WITHDRAW on the party's turn").is_false()
+		checked = true
+		break
+	assert_bool(checked).override_failure_message("no enemy turn followed the party's in 12 tries").is_true()
+	await _close(session)
+
+
 func _session(hostile_name: String, offset: Vector2i = Vector2i(1, 0)) -> Dictionary:
 	var scene: Node = (load(TEST_ROOM_SCENE) as PackedScene).instantiate()
 	add_child(scene)
@@ -833,6 +867,11 @@ func _press(bar: CombatBar, label_prefix: String) -> void:
 
 func _await_ally_turn() -> void:
 	for _step: int in 40:
+		# A paced enemy phase resolves over frames (#175).
+		for _frame: int in 600:
+			if not Battle.enemy_turns_pending():
+				break
+			await get_tree().process_frame
 		if Battle.ended or Battle.controller.state == CombatController.State.ALLY_TURN:
 			return
 		Battle.controller.end_turn()

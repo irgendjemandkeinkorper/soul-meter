@@ -822,6 +822,14 @@ func conversation_open() -> bool:
 	return _open_conversations > 0
 
 
+## True once a game is running (new or loaded): the chart is in Playing (loading, on the field,
+## paused or in a battle). False on the title, in character creation and the intro, and on a
+## settings or load screen opened from the title.
+func game_in_progress() -> bool:
+	var playing := get_node_or_null("StateChart/Root/Playing") as StateChartState
+	return playing != null and playing.active
+
+
 ## Runs `action` now, or once the open conversation closes. A conversation that asks for a
 ## fight ("Fight me, then.") must not open it under the balloon: the balloon pauses the tree
 ## and the battle HUD covers it, so its last line could never be dismissed (owner playtest

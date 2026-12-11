@@ -9,7 +9,6 @@ display_name = "Debt of Arms"
 kind = 5
 verb = 3
 ap_cost = 1
-ct_cost = 1
 target_profile = &"encounter"
 player_available = true
 class_resource_action = &"debt_of_arms"

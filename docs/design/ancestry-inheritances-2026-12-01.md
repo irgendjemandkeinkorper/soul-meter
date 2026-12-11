@@ -357,8 +357,43 @@ This kit is written so dragon encounters and the Wingward College have rules to 
 - The Kes'reth row is now "Kes'reth"; the randomizer matches likenesses by people, so an
   Ash-Bound roll still draws a Kes'reth likeness.
 
+**The companions' kits — built 2026-12-06 (branch `claude/companion-kits`).**
+
+Ratified 2026-12-06 in item 53 (`docs/owner-decisions.md` §5): Wyneth (Ghorr), Korrath
+(Orthos) and Maura (Snarlin) carry their people's Signature, Blood and Pattern. **Kin is the
+player character's alone:** a companion writes no prior, and the sheet shows a companion no Kin
+row (`inheritance_lines(..., with_kin)`).
+
+- Kit rows `ghorr`, `orthos`, `snarlin` in `AncestryKits.KITS`. Their peoples have no chargen
+  row, so the Blood lives in the kit row (`blood`): Ghorr Strain, Orthos Vantage, Snarlin
+  Falsetto. A member loaded from a save gains its Blood too, so a companion saved before
+  2026-12-06 is not left without it.
+- Attunement −5 fizzle: Khash (Ghorr), Zhem (Orthos), Vekh (Snarlin).
+- Ghorr −10 on Alacrity checks: `AncestryKits.check_modifier`, added in `SkillCheck.preview`.
+- **Hold the Door** (`86_hold_the_door.tres`, 1 AP): an adjacent ally (never the Ghorr). Until
+  the Ghorr's next turn, the next weapon attack a foe aims at that ally lands on the Ghorr. The
+  scripted strike, a class-kit enemy's attack and a read intent all show and resolve it on the
+  Ghorr.
+- **Double-Tap** (`87_double_tap.tres`, a 0 AP reaction): under charge time the Orthos's next
+  turn comes 30 charge sooner (`TurnScheduler.hasten`; charge time only, PROVISIONAL reading of
+  the 2026-12-06 ruling). The forecast names the charge the commit gives.
+- **Another Face** (`88_another_face.tres`, 1 AP): until the Snarlin attacks or casts, or the
+  round after this one ends, a foe more than 1 tile away cannot target it. The refusal names
+  Another Face and the distance. Area effects that land on it without targeting it still do.
+- **Scar-Banked:** the first overreach each battle costs 25% less Soul, rounded down, at least
+  1 (`Resolution.discounted_overreach`, forecast and commit).
+- **Steady Pulse:** a foe's effect cannot lower the Orthos's Tempo (a friend's still can).
+- **The Shape That Survives:** the first Injury each battle is negated where the resolution
+  is finalized, so the injury forecast shows "negated" too.
+- Mid-battle saves keep the door, the face, and the once-a-battle Scar-Banked and Shape flags
+  under `__ancestry__`.
+
 **Not built yet:**
 
+- Ghorr bonus carry. It needs a grid-inventory carry rule nobody has ruled.
+- Double-Tap in the AP round economy (banking 2 AP). Chapter 1 runs charge time; in rounds the
+  command is refused with its reason.
+- Snarlin Worn Face (player-character Kin; no companion gets it, and the Snarlin look is art).
 - Gaining a Shelved Year from a written record (Recall success on an authored lore object).
 - Nole's Tense on the Defining Strike's skill check (it covers to-hit and fizzle rolls).
 - The reaction half of Mirrored Scars ("when an Imposition lands on you").
@@ -368,8 +403,12 @@ This kit is written so dragon encounters and the Wingward College have rules to 
 
 **Found while building:**
 
-- Three Chapter 1 companions are of peoples with no ratified kit: Wyneth (Ghorr), Korrath
-  (Orthos) and Maura (Snarlin). They have an ancestry id and no kit. Asked in item 53.
+- Three Chapter 1 companions were of peoples with no ratified kit: Wyneth (Ghorr), Korrath
+  (Orthos) and Maura (Snarlin). Asked in item 53; ruled and built 2026-12-06 (above).
+- A cell working (Firebreak and the other cell-targeted cards) read the Signature terms but
+  never spent them: a Vaerin's Shelved Year paid every such overreach, and a readied Nole's
+  Tense rolled every such fizzle again. Fixed 2026-12-06: a cell working spends them as a
+  strike does, and Scar-Banked with them.
 - Ash-Bound Kes'reth have no chargen likeness. The randomizer gives them a Mirror-Veil one.
   The Origin plate also shows the one Kes'reth image (a Mirror-Veil city) for both cultures.
   Art belongs to item 28.

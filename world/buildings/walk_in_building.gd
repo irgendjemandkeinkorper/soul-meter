@@ -27,11 +27,9 @@ extends Node2D
 
 const KIT_DIR := "res://assets/generated/sprites/building-kit/"
 const KIT_MANIFEST := KIT_DIR + "building_kit.json"
-## Party members open the building; anyone the roof hides fades it (as FacadeOccluder does).
+## Party members open the building, and a party member the roof hides fades it (as
+## FacadeOccluder does). Residents never ghost a building (owner item 70, 2026-12-11).
 const PARTY_GROUPS: Array[StringName] = [&"player", &"party_follower", &"party_followers"]
-const BEHIND_GROUPS: Array[StringName] = [
-	&"player", &"party_follower", &"party_followers", &"generated_townsfolk",
-]
 const FADE_DURATION := 0.15
 const WALL_BODY := "WallBody"
 ## How far collision stands in from its cells' edges. The player's box (30 × 22) centred in the
@@ -106,7 +104,7 @@ func _physics_process(_delta: float) -> void:
 	open.sort()
 	var next_look := Look.INSIDE if inside else Look.OUTSIDE
 	if not inside:
-		for actor: Node2D in _actors(BEHIND_GROUPS):
+		for actor: Node2D in _actors(PARTY_GROUPS):
 			if _behind.has(layout_cell_at(actor.global_position)):
 				next_look = Look.SEEN_THROUGH
 				break

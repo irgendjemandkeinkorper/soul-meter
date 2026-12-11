@@ -10,14 +10,21 @@ extends RefCounted
 ## relief, never a target-side `element_id`) plus one body quirk. **Kin** is one faction
 ## prior written to Reputation when the player character is created.
 ##
-## Only the five Chapter 1 peoples have kits. The other fifteen kits stay PROPOSAL until
-## owner item 53 rules them, so a Ghorr, Orthos or Snarlin member has an ancestry id and no
-## kit. Every number is TUNABLE (Phase 0 convention); the shape of a kit is ratified.
+## The five Chapter 1 peoples have kits, and so do the peoples of the three Chapter 1
+## companions (Ghorr, Orthos, Snarlin; ratified 2026-12-06). Their Blood has no chargen row,
+## so the kit row carries it (`blood`). Kin is the player character's alone: a companion's
+## people write no prior and its sheet shows no Kin row. The other twelve kits stay PROPOSAL.
+## Every number is TUNABLE (Phase 0 convention); the shape of a kit is ratified.
 
 ## The kit table. A culture's row (`cultures`) overrides the same keys of its people's row.
 ## `fizzle_relief`: element id → percentage points off that element's fizzle ("*" = every
 ## element). `imposition_rounds`: imposition id → change to its duration. `imposition_damage`:
 ## imposition id → multiplier on its damage ticks. `kin_priors`: vault faction id → delta.
+## `blood`: Blood skills for a people with no chargen row. `check_modifiers`: attribute id →
+## points on every skill check that attribute reads. `overreach_discount`: the share of Soul
+## the first overreach each battle does not cost. `enemy_tempo_held`: enemy effects cannot
+## lower this combatant's Tempo. `first_injury_negated`: the first Injury each battle is not
+## taken.
 const KITS: Dictionary = {
 	"vael": {
 		"signature": "noles_tense",
@@ -82,6 +89,44 @@ const KITS: Dictionary = {
 			"ash-bound": {"signature": "cinder_ink"},
 		},
 	},
+	# The Chapter 1 companions' peoples (owner item 53, 2026-12-06). Canon also gives the Ghorr
+	# bonus carry; that needs a grid-inventory rule nobody has ruled, so it is not built.
+	"ghorr": {
+		"signature": "hold_the_door",
+		"attunement": "khash",
+		"pattern": "scar_banked",
+		"pattern_name": "Scar-Banked",
+		"pattern_text": "Khash workings fizzle 5 less. Your first overreach each battle costs 25% less Soul.",
+		"fizzle_relief": {"khash": 5.0},
+		"overreach_discount": 0.25,
+		"blood": ["strain"],
+		"check_modifiers": {"alacrity": -10.0},
+		"kin_priors": {"ironbrand-sentinels": 10.0},
+		"kin_cause": "Born Ghorr",
+	},
+	"orthos": {
+		"signature": "double_tap",
+		"attunement": "zhem",
+		"pattern": "steady_pulse",
+		"pattern_name": "Steady Pulse",
+		"pattern_text": "Zhem workings fizzle 5 less. Enemy effects can't lower your Tempo.",
+		"fizzle_relief": {"zhem": 5.0},
+		"enemy_tempo_held": true,
+		"blood": ["vantage"],
+		"kin_priors": {"the-registry": 10.0},
+		"kin_cause": "Born Orthos",
+	},
+	# Snarlin Kin (Worn Face) is a creation choice and dialogue tags, not a prior: no row.
+	"snarlin": {
+		"signature": "another_face",
+		"attunement": "vekh",
+		"pattern": "the_shape_that_survives",
+		"pattern_name": "The Shape That Survives",
+		"pattern_text": "Vekh workings fizzle 5 less. The first Injury you'd take each battle is negated.",
+		"fizzle_relief": {"vekh": 5.0},
+		"first_injury_negated": true,
+		"blood": ["falsetto"],
+	},
 }
 
 ## Signature ids, as a command's `CombatAction.ancestry_signature` names them.
@@ -91,11 +136,20 @@ const SIGNATURE_GREED_FOR_TRUTH := &"greed_for_truth"
 const SIGNATURE_PALM_TO_SOIL := &"palm_to_soil"
 const SIGNATURE_MIRRORED_SCARS := &"mirrored_scars"
 const SIGNATURE_CINDER_INK := &"cinder_ink"
+const SIGNATURE_HOLD_THE_DOOR := &"hold_the_door"
+const SIGNATURE_DOUBLE_TAP := &"double_tap"
+const SIGNATURE_ANOTHER_FACE := &"another_face"
 ## Signature numbers (TUNABLE): Settle's defense, Greed for Truth's to-hit, Palm to Soil's
 ## radius in authored tiles (`GridMetric.reach` converts it on hexes).
 const SETTLE_DEFENSE := 4
 const GREED_TO_HIT := 10
 const PALM_RADIUS := 6
+## Double-Tap under charge time (2026-12-06, PROVISIONAL): the Orthos's next turn comes this
+## much charge sooner. Another Face: enemies farther than this many authored tiles cannot
+## target the Snarlin. Hold the Door: the guarded ally stands this close when chosen.
+const DOUBLE_TAP_CT := 30
+const ANOTHER_FACE_RANGE := 1
+const HOLD_THE_DOOR_RANGE := 1
 ## Reactions. Combat has no prompt between an enemy's roll and its result, so a reaction is
 ## readied on your own turn for 0 AP and fires by itself at its first trigger. PROVISIONAL
 ## reading of "reaction" (owner item 53).
@@ -115,6 +169,7 @@ const FACTION_NAMES: Dictionary = {
 	"hospice-chain": "Hospice Chain", "solar-legature": "Solar Legature",
 	"shattersteel-concord": "Shattersteel Concord", "circle-of-readers": "Circle of Readers",
 	"ssae-seeders": "Ssae-Seeders", "ledger-party": "Ledger Party", "the-restoration": "the Restoration",
+	"ironbrand-sentinels": "Ironbrand Sentinels", "the-registry": "the Registry",
 }
 
 ## Vault people ids by the words a `race` string uses. Pre-kit saves and the authored
@@ -174,10 +229,15 @@ static func infer_from_race(race: String) -> Dictionary:
 	return result
 
 
-## The Blood skills of a people: the ones its chargen row sets Trained.
+## The Blood skills of a people: the ones its chargen row sets Trained, or, for a people with
+## no chargen row (the companions' peoples), the kit row's `blood`.
 static func blood_skills(ancestry_id: String) -> PackedStringArray:
 	var skills := PackedStringArray()
-	for skill_id: Variant in ChargenData.ancestry_by_id(ancestry_id).get("trained_skills", []):
+	var chargen := ChargenData.ancestry_by_id(ancestry_id)
+	var rows: Array = chargen.get("trained_skills", [])
+	if chargen.is_empty():
+		rows = (KITS.get(ancestry_id, {}) as Dictionary).get("blood", [])
+	for skill_id: Variant in rows:
 		skills.append(str(skill_id))
 	return skills
 
@@ -203,6 +263,29 @@ static func fizzle_relief(member: PartyMember, elements: Array) -> float:
 	for element: Variant in elements:
 		best = maxf(best, float(relief.get(String(element), 0.0)))
 	return best
+
+
+## Points a member's people add to a skill check that reads `attribute_id` (Ghorr: −10 on
+## Alacrity checks). 0 for no kit or no modifier.
+static func check_modifier(member: PartyMember, attribute_id: String) -> float:
+	var rows: Dictionary = member_kit(member).get("check_modifiers", {})
+	return float(rows.get(attribute_id, 0.0))
+
+
+## Ghorr's Scar-Banked: the share of Soul the first overreach each battle does not cost (0.0
+## for every other people).
+static func overreach_discount(actor: BattleActor) -> float:
+	return float(actor_kit(actor).get("overreach_discount", 0.0))
+
+
+## Orthos's Steady Pulse: enemy effects cannot lower this combatant's Tempo.
+static func holds_tempo(actor: BattleActor) -> bool:
+	return bool(actor_kit(actor).get("enemy_tempo_held", false))
+
+
+## Snarlin's The Shape That Survives: the first Injury each battle is negated.
+static func negates_first_injury(actor: BattleActor) -> bool:
+	return bool(actor_kit(actor).get("first_injury_negated", false))
 
 
 ## Change to an imposition's duration on this actor (Kaan: Burning one tick shorter).
@@ -302,8 +385,11 @@ static func signature_action(signature: StringName) -> CombatAction:
 
 ## The Inheritance as the chargen plate and the character sheet show it: one row per part,
 ## `{"part", "name", "text"}`, in the order Signature, Blood, Pattern, Kin. Empty for a people
-## with no ratified kit.
-static func inheritance_lines(ancestry_id: String, culture_id: String = "") -> Array[Dictionary]:
+## with no ratified kit. `with_kin` false leaves the Kin row off: only the player character
+## brings Kin (2026-12-06), so the sheet passes false for a companion.
+static func inheritance_lines(
+	ancestry_id: String, culture_id: String = "", with_kin: bool = true
+) -> Array[Dictionary]:
 	var lines: Array[Dictionary] = []
 	var kit := kit_for(ancestry_id, culture_id)
 	if kit.is_empty():
@@ -327,6 +413,6 @@ static func inheritance_lines(ancestry_id: String, culture_id: String = "") -> A
 	for faction: String in priors:
 		var delta := float(priors[faction])
 		kin.append("%s%d %s" % ["+" if delta >= 0.0 else "−", absi(roundi(delta)), str(FACTION_NAMES.get(faction, faction))])
-	if not kin.is_empty():
+	if with_kin and not kin.is_empty():
 		lines.append({"part": "Kin", "name": ", ".join(kin), "text": "Standing when you are created."})
 	return lines

@@ -21,3 +21,19 @@ func test_condition_clamps_values_outside_the_gauge_range() -> void:
 func test_every_condition_has_diegetic_explanation() -> void:
 	for condition in ["bright", "whole", "frayed", "guttering", "husked"]:
 		assert_str(SoulGauge.condition_description(condition)).is_not_empty()
+
+
+## Owner item 73b (2026-12-11): a screen opened while no game runs (from the title, or in
+## character creation) shows no Gauge; a screen opened in a game shows it.
+func test_a_screen_shows_the_gauge_only_while_a_game_is_in_progress() -> void:
+	var runner := scene_runner("res://ui/screens/settings.tscn")
+	await runner.simulate_frames(2)
+	var screen := runner.scene() as Screen
+	var bar := screen.shell_hud_bar
+	var gauge := bar.get_child(bar.get_child_count() - 1) as Control
+	assert_str(gauge.scene_file_path).is_equal("res://ui/hud/soul_gauge.tscn")
+	assert_bool(gauge.visible).is_equal(GameFlow.game_in_progress())
+	if not GameFlow.game_in_progress():
+		assert_bool(gauge.visible).override_failure_message(
+			"no game is running, so the Gauge must not show"
+		).is_false()

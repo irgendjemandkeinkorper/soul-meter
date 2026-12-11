@@ -33,6 +33,9 @@ GODOT_BIN=~/.local/bin/godot bash scripts/benchmark_performance.sh \
 # decision per admitted hostile (100).
 # `--attribute-listeners` adds `session.listeners`: self time per synchronous combat-event
 # listener during the decision window. Its proxies cost time, so compare only attributed runs.
+# Enemy turns are paced over frames as in play (#175); `--turn-budget-ms 0` resolves each enemy
+# phase inside the ally's call, as before 2026-12-06. `--phase-capture-dir DIR` saves frames of
+# the first paced enemy phase with the bar's state.
 ```
 
 Or invoke the harness directly:

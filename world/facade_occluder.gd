@@ -1,10 +1,10 @@
 class_name FacadeOccluder
 extends Node
-## Presentation-only fade for actors whose feet are behind opaque facade art.
+## Presentation-only fade for the party when its feet are behind opaque facade art.
+## Only the party ghosts a building; residents (townsfolk and named NPCs) never do
+## (owner item 70, 2026-12-11), so a town does not stand see-through at arrival.
 
-const ACTOR_GROUPS: Array[StringName] = [
-	&"player", &"party_follower", &"party_followers", &"generated_townsfolk",
-]
+const ACTOR_GROUPS: Array[StringName] = [&"player", &"party_follower", &"party_followers"]
 const FADE_DURATION := 0.15
 
 var _facade: Sprite2D
@@ -53,11 +53,6 @@ func _any_actor_behind() -> bool:
 		for node: Node in get_tree().get_nodes_in_group(group):
 			if node is Node2D and _town.is_ancestor_of(node) and _covers_actor(node):
 				return true
-	# Authored named NPCs need no new group or scene wiring. Include children
-	# created after town setup, such as the existing deferred NPC spawner.
-	for child: Node in _town.get_children():
-		if child is NPC and _covers_actor(child):
-			return true
 	return false
 
 

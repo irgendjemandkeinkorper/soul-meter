@@ -39,6 +39,10 @@ var _controller: CombatController
 var _selected_action_id: StringName = &"strike"
 ## Seconds autoplay lets a settled field rest before the next AI step (PROVISIONAL pacing).
 const AUTOPLAY_BEAT_SECONDS := 0.45
+## Controller time a frame may spend on enemy turns (#175, 2026-12-06). A crowd's turns resolve
+## a few at a time, one frame after another, so the field keeps drawing while a big fight's
+## enemies act instead of stopping until the last one has.
+const ENEMY_TURN_BUDGET_MS := 8.0
 var _autoplay_wait := 0.0
 var _selected_ability_id := ""
 ## Cell working in progress: cells picked so far, and the creature a contract card bound.
@@ -178,6 +182,12 @@ func autoplaying() -> bool:
 ## Paces autoplay at the presentation's speed: once the field has shown the last beat, wait one
 ## short reading beat, then take the next KitAI step of the party's turn.
 func _process(delta: float) -> void:
+	# Not in a frame that already ran the party's call: that frame has done its work.
+	if (
+		_controller != null and _controller.turns_pending() and not get_tree().paused
+		and not _controller.called_this_frame()
+	):
+		_controller.resume_turns()
 	if not autoplaying() or _controller.state != CombatController.State.ALLY_TURN:
 		_autoplay_wait = 0.0
 		return
@@ -191,6 +201,18 @@ func _process(delta: float) -> void:
 		return
 	_autoplay_wait = 0.0
 	_controller.autoplay_step()
+
+
+func _exit_tree() -> void:
+	if _controller != null:
+		_release_turn_pacing()
+
+
+## Nothing paces the controller once this interface lets it go, so any enemy turns still
+## pending are taken now, and later ones resolve before their call returns, as without a HUD.
+func _release_turn_pacing() -> void:
+	_controller.enemy_turn_budget_ms = 0.0
+	_controller.resume_turns()
 
 
 # --- layout around the field HUD's bar ------------------------------------------------------
@@ -253,6 +275,10 @@ func bind_scheduler(scheduler: TurnScheduler) -> void:
 
 
 func bind_controller(controller: CombatController) -> void:
+	if _controller != null and _controller != controller:
+		_release_turn_pacing()
+	if controller != null:
+		controller.enemy_turn_budget_ms = ENEMY_TURN_BUDGET_MS
 	_controller = controller
 	_clear_target_preview()
 	# Binding follows event replay in the production screen; old injuries are not new hits.
@@ -433,6 +459,14 @@ func _on_tile_hovered(tile: Dictionary) -> void:
 		_hover_cell_working(action, cell)
 		return
 	var target := _target_for(action, stage._actor_at(cell))
+	if target == null and CombatController.aims_at_objects(action):
+		var aimed := _controller.object_target_at(_controller.active_actor(), action, cell, stage._actor_at(cell))
+		if not aimed.is_empty():
+			# Owner item 65: name the working or object a press here would take, with the quote.
+			var payload := _controller.forecast_action(action, null, aimed["options"])
+			act_target_panel.show_action_forecast(payload, payload.get("context", {}))
+			cursor_readout.text = "%s · %s" % [str(aimed.get("label", "")).to_upper(), cursor_readout.text]
+			return
 	if target != null:
 		_aim_target = target
 		_refresh_aim_options(action, target)
@@ -492,6 +526,12 @@ func _show_target_forecast(action: CombatAction, target: BattleActor) -> void:
 func approach_line(approach: Dictionary, action: CombatAction) -> String:
 	if not bool(approach.get("allowed", false)):
 		return str(approach.get("message", ""))
+	if approach.has("total_ct"):
+		# Owner item 59 (a): under charge time the order is priced in charge.
+		return tr("WALK IN · MOVE %d + %s %d = %d CT") % [
+			int(approach.get("move_ct", 0)), action.display_name.to_upper(),
+			int(approach.get("action_ct", 0)), int(approach.get("total_ct", 0)),
+		]
 	return tr("WALK IN · MOVE %d + %s %d = %d AP") % [
 		int(approach.get("move_ap", 0)), action.display_name.to_upper(),
 		int(approach.get("action_ap", 0)), int(approach.get("total_ap", 0)),
@@ -551,6 +591,8 @@ func _on_pointer_pressed(tile: Dictionary, actor_id: StringName) -> void:
 	var action := _controller.action_by_id(_selected_action_id)
 	if action != null and action.targets_cells():
 		_press_cell_working(action, cell, actor_id)
+		return
+	if _press_object_target(action, cell, actor_id):
 		return
 	var target := _target_for(action, actor_id)
 	if target != null:
@@ -646,6 +688,30 @@ func _press_cell_working(action: CombatAction, cell: Vector2i, actor_id: StringN
 	else:
 		_refuse(str(payload.get("message", "Action blocked.")))
 	_clear_pending()
+
+
+## Owner item 65 (2026-12-11): a working or object card fires at the Firebreak, light field,
+## Aftertone carrier or placed object under the press. Kindle and Douse take this path only for a
+## press on an object with no creature on it; everything else is theirs as before. Returns true
+## when the press was this card's to answer.
+func _press_object_target(action: CombatAction, cell: Vector2i, actor_id: StringName) -> bool:
+	if not CombatController.aims_at_objects(action):
+		return false
+	var only := CombatController.object_only(action)
+	if not only and _target_for(action, actor_id) != null:
+		return false
+	var aimed := _controller.object_target_at(_controller.active_actor(), action, cell, actor_id)
+	if aimed.is_empty():
+		if only:
+			_refuse(str(_controller.forecast_action(action, null, {}).get("message", "Nothing here to work on.")))
+		return only
+	var options: Dictionary = aimed["options"]
+	var payload := _controller.forecast_action(action, null, options)
+	if bool(payload.get("allowed", false)):
+		_controller.submit_action(_selected_action_id, null, options)
+	else:
+		_refuse(str(payload.get("message", "Action blocked.")))
+	return true
 
 
 ## Hovering the cell that would complete the shape quotes the working before it is committed.

@@ -120,18 +120,41 @@ static func current_stage() -> Stage:
 	return STAGE_MAP.get(stage_def.id, Stage.RECRUIT)
 
 
+## Owner item 73c (2026-12-11): the chapter opens in the Lower Trial Hall, whose aide says to begin
+## with the lever, so until the opening gauntlet is complete the first objective says the same.
+## DRAFT copy, the owner's to edit. The hall reads as Dom on the HUD, so anywhere in Dom there is
+## no GO TO, as with the Four Arms.
+const OPENING_OBJECTIVE := "Begin at the lever in the Lower Trial Hall."
+const OPENING_DESTINATION := "The Lower Trial Hall in Dom"
+const OPENING_ACTION_HINT := "Begin with the lever."
+
+
+## True while the chapter's first stage stands and the hall's opening gauntlet is not yet done.
+static func in_opening() -> bool:
+	return (
+		current_stage() == Stage.RECRUIT
+		and not GameState.flag_is_true(GameState.OPENING_GAUNTLET_COMPLETE_FLAG)
+	)
+
+
 static func objective() -> String:
+	if in_opening():
+		return OPENING_OBJECTIVE
 	var def: Resource = get_definition()
 	var stage_def: Resource = def.get_current_stage()
 	return def.get_objective(stage_def)
 
 
 static func destination() -> String:
+	if in_opening():
+		return OPENING_DESTINATION
 	var def: Resource = get_definition()
 	return def.get_destination(def.get_current_stage())
 
 
 static func action_hint() -> String:
+	if in_opening():
+		return OPENING_ACTION_HINT
 	var def: Resource = get_definition()
 	return def.get_action_hint(def.get_current_stage())
 

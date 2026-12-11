@@ -71,6 +71,10 @@ enum Verb { MOVE, ATTACK, CAST, ITEM, SPEECH, DEFEND }
 ## on either side, Douse). Cell-targeted actions use `target_profile = &"cells"` instead.
 @export_enum("enemy", "ally", "any") var target_side: String = "enemy"
 @export_multiline var description: String = ""
+## Owner item 65 (2026-12-11): the half of a creature card that works on material objects
+## (Kindle, Douse). It is shown only on a battlefield where the map placed objects, so a card
+## never promises a target no map has.
+@export_multiline var object_text: String = ""
 ## Opt-in called-shot profiles keyed by anatomy location. Each authors positive
 ## ap_surcharge, ct_surcharge and accuracy_penalty (percentage points).
 ## Empty preserves ordinary attacks. The first producer is a debug lab fixture.
@@ -174,9 +178,12 @@ func target_text() -> String:
 	return target
 
 
-## What the command does: its authored description, else the kind's stock line.
-func effect_text() -> String:
+## What the command does: its authored description, else the kind's stock line. With
+## `objects_present`, the card's object half (`object_text`) follows.
+func effect_text(objects_present: bool = false) -> String:
 	if not description.is_empty():
+		if objects_present and not object_text.is_empty():
+			return "%s %s" % [description, object_text]
 		return description
 	match kind:
 		Kind.DEFINING_STRIKE:

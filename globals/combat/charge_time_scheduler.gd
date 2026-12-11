@@ -46,6 +46,11 @@ var _ticks: int = 0
 ## Monotonic seat allocator. Seats are never renumbered or reused, so an actor admitted after a
 ## removal cannot inherit a departed combatant's tie-break position.
 var _next_seat: int = 0
+## Owner item 59 (a), 2026-12-11: the actor whose walk-in order keeps its turn through the walk,
+## so the action after it is still theirs although the walk took them under READY_AT. Set by
+## `hold_turn()`, spent by that actor's next non-move commit, and never saved: the order runs
+## inside one controller call (`CombatController.submit_approach`).
+var _held: StringName = &""
 
 
 func configure(rules: CombatRules) -> void:
@@ -64,6 +69,7 @@ func setup(participants: Array[BattleActor]) -> void:
 	_paused = false
 	_interrupt_reason = &""
 	_ticks = 0
+	_held = &""
 	for actor in participants:
 		if actor == null:
 			continue
@@ -106,7 +112,7 @@ func can_act(actor: BattleActor) -> Dictionary:
 			{"resolve": "let the committed action finish"},
 		)
 	var charge := int(_charge.get(_key(actor), 0))
-	if charge < READY_AT:
+	if charge < READY_AT and _key(actor) != _held:
 		var speed: int = maxi(1, int(_speed.get(_key(actor), 1)))
 		var deficit := READY_AT - charge
 		var ticks := int(ceil(float(deficit) / float(speed)))
@@ -123,6 +129,10 @@ func active_actor() -> BattleActor:
 		return null
 	if _phase == Phase.COMMITTED:
 		return _committed_actor
+	if _held != &"":
+		for seated in _seats:
+			if _key(seated) == _held and seated.is_alive():
+				return seated
 	var best: BattleActor = null
 	var best_charge := -1
 	var best_seat := -1
@@ -303,6 +313,8 @@ func commit(actor: BattleActor, action: CombatAction) -> Dictionary:
 			{"wait": "yield_turn"},
 		)
 	var key := _key(actor)
+	if key == _held and (action == null or action.kind != CombatAction.Kind.MOVE):
+		_held = &""
 	# Overflow above READY_AT is preserved — being fast should stay an advantage.
 	_charge[key] = int(_charge[key]) - cost
 	# Any real action breaks a wait streak. This happens in the shared scheduler path, so player
@@ -338,6 +350,8 @@ func yield_turn(actor: BattleActor) -> Dictionary:
 			"%s must act after waiting twice." % actor.display_name,
 			{"must_act": true, "consecutive_waits": consecutive_waits},
 		)
+	if key == _held:
+		_held = &""
 	var charge_before := int(_charge[key])
 	var refund := wait_refund_ct()
 	var overflow_discarded := maxi(0, charge_before - READY_AT)
@@ -361,11 +375,26 @@ func force_advance(actor: BattleActor) -> Dictionary:
 		return _blocked(&"not_participating", "That combatant is not in this battle.", {})
 	var forfeited := maxi(0, int(_charge.get(key, 0)))
 	_charge[key] = 0
+	if key == _held:
+		_held = &""
 	if _committed_actor == actor:
 		_committed_actor = null
 		_committed_cost = 0
 	_phase = Phase.IDLE
 	return _allowed({"actor": actor, "ct_spent": forfeited, "ct_refunded": 0, "charge": 0})
+
+
+## Owner item 59 (a): keeps `actor`'s turn through a walk so the action after it is still
+## theirs. The walk-in order checks first that the banked charge covers both prices.
+func hold_turn(actor: BattleActor) -> void:
+	if actor != null and _seat_of.has(_key(actor)):
+		_held = _key(actor)
+
+
+## Ends a hold the order did not spend (its action was refused or the walk was cut short).
+func release_hold(actor: BattleActor) -> void:
+	if actor != null and _key(actor) == _held:
+		_held = &""
 
 
 func grant_extra_turn(actor: BattleActor) -> void:
@@ -449,6 +478,23 @@ func delay(actor: BattleActor, ct: int) -> Dictionary:
 	return _allowed({"charge": int(_charge[key])})
 
 
+func can_hasten(actor: BattleActor) -> Dictionary:
+	if actor == null or not _seat_of.has(_key(actor)):
+		return _blocked(&"not_participating", "There is no seated combatant to hasten.", {})
+	return _allowed({"charge": int(_charge[_key(actor)])})
+
+
+func hasten(actor: BattleActor, ct: int) -> Dictionary:
+	var gate := can_hasten(actor)
+	if not bool(gate.get("allowed", false)):
+		return gate
+	if ct <= 0:
+		return _blocked(&"no_hasten", "A hasten must be positive.", {})
+	var key := _key(actor)
+	_charge[key] = int(_charge[key]) + ct
+	return _allowed({"charge": int(_charge[key])})
+
+
 func remove_participant(actor: BattleActor) -> void:
 	var key := _key(actor)
 	if not _seat_of.has(key):
@@ -463,6 +509,8 @@ func remove_participant(actor: BattleActor) -> void:
 	_charge.erase(key)
 	_speed.erase(key)
 	_consecutive_waits.erase(key)
+	if key == _held:
+		_held = &""
 	# The seat ENTRY goes with the participant — a stale one makes can_act() answer
 	# "ct_not_ready" for a combatant that has left the battle instead of "not_participating",
 	# and lets force_advance() resurrect a charge entry for an unseated actor. Surviving seats
@@ -498,6 +546,7 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(data: Dictionary) -> void:
+	_held = &""
 	_ticks = int(data.get("ticks", 0))
 	_phase = int(data.get("phase", Phase.IDLE)) as Phase
 	_paused = bool(data.get("paused", false))

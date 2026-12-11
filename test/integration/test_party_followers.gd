@@ -43,9 +43,12 @@ func test_field_scene_spawns_followers_and_tracks_successively_older_cells() -> 
 	var start_cell: Vector2i = ground.local_to_map(ground.to_local(player.global_position))
 	var start_center: Vector2 = ground.to_global(ground.map_to_local(start_cell))
 	# A short history is deterministic: every companion waits at the oldest
-	# known cell until enough player cells have been visited.
-	assert_vector(manager.trail_target_for(0)).is_equal(start_center)
-	assert_vector(manager.trail_target_for(1)).is_equal(start_center)
+	# known cell until enough player cells have been visited. While that cell is
+	# the hero's own, a companion stands on the hero, so the hero draws on top
+	# (owner item 71).
+	assert_vector(manager.trail_target_for(0)).is_equal(player.global_position)
+	assert_vector(manager.trail_target_for(1)).is_equal(player.global_position)
+	assert_bool(start_center.distance_to(player.global_position) < 64.0).is_true()
 
 	var visited_cells: Array[Vector2i] = [start_cell]
 	runner.simulate_action_press("move_right")
@@ -78,6 +81,24 @@ func test_field_scene_spawns_followers_and_tracks_successively_older_cells() -> 
 	await _wait_physics_frames(30)
 	assert_vector(manager.followers()[0].global_position).is_equal(first_target)
 	assert_vector(manager.followers()[1].global_position).is_equal(second_target)
+
+
+## Owner item 71 (2026-12-11): companions sort by depth with the map, and a companion stacked on
+## the hero is drawn under the hero. Equal depth draws in tree order, so the followers' node is a
+## y-sorted Node2D that stands before the player.
+func test_a_stacked_party_draws_the_hero_on_top() -> void:
+	_grid_before = GridMode.use_squares()
+	_set_companion_count(2)
+	var runner := scene_runner("res://world/test_room.tscn")
+	await runner.simulate_frames(3)
+	var manager := runner.find_child("PartyFollowers", true, false) as PartyFollowers
+	var player := runner.find_child("Player", true, false) as Node2D
+	assert_bool(manager.y_sort_enabled).is_true()
+	assert_bool((manager.get_parent() as Node2D).y_sort_enabled).is_true()
+	assert_object(manager.get_parent()).is_same(player.get_parent())
+	assert_int(manager.get_index()).is_less(player.get_index())
+	for follower: PartyFollower in manager.followers():
+		assert_vector(follower.global_position).is_equal(player.global_position)
 
 
 func test_party_changed_adds_and_removes_followers_without_reloading() -> void:
@@ -214,8 +235,10 @@ func test_teleporting_the_player_resets_the_cell_trail_to_the_new_position() -> 
 	var player_cell: Vector2i = ground.local_to_map(ground.to_local(player.global_position))
 	var player_center: Vector2 = ground.to_global(ground.map_to_local(player_cell))
 	# Beyond teleport_reset_distance the trail restarts at the player: the
-	# follower targets the new cell immediately instead of walking the gap.
-	assert_vector(manager.trail_target_for(0)).is_equal(player_center)
+	# follower targets the new cell immediately instead of walking the gap, and
+	# while that is the hero's own cell it stands on the hero (owner item 71).
+	assert_vector(manager.trail_target_for(0)).is_equal(player.global_position)
+	assert_bool(player_center.distance_to(player.global_position) < 64.0).is_true()
 
 
 func test_followers_without_a_navigation_grid_fall_back_to_the_player_position() -> void:

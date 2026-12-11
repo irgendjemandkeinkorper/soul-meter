@@ -1045,6 +1045,11 @@ func available_actions(include_enemy_actions: bool = false) -> Array[CombatActio
 	var result: Array[CombatAction] = (
 		CombatActionCatalog.all() if include_enemy_actions else CombatActionCatalog.player_actions()
 	)
+	if not include_enemy_actions and not objects_present():
+		# Owner item 65 (2026-12-11): a card whose only targets are placed material (Reclaim,
+		# Rot the Brace) is not offered on a battlefield where the map placed none.
+		result = result.filter(func(action: CombatAction) -> bool:
+			return not CombatController.needs_material(action))
 	for row in EncounterCatalog.context_actions(encounter_id):
 		result.append(_context_action(row))
 	for action_id: StringName in _group_context_actions:
@@ -1056,6 +1061,11 @@ func available_actions(include_enemy_actions: bool = false) -> Array[CombatActio
 			speech.player_available = true
 			result.append(speech)
 	return result
+
+
+## True while the live battlefield holds material objects the map placed (owner item 65).
+func objects_present() -> bool:
+	return controller != null and not controller.material.is_empty()
 
 
 func can_use(action: CombatAction) -> bool:
@@ -1143,6 +1153,11 @@ func _availability_options(action: CombatAction) -> Dictionary:
 	if action != null and action.targets_cells():
 		# Cells are picked on the stage after the button arms the pointer.
 		return {"availability_only": true}
+	if CombatController.object_only(action) and controller != null:
+		# Owner item 65: a working or object card is ready while anything on the field can take
+		# it; the stage picks which. With nothing, it stays locked with the card's own reason.
+		var targets := controller.object_targets(current_ally(), action)
+		return {} if targets.is_empty() else (targets[0]["options"] as Dictionary)
 	if action == null or action.kind != CombatAction.Kind.DEFINING_STRIKE:
 		return {}
 	var target := current_target()
@@ -1397,6 +1412,12 @@ func end_turn() -> void:
 		controller.end_turn()
 
 
+## True while a big fight's enemy turns are still resolving over frames (#175): the party's turn
+## has not started yet, so nothing on the bar is the player's to press.
+func enemy_turns_pending() -> bool:
+	return controller != null and controller.turns_pending()
+
+
 func current_ally() -> BattleActor:
 	if active_ally_index < 0 or active_ally_index >= allies.size():
 		return null
@@ -1470,6 +1491,16 @@ func _finish(state: BattleResult.State, outcome_id: StringName) -> void:
 		for member in GameState.party:
 			member.hp = maxi(1, ceili(member.max_hp * 0.5))
 		GameState.party_changed.emit()
+	elif state == BattleResult.State.VICTORY:
+		# Owner item 56 (a), 2026-12-11: a member downed in a won fight gets up at 1 HP, as SR8's
+		# "injuries only" reads, instead of starting every later fight down. Injuries persist.
+		var stood := false
+		for member in GameState.party:
+			if member.hp <= 0:
+				member.hp = 1
+				stood = true
+		if stood:
+			GameState.party_changed.emit()
 	var result := BattleResult.new()
 	result.state = state
 	result.encounter_id = encounter_id

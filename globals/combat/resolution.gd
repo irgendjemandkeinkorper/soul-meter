@@ -146,6 +146,15 @@ static func preview_on_hit(context: Dictionary) -> Dictionary:
 	return resolve(preview)
 
 
+## The Soul an overreach of `amount` costs after the context's `overreach_discount` (Ghorr's
+## Scar-Banked, 0.25): rounded down, never below 1. Unchanged with no discount.
+static func discounted_overreach(amount: int, context: Dictionary) -> int:
+	var discount := clampf(float(context.get("overreach_discount", 0.0)), 0.0, 1.0)
+	if amount <= 0 or discount <= 0.0:
+		return amount
+	return maxi(floori(amount * (1.0 - discount)), 1)
+
+
 static func resolve(context: Dictionary) -> Dictionary:
 	var aim := _aim(context)
 	if not aim.is_empty() and not bool(aim.get("allowed", false)):
@@ -189,6 +198,10 @@ static func resolve(context: Dictionary) -> Dictionary:
 
 	var target_element := ElementWheel.normalize(target.get("element_id", ""))
 	var is_spell := bool(ability.get("is_spell", false))
+	# Owner item 74 (a), 2026-12-11: a weapon attack (no spell, no authored element) neither
+	# reads, charges nor detonates tile charge (`docs/ideas/martial-combat-rules.md`). The
+	# controller's neutral element fallback is an implementation detail, not Sul membership.
+	var mundane := bool(ability.get("mundane", false)) and not is_spell
 	# Composition already identifies the damage-bearing components. Utility spells
 	# retain their effects and costs; a mundane weapon is not made harmless by its label.
 	var direct_damage_enabled := (
@@ -251,6 +264,9 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var fading_year := soul_overreach > 0 and bool(context.get("fading_year", false))
 	if fading_year:
 		soul_overreach = 0
+	# Ghorr's Scar-Banked (owner item 53): the first overreach each battle costs less Soul.
+	var overreach_discounted := soul_overreach > 0 and float(context.get("overreach_discount", 0.0)) > 0.0
+	soul_overreach = discounted_overreach(soul_overreach, context)
 	var soul_before := maxf(float(context.get("soul_meter", 0.0)), 0.0)
 	var soul_required := soul_overreach + (hush_soul_tax if soul_overreach > 0 else 0)
 	if is_spell and soul_before < float(soul_required):
@@ -288,7 +304,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var height_multiplier := float(positioning["height_multiplier"])
 	var facing_multiplier := float(positioning["facing_multiplier"])
 	var hit_bonus := int(positioning["hit_bonus"])
-	var tile_multiplier := source_tile.action_multiplier(element_id)
+	var tile_multiplier := 1.0 if mundane else source_tile.action_multiplier(element_id)
 	var to_hit_enabled := bool(context.get("to_hit_enabled", false))
 	var accuracy := accuracy_breakdown(context)
 	var hit_chance := int(accuracy["hit_chance"])
@@ -386,7 +402,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 	scaled_damage *= tile_multiplier
 
 	var target_strike: Dictionary = {"allowed": true, "bonus_damage": 0}
-	if not fizzled and hit and not target_tile.hush:
+	if not fizzled and hit and not target_tile.hush and not mundane:
 		target_strike = target_tile.strike(element_id)
 		if not bool(target_strike.get("allowed", false)):
 			return _blocked(
@@ -506,7 +522,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 		"delta": hp_after - hp_before,
 	})
 
-	if not source_tile_data.is_empty() and not source_tile.hush:
+	if not source_tile_data.is_empty() and not source_tile.hush and not mundane:
 		var source_before := source_tile_data.duplicate(true)
 		var working_element := (
 			composition.center_element if composition.center_element != &"" else element_id
@@ -525,7 +541,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 		if source_before != source_after:
 			writes.append(_tile_write("residue", source_before, source_after))
 
-	if hit and not target_tile_data.is_empty() and not target_tile.hush:
+	if hit and not target_tile_data.is_empty() and not target_tile.hush and not mundane:
 		var target_after := target_tile.to_dict()
 		if target_tile_data != target_after:
 			writes.append(_tile_write("detonation", target_tile_data, target_after))
@@ -665,6 +681,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 		"fizzle_overridden": fizzle_overridden,
 		"rerolled": rerolled,
 		"fading_year": fading_year,
+		"overreach_discounted": overreach_discounted,
 		"hidden_draw": draw_result,
 		"second_cast": second_cast,
 		"reveal": bool(context.get("reveal", false)),
