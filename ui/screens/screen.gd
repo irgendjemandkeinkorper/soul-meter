@@ -168,6 +168,14 @@ func _add_opaque_backdrop(color: Color = DS.VOID_1) -> void:
 	move_child(backdrop, 0)
 
 
+## For a screen that is one list of commands or settings: rows hold a readable measure
+## in the middle instead of running the width of the display.
+func _center_column(column: Control) -> void:
+	column.custom_minimum_size.x = float(DS.RAIL_W * 2)
+	# ScrollContainer centres only a child that also expands.
+	column.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+
+
 func _make_shell_window(title_text: String) -> VBoxContainer:
 	var shell := _make_shell()
 	shell_header = shell[0] as HBoxContainer
@@ -309,12 +317,16 @@ func _section(text: String) -> Label:
 	return l
 
 
+## U3 (owner-approved plan, 2026-11-01): every shell screen puts BACK at the left end of its
+## HUD bar at the standard width, opposite the gauge — never a full-width bar under the content.
+## A screen without a shell (a bare `_make_window`) still gets it at the foot of its box.
 func _add_back_button(box: Container, text: String = "Back") -> void:
-	if _uses_ledger_style() and shell_hud_bar != null:
+	if shell_hud_bar != null:
 		shell_back_button = _menu_button(shell_hud_bar, text, close)
-		shell_back_button.name = "LedgerBack"
-		shell_back_button.custom_minimum_size.y = DS.CONTROL_H_LG
+		shell_back_button.name = "ShellBack"
+		if _uses_ledger_style():
+			shell_back_button.custom_minimum_size.y = DS.CONTROL_H_LG
 		shell_hud_bar.move_child(shell_back_button, 0)
 		return
 	box.add_child(HSeparator.new())
-	_menu_button(box, text, close)
+	shell_back_button = _menu_button(box, text, close)

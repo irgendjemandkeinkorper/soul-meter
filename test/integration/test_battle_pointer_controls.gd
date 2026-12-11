@@ -1,5 +1,19 @@
 extends GdUnitTestSuite
 
+## Written in square cells and square distances on a made-up board, so it pins the square grid
+## (hex slice H3b; test/helpers/grid_mode.gd names the hex counterparts).
+const GridMode := preload("res://test/helpers/grid_mode.gd")
+var _grid_before: Variant
+
+
+func before() -> void:
+	_grid_before = GridMode.use_squares()
+
+
+func after() -> void:
+	GridMode.restore(_grid_before)
+
+
 var _used_global_battle := false
 var _saved_party: Array[PartyMember] = []
 var _silenced_controls: Array[Dictionary] = []
@@ -62,6 +76,10 @@ func test_hover_quote_click_move_and_snapshot_refresh_use_controller_events() ->
 		"MOVE %d AP" % int(quote.get("ap_cost", -1))
 	)
 	assert_int(stage.cover_marker_count()).is_equal(1)
+	assert_str(interface.cursor_readout.text).override_failure_message(
+		"the cost trails the cell, where the narrow column cuts it off"
+	).starts_with("MOVE ")
+	assert_int(interface.cursor_readout.max_lines_visible).is_equal(2)
 
 	var ap_before := ally.action_points
 	var position_before := model.position_of(ally)

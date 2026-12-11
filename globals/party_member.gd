@@ -5,6 +5,7 @@ extends Resource
 ## PROVISIONAL base-tier pool from docs/casting-economy.md; keep this value aligned
 ## with that numeric sweep until class-tier Breath values are ratified.
 const DEFAULT_BREATH_MAX := 15
+const EQUIPMENT_DATA: JSON = preload("res://data/generated/gloot_prototree.json")
 
 @export var id: String = ""
 @export var display_name: String = "Unnamed"
@@ -20,6 +21,14 @@ const DEFAULT_BREATH_MAX := 15
 ## members populate them.
 @export var discipline: String = ""
 @export var patron: String = ""
+## Ancestry Inheritances (owner item 53, `AncestryKits`): the vault people id ("kes-reth") and
+## its culture ("ash-bound"), which `race` above only spells for display. Chargen and the
+## authored recruits set them; a save from before them reads them back out of `race`.
+@export var ancestry_id: String = ""
+@export var culture_id: String = ""
+## Vaerin's The Fading (owner item 53): Shelved Years, the archive-life a Vaerin may spend in
+## place of Soul when a working overreaches. Zero for every other people.
+@export var shelved_years: int = 0
 ## Lore-vault entity id (dramgid-vault characters/<id>.md). Empty = no canon entry yet.
 ## An authored recruit must name one (`vault_id_refusal`); it is never generated or renamed.
 @export var vault_id: String = ""
@@ -55,6 +64,8 @@ const DEFAULT_BREATH_MAX := 15
 @export var breath_max: int = DEFAULT_BREATH_MAX
 @export var attack: int = 5
 @export var defense: int = 2
+## Rail slot -> item prototype id. Base attack/defense above never include equipment.
+@export var equipped_slots: Dictionary = {}
 @export_multiline var bio: String = ""
 @export var portrait: Texture2D
 
@@ -92,6 +103,9 @@ func to_dict() -> Dictionary:
 		"display_name": display_name,
 		"epithet": epithet,
 		"race": race,
+		"ancestry_id": ancestry_id,
+		"culture_id": culture_id,
+		"shelved_years": shelved_years,
 		"char_class": char_class,
 		"discipline": discipline,
 		"patron": patron,
@@ -115,6 +129,7 @@ func to_dict() -> Dictionary:
 		"breath_max": breath_max,
 		"attack": attack,
 		"defense": defense,
+		"equipped_slots": equipped_slots.duplicate(true),
 		"bio": bio,
 		"portrait_path": portrait.resource_path if portrait else "",
 		"attributes": attributes.duplicate(true),
@@ -162,6 +177,7 @@ static func from_dict(data: Dictionary) -> PartyMember:
 	member.breath = clampi(int(data.get("breath", member.breath_max)), 0, member.breath_max)
 	member.attack = int(data.get("attack", 5))
 	member.defense = int(data.get("defense", 2))
+	member.equipped_slots = _dictionary_from_save(data.get("equipped_slots", {}))
 	member.bio = str(data.get("bio", ""))
 	member.attributes = _dictionary_from_save(data.get("attributes", {}))
 	member.skill_percentages = _dictionary_from_save(data.get("skill_percentages", {}))
@@ -188,7 +204,36 @@ static func from_dict(data: Dictionary) -> PartyMember:
 	var saved_anatomy: Variant = data.get("anatomy", null)
 	member.anatomy = (saved_anatomy as Dictionary).duplicate(true) if saved_anatomy is Dictionary \
 		else HUMANOID_ANATOMY.duplicate(true)
+	if data.has("ancestry_id"):
+		member.ancestry_id = str(data.get("ancestry_id", ""))
+		member.culture_id = str(data.get("culture_id", ""))
+	else:
+		# A member saved before the kits: read the people out of `race`, and give it the
+		# Blood skill its people now starts Trained (it never lowers a held tier).
+		var inferred := AncestryKits.infer_from_race(member.race)
+		member.ancestry_id = str(inferred["ancestry_id"])
+		member.culture_id = str(inferred["culture_id"])
+		AncestryKits.apply_blood(member)
+	if data.has("shelved_years"):
+		member.shelved_years = maxi(int(data.get("shelved_years", 0)), 0)
+	else:
+		AncestryKits.apply_pattern_start(member)
 	return member
+
+
+## The sole equipment-to-combat read path. Missing/unknown items are neutral, and
+## duplicate references in a legacy/malformed member record cannot count twice.
+func equipment_bonus() -> Dictionary:
+	var bonus: Dictionary = {"attack": 0, "defense": 0}
+	var counted: Dictionary = {}
+	for value: Variant in equipped_slots.values():
+		if not value is String or counted.has(value):
+			continue
+		counted[value] = true
+		var item: Dictionary = EQUIPMENT_DATA.data.get(value, {})
+		bonus["attack"] += int(item.get("attack_bonus", 0))
+		bonus["defense"] += int(item.get("defense_bonus", 0))
+	return bonus
 
 
 ## Reads a DRAMGID attribute. Until save schema 8 rewrites every row, a member may carry

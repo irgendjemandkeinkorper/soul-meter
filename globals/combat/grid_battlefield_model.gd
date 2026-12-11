@@ -21,6 +21,14 @@ extends BattlefieldModel
 ## cell index wins), and `reachable_positions()` sorts its own result by handle string, so the
 ## same query returns the same answer every time — required for the save/replay path this
 ## interface will eventually serve (doc §1.8).
+##
+## Hexes (owner item 34, slice H2; `docs/design/hex-grid-plan-2026-11-03.md`). When the shared
+## grid runs in hex mode (`soul_meter/grid/hex`), every cell below is an axial hex and the rules
+## carry over by the plan's table: distances count hex steps (`GridMetric`), authored reaches and
+## radii convert there, a move costs 1 CT per two hexes (an odd count rounds up), facing has six
+## directions (front 1, side 4, back 1), sight lines walk hex lines, and each hex takes its
+## height, cover and terrain from the square cell under its centre. Position handles keep their
+## shape; on hexes they carry `q,r`.
 
 const ALLY := &"ally"
 const ENEMY := &"enemy"
@@ -29,6 +37,11 @@ const ENEMY := &"enemy"
 ## indices increase clockwise on screen (Godot's y grows downward).
 const _ORDER: Array[StringName] = [
 	&"e", &"se", &"s", &"sw", &"w", &"nw", &"n", &"ne"
+]
+## Six hex facings in `HexMath.DIRECTIONS` order. They are screen directions, while the square
+## names above are grid directions, so they carry a prefix and never alias one another.
+const HEX_ORDER: Array[StringName] = [
+	&"hex_e", &"hex_ne", &"hex_nw", &"hex_w", &"hex_sw", &"hex_se"
 ]
 
 ## Chebyshev cells a query will scan outward from an actor while bounding reachable_positions()
@@ -91,6 +104,16 @@ var _occupancy: Dictionary = {}  ## Vector2i -> BattleActor
 var _groups: Dictionary = {ALLY: [], ENEMY: []}
 ## Actor references are local setup inputs: combat IDs are assigned by Controller.start().
 var _initial_cells: Dictionary = {}
+## Live probes: combat_id -> the real cell, restored by clear_probe().
+var _probe_saved: Dictionary = {}
+## Grows on every write to the board this model keeps: seats, occupancy, sides, terrain, rules
+## or a rebuild (#642).
+var _revision: int = 0
+## Grows on the writes that can change any path answer: rules, a rebuild, a fresh setup.
+var _structure_revision: int = 0
+## Cell -> `_revision` at the last write that named it: a seat or occupancy change there, its
+## elevation, cliff, cover, visibility or obstacle.
+var _cell_revisions: Dictionary = {}
 
 
 func configure_initial_cells(cells: Dictionary) -> Dictionary:
@@ -102,7 +125,7 @@ func configure_initial_cells(cells: Dictionary) -> Dictionary:
 			return _blocked(&"position", "Initial placement requires actors and cells.", {"type": &"known_position"})
 		var cell: Vector2i = cells[actor]
 		if not _grid.is_in_bounds(cell):
-			return _blocked(&"position", "That cell is outside the battlefield.", {"type": &"cell_in_bounds"})
+			return _blocked(&"position", "That %s is outside the battlefield." % GridMetric.step_word(1), {"type": &"cell_in_bounds"})
 		if occupied.has(cell):
 			return _blocked(&"position", "That cell is occupied.", {"type": &"cell_free"})
 		if _grid.is_point_solid(cell):
@@ -133,7 +156,7 @@ func resolve_placement(desired: Array[Vector2i]) -> Dictionary:
 	if not _is_seatable(anchor):
 		return _blocked(
 			&"position",
-			"The party cannot enter combat from this cell.",
+			"The party cannot enter combat from this %s." % GridMetric.step_word(1),
 			{"type": &"anchor_placeable"},
 		)
 	var taken: Dictionary = {anchor: true}
@@ -148,7 +171,7 @@ func resolve_placement(desired: Array[Vector2i]) -> Dictionary:
 		if not bool(search.get("ok", false)):
 			return _blocked(
 				&"position",
-				"No free cell within %d of the party." % PLACEMENT_SEARCH_RADIUS,
+				"No free %s within %d of the party." % [GridMetric.step_word(1), PLACEMENT_SEARCH_RADIUS],
 				{"type": &"cell_free"},
 			)
 		var found: Vector2i = search["cell"]
@@ -161,9 +184,14 @@ func resolve_placement(desired: Array[Vector2i]) -> Dictionary:
 ## reachable cell under the same bounded search `resolve_placement()` uses for an overlapping
 ## companion. `taken` holds the cells this placement pass already handed out. Same return
 ## shape as that search: `{"ok": true, "cell": Vector2i}` or `{"ok": false}`.
-func seat_near(wanted: Vector2i, taken: Dictionary) -> Dictionary:
+##
+## With `reach_from` (a cell, the party's anchor), the seat must also stand on the anchor's
+## side of every wall: see `_nearest_cell_reached_from()`. Without it the search is unchanged.
+func seat_near(wanted: Vector2i, taken: Dictionary, reach_from: Variant = null) -> Dictionary:
 	if _grid == null:
 		return {"ok": false}
+	if reach_from is Vector2i:
+		return _nearest_cell_reached_from(reach_from, wanted, taken)
 	if not taken.has(wanted) and _is_seatable(wanted):
 		return {"ok": true, "cell": wanted}
 	return _nearest_free_cell(wanted, taken)
@@ -189,16 +217,21 @@ func _is_seatable(cell: Vector2i) -> bool:
 func _nearest_free_cell(from: Vector2i, taken: Dictionary) -> Dictionary:
 	var visited: Dictionary = {from: true}
 	var frontier: Array[Vector2i] = [from]
-	for _depth in PLACEMENT_SEARCH_RADIUS:
+	var steps: Array[Vector2i] = _grid.neighbor_offsets() if _grid.hex_mode else _PLACEMENT_STEPS
+	for _depth in GridMetric.radius(PLACEMENT_SEARCH_RADIUS):
 		var ring: Array[Vector2i] = []
 		for cell: Vector2i in frontier:
-			for step: Vector2i in _PLACEMENT_STEPS:
+			for step: Vector2i in steps:
 				var neighbour: Vector2i = cell + step
 				if visited.has(neighbour):
 					continue
-				visited[neighbour] = true
 				if not _grid.is_in_bounds(neighbour) or _grid.is_point_solid(neighbour):
+					visited[neighbour] = true
 					continue
+				if _grid.is_edge_walled(cell, neighbour):
+					# Another ring cell may still reach it without crossing the wall.
+					continue
+				visited[neighbour] = true
 				ring.append(neighbour)
 		ring.sort_custom(_row_then_column)
 		for cell: Vector2i in ring:
@@ -210,17 +243,92 @@ func _nearest_free_cell(from: Vector2i, taken: Dictionary) -> Dictionary:
 	return {"ok": false}
 
 
+## Set-piece seats that cannot land across a wall (T1, 2026-11-07). `wanted` comes from a fixed
+## screen offset, so it may lie in the next room, or inside the wall itself; the search around
+## it then accepts only cells the anchor reaches. The candidates are the free cells within
+## `PLACEMENT_SEARCH_RADIUS` of `wanted`, nearest ring first, each ring by row then column, as in
+## `_nearest_free_cell()`. A candidate is reached when a path from the anchor gets there without
+## entering a wall or cliff, crossing a walled hex edge, or cutting a wall corner on squares, and
+## that path is at most `PLACEMENT_SEARCH_RADIUS` steps longer than the straight distance. The
+## bound keeps a door far along the wall from opening the far side: a party inside a building
+## does not get its foes seated in the street beyond the wall it stands against. Actors do not
+## close a path; they only take their own cells.
+func _nearest_cell_reached_from(anchor: Vector2i, wanted: Vector2i, taken: Dictionary) -> Dictionary:
+	var radius := GridMetric.radius(PLACEMENT_SEARCH_RADIUS)
+	var depth := _wall_free_steps(anchor, GridMetric.distance(anchor, wanted) + 2 * radius)
+	for ring_steps in radius + 1:
+		var ring := GridMetric.ring(wanted, ring_steps)
+		ring.sort_custom(_row_then_column)
+		for cell: Vector2i in ring:
+			if not depth.has(cell) or taken.has(cell) or not _is_seatable(cell):
+				continue
+			if int(depth[cell]) <= GridMetric.distance(anchor, cell) + radius:
+				return {"ok": true, "cell": cell}
+	return {"ok": false}
+
+
+## Steps from `from` to every cell a wall-free path reaches within `limit` steps (breadth-first,
+## so each count is the shortest). Hex steps may not cross a walled edge; a square diagonal may
+## not cut the corner of a blocked cell, the rule movement uses. A cell an actor stands on is
+## passable here: a body is not a wall.
+func _wall_free_steps(from: Vector2i, limit: int) -> Dictionary:
+	var depth: Dictionary = {from: 0}
+	var frontier: Array[Vector2i] = [from]
+	var steps: Array[Vector2i] = _grid.neighbor_offsets() if _grid.hex_mode else _PLACEMENT_STEPS
+	for count in range(1, limit + 1):
+		var next_frontier: Array[Vector2i] = []
+		for cell: Vector2i in frontier:
+			for step: Vector2i in steps:
+				var next := cell + step
+				if depth.has(next) or _blocks_path(next):
+					continue
+				if _grid.hex_mode:
+					if _grid.is_edge_walled(cell, next):
+						continue
+				elif step.x != 0 and step.y != 0:
+					if _blocks_path(cell + Vector2i(step.x, 0)) or _blocks_path(cell + Vector2i(0, step.y)):
+						continue
+				depth[next] = count
+				next_frontier.append(next)
+		if next_frontier.is_empty():
+			break
+		frontier = next_frontier
+	return depth
+
+
+func _blocks_path(cell: Vector2i) -> bool:
+	if not _grid.is_in_bounds(cell):
+		return true
+	return _grid.is_point_solid(cell) and not _occupancy.has(cell)
+
+
 func _row_then_column(a: Vector2i, b: Vector2i) -> bool:
 	return a.y < b.y if a.y != b.y else a.x < b.x
 
 
 func configure(rules: CombatRules) -> void:
+	_wrote()
+	_structure_revision += 1
 	_rules = rules
+
+
+## Every write to the board starts here. It also ends an open path memo: the memo's search
+## read the board as it was, so no answer may come from it after a write (#642).
+func _wrote() -> void:
+	_revision += 1
+	_path_memo = {}
+
+
+func _touch(cell: Vector2i) -> void:
+	_cell_revisions[cell] = _revision
 
 
 ## Builds from the field layers. A live FieldMap supplies the exact IsoGrid already owned by
 ## ClickMoveController; bare-layer unit fixtures retain a local fallback grid.
 func build_grid(ground: TileMapLayer, blocking: TileMapLayer = null) -> void:
+	_wrote()
+	_structure_revision += 1
+	_handle_cache.clear()
 	_initial_cells.clear()
 	_tiles_snapshot_cache = []
 	_elevation.clear()
@@ -251,28 +359,47 @@ func _read_authored_terrain(ground: TileMapLayer) -> void:
 	var terrain: TileMapLayer = (
 		parent.find_child("Terrain", true, false) as TileMapLayer if parent != null else null
 	)
-	if terrain == null:
+	if terrain == null or terrain.tile_set == null:
 		return
-	for cell: Vector2i in terrain.get_used_cells():
-		var tile_data: TileData = terrain.get_cell_tile_data(cell)
+	# A tile set need not carry every layer (the map terrain set has no `visibility`), and asking
+	# a tile for a layer its set lacks logs an engine error, so only present layers are read.
+	var present := {}
+	for layer: StringName in [&"cover", &"blocks_fire", &"visibility", &"elevation"]:
+		present[layer] = terrain.tile_set.get_custom_data_layer_by_name(layer) >= 0
+	for square_cell: Vector2i in terrain.get_used_cells():
+		var tile_data: TileData = terrain.get_cell_tile_data(square_cell)
 		if tile_data == null:
 			continue
-		var cover_value: Variant = tile_data.get_custom_data(&"cover")
-		if cover_value is bool and cover_value:
-			set_cover(cell)
-		var obstacle_value: Variant = tile_data.get_custom_data(&"blocks_fire")
-		if obstacle_value is bool and obstacle_value:
-			set_obstacle(cell)
-		var visibility_value: Variant = tile_data.get_custom_data(&"visibility")
-		if visibility_value is String and not (visibility_value as String).is_empty():
-			set_visibility(cell, StringName(visibility_value))
-		var elevation_value: Variant = tile_data.get_custom_data(&"elevation")
-		if elevation_value is int and elevation_value != 0:
-			set_elevation(cell, clampi(elevation_value, 0, DS.ELEVATION_MAX))
+		var cover_value: Variant = tile_data.get_custom_data(&"cover") if present[&"cover"] else null
+		var obstacle_value: Variant = tile_data.get_custom_data(&"blocks_fire") if present[&"blocks_fire"] else null
+		var visibility_value: Variant = tile_data.get_custom_data(&"visibility") if present[&"visibility"] else null
+		var elevation_value: Variant = tile_data.get_custom_data(&"elevation") if present[&"elevation"] else null
+		# On hexes, every hex whose centre lies on the authored cell takes its terrain.
+		for cell: Vector2i in _grid.cells_on_square(square_cell):
+			if cover_value is bool and cover_value:
+				set_cover(cell)
+			if obstacle_value is bool and obstacle_value:
+				set_obstacle(cell)
+			if visibility_value is String and not (visibility_value as String).is_empty():
+				set_visibility(cell, StringName(visibility_value))
+			if elevation_value is int and elevation_value != 0:
+				set_elevation(cell, clampi(elevation_value, 0, DS.ELEVATION_MAX))
+
+
+## The cells of this battlefield on one authored square cell: the cell itself, or on hexes the
+## four to six hexes whose centre lies on it. Boards authored in cells (harnesses, fixtures)
+## write their terrain through this, so a ridge stays a ridge on either grid.
+func cells_on_square(square_cell: Vector2i) -> Array[Vector2i]:
+	if _grid == null:
+		return [square_cell]
+	return _grid.cells_on_square(square_cell)
 
 
 ## Terrain height at `cell`. Scales the CT cost of entering it — never makes it impassable.
 func set_elevation(cell: Vector2i, elevation: int) -> void:
+	_wrote()
+	_touch(cell)
+	_handle_cache.clear()
 	_tiles_snapshot_cache = []
 	_elevation[cell] = elevation
 	_apply_elevation_weight(cell)
@@ -284,6 +411,8 @@ func elevation_at(cell: Vector2i) -> int:
 
 ## Marks (or clears) `cell` as a cliff: impassable outright, regardless of elevation weight.
 func set_cliff(cell: Vector2i, is_cliff: bool = true) -> void:
+	_wrote()
+	_touch(cell)
 	_tiles_snapshot_cache = []
 	_cliffs[cell] = is_cliff
 	if _grid != null and _grid.is_in_bounds(cell):
@@ -292,11 +421,15 @@ func set_cliff(cell: Vector2i, is_cliff: bool = true) -> void:
 
 ## Authors partial cover independently from elevation and impassability.
 func set_cover(cell: Vector2i, grants_cover: bool = true) -> void:
+	_wrote()
+	_touch(cell)
 	_tiles_snapshot_cache = []
 	_cover[cell] = grants_cover
 
 
 func setup(allies: Array[BattleActor], enemies: Array[BattleActor]) -> void:
+	_wrote()
+	_structure_revision += 1
 	for id: StringName in _cells.keys():
 		_release_solid(_cells[id])
 	_cells.clear()
@@ -310,11 +443,15 @@ func setup(allies: Array[BattleActor], enemies: Array[BattleActor]) -> void:
 		_sides[actor.combat_id] = ENEMY
 	if _grid == null:
 		return
-	var rect := _grid.get_used_rect()
+	# The default columns are authored on the square cells; on hexes each seat is the hex under
+	# that cell's centre.
+	var rect := _grid.square_rect()
 	for i in allies.size():
-		_place(allies[i], _initial_cells.get(allies[i], Vector2i(rect.position.x, rect.position.y + i)), &"e")
+		var seat := _grid.cell_at_square(Vector2i(rect.position.x, rect.position.y + i))
+		_place(allies[i], _initial_cells.get(allies[i], seat), side_facing(ALLY))
 	for i in enemies.size():
-		_place(enemies[i], _initial_cells.get(enemies[i], Vector2i(rect.end.x - 1, rect.position.y + i)), &"w")
+		var seat := _grid.cell_at_square(Vector2i(rect.end.x - 1, rect.position.y + i))
+		_place(enemies[i], _initial_cells.get(enemies[i], seat), side_facing(ENEMY))
 	_initial_cells.clear()
 
 
@@ -370,7 +507,7 @@ func admit_combatant(actor: BattleActor, position: StringName, side: StringName)
 	var cell: Vector2i = parsed["cell"]
 	if not _grid.is_in_bounds(cell):
 		return _blocked(
-			&"position", "That cell is outside the battlefield.", {"type": &"cell_in_bounds"}
+			&"position", "That %s is outside the battlefield." % GridMetric.step_word(1), {"type": &"cell_in_bounds"}
 		)
 	if _occupancy.has(cell):
 		return _blocked(&"position", "That cell is occupied.", {"type": &"cell_free"})
@@ -379,7 +516,7 @@ func admit_combatant(actor: BattleActor, position: StringName, side: StringName)
 	_sides[actor.combat_id] = side
 	var group: Array = _groups.get(side, [])
 	group.append(actor)
-	_place(actor, cell, &"w" if side == ENEMY else &"e")
+	_place(actor, cell, side_facing(side))
 	return _allowed({"to_side": side, "to_position": position_of(actor)})
 
 
@@ -388,11 +525,13 @@ func remove_combatant(actor: BattleActor) -> Dictionary:
 		return _blocked(
 			&"composition", "Combatant is not on the battlefield.", {"type": &"present_combatant"}
 		)
+	_wrote()
 	var previous_side := side_of(actor)
 	var previous_position := position_of(actor)
 	var id := actor.combat_id
 	if _cells.has(id):
 		var cell: Vector2i = _cells[id]
+		_touch(cell)
 		_occupancy.erase(cell)
 		_release_solid(cell)
 		_cells.erase(id)
@@ -417,6 +556,9 @@ func transfer_combatant(actor: BattleActor, new_side: StringName) -> Dictionary:
 		return _blocked(
 			&"composition", "Combatant is already on that side.", {"type": &"different_side"}
 		)
+	_wrote()
+	if _cells.has(actor.combat_id):
+		_touch(_cells[actor.combat_id])
 	var previous_group: Array = _groups.get(previous_side, [])
 	previous_group.erase(actor)
 	var new_group: Array = _groups.get(new_side, [])
@@ -432,6 +574,9 @@ func move(actor: BattleActor, destination: StringName) -> Dictionary:
 	var parsed := _parse_handle(destination)
 	var dest_cell: Vector2i = parsed["cell"]
 	var origin_cell: Vector2i = _cells[actor.combat_id]
+	_wrote()
+	_touch(origin_cell)
+	_touch(dest_cell)
 	_occupancy.erase(origin_cell)
 	_release_solid(origin_cell)
 	_occupancy[dest_cell] = actor
@@ -450,10 +595,12 @@ func move_query(actor: BattleActor, destination: StringName) -> Dictionary:
 	var query := path_query(actor, destination)
 	if not bool(query.get("allowed", false)):
 		return query
-	return _allowed({
+	# `_allowed({from, to, ct_cost, path})` written out: same keys, same order (#642).
+	return {
+		"allowed": true, "blocked_by": &"", "nearest_unblock": {}, "message": "",
 		"from": position_of(actor), "to": destination, "ct_cost": query.get("ct_cost", 0),
 		"path": query.get("path", []),
-	})
+	}
 
 
 func target_query(actor: BattleActor, target: BattleActor, profile: StringName) -> Dictionary:
@@ -474,7 +621,7 @@ func target_query(actor: BattleActor, target: BattleActor, profile: StringName) 
 	if profile == &"ranged":
 		return line_of_sight(actor, target)
 	if profile == &"melee":
-		if _chebyshev(_cells[actor.combat_id], _cells[target.combat_id]) > 1:
+		if GridMetric.distance(_cells[actor.combat_id], _cells[target.combat_id]) > 1:
 			return _blocked(
 				&"position", "Move adjacent to make a melee attack.", {"type": &"adjacency"}
 			)
@@ -504,6 +651,8 @@ func set_visibility(cell: Vector2i, level: StringName) -> Dictionary:
 		return _blocked(
 			&"visibility", "Unknown visibility level: %s." % level, {"type": &"visibility_level"}
 		)
+	_wrote()
+	_touch(cell)
 	_tiles_snapshot_cache = []
 	if level == &"clear":
 		_visibility.erase(cell)
@@ -531,6 +680,8 @@ func visibility_between(actor: BattleActor, target: BattleActor) -> Dictionary:
 
 
 func set_obstacle(cell: Vector2i, blocks_fire: bool = true) -> void:
+	_wrote()
+	_touch(cell)
 	_tiles_snapshot_cache = []
 	_obstacles[cell] = blocks_fire
 
@@ -579,15 +730,12 @@ func _cover_bonus_between(attacker_cell: Vector2i, target_cell: Vector2i) -> int
 
 ## The cover cell the target hugs against a shot from `attacker_cell`, or null.
 func _cover_cell_between(attacker_cell: Vector2i, target_cell: Vector2i) -> Variant:
-	for y_offset in range(-1, 2):
-		for x_offset in range(-1, 2):
-			if x_offset == 0 and y_offset == 0:
-				continue
-			var cover_cell := target_cell + Vector2i(x_offset, y_offset)
-			if not bool(_cover.get(cover_cell, false)):
-				continue
-			if _chebyshev(cover_cell, attacker_cell) < _chebyshev(target_cell, attacker_cell):
-				return cover_cell
+	for offset: Vector2i in GridMetric.neighbor_offsets():
+		var cover_cell := target_cell + offset
+		if not bool(_cover.get(cover_cell, false)):
+			continue
+		if GridMetric.distance(cover_cell, attacker_cell) < GridMetric.distance(target_cell, attacker_cell):
+			return cover_cell
 	return null
 
 
@@ -597,7 +745,7 @@ func flank_bonus(actor: BattleActor, target: BattleActor) -> int:
 	var target_facing := facing_of(target)
 	if target_facing == &"":
 		return 0
-	var attack_dir := _direction_of(
+	var attack_dir := facing_for_delta(
 		_cells[actor.combat_id] - _cells[target.combat_id]
 	)
 	# Front is the only safe direction; side and back both consume the flank term.
@@ -631,20 +779,15 @@ func tiles_snapshot() -> Array[Dictionary]:
 	if _grid == null:
 		return []
 	if _tiles_snapshot_cache.is_empty():
-		var rect := _grid.get_used_rect()
-		for y in range(rect.position.y, rect.end.y):
-			for x in range(rect.position.x, rect.end.x):
-				var cell := Vector2i(x, y)
-				if not _grid.is_in_bounds(cell):
-					continue
-				_tiles_snapshot_cache.append({
-					"x": x,
-					"y": y,
-					"height_delta": elevation_at(cell),
-					"cliff": bool(_cliffs.get(cell, false)),
-					"cover": bool(_cover.get(cell, false)),
-					"visibility": String(visibility_at(cell)),
-				})
+		for cell: Vector2i in _grid.region_cells():
+			_tiles_snapshot_cache.append({
+				"x": cell.x,
+				"y": cell.y,
+				"height_delta": elevation_at(cell),
+				"cliff": bool(_cliffs.get(cell, false)),
+				"cover": bool(_cover.get(cell, false)),
+				"visibility": String(visibility_at(cell)),
+			})
 	return _tiles_snapshot_cache
 
 
@@ -689,10 +832,25 @@ func reachable_positions(actor: BattleActor, ct_budget: int) -> Array[StringName
 	var rect := _grid.get_used_rect()
 	# One search from the origin serves every cell in the box (#282). It settles cells in the
 	# same order a per-cell search would, so each cell gets the path that search would return.
-	var was_solid := _grid.is_point_solid(origin)
-	_grid.set_point_solid(origin, false)
-	var tree := _settled_paths(origin, search_cap)
-	_grid.set_point_solid(origin, was_solid)
+	# Inside a path memo for this actor and budget, the memo's search is that same search (#642).
+	var answers: Variant = _memo_answers(actor, search_cap)
+	var tree: Dictionary = _path_memo["tree"] if answers != null else _search_from(origin, search_cap)
+	var settled: Dictionary = tree["settled"]
+	if _grid.hex_mode:
+		# Every hex within the budget is in the capped search's tree.
+		for cell: Vector2i in settled:
+			if cell == origin:
+				continue
+			var hex_handle := _handle_for_cell(cell)
+			var hex_query := _path_query_cell(actor, cell, search_cap, tree)
+			if answers != null:
+				(answers as Dictionary)[hex_handle] = hex_query
+			if bool(hex_query.get("allowed", false)) and int(hex_query.get("ct_cost", 0)) <= ct_budget:
+				handles.append(String(hex_handle))
+		handles.sort()
+		for handle_text: String in handles:
+			result.append(StringName(handle_text))
+		return result
 	var min_y := maxi(rect.position.y, origin.y - max_radius)
 	var max_y := mini(rect.end.y - 1, origin.y + max_radius)
 	var min_x := maxi(rect.position.x, origin.x - max_radius)
@@ -700,10 +858,13 @@ func reachable_positions(actor: BattleActor, ct_budget: int) -> Array[StringName
 	for y in range(min_y, max_y + 1):
 		for x in range(min_x, max_x + 1):
 			var cell := Vector2i(x, y)
-			if cell == origin:
+			# A cell the search never settled has no path, so `_path_query` could only refuse it.
+			if cell == origin or not settled.has(cell):
 				continue
 			var handle := _handle_for_cell(cell)
-			var query := _path_query(actor, handle, search_cap, tree)
+			var query := _path_query_cell(actor, cell, search_cap, tree)
+			if answers != null:
+				(answers as Dictionary)[handle] = query
 			if bool(query.get("allowed", false)) and int(query.get("ct_cost", 0)) <= ct_budget:
 				handles.append(String(handle))
 	# Sort as String, never as StringName: StringName's `<` compares by internal pointer, so a
@@ -721,11 +882,76 @@ func reachable_positions(actor: BattleActor, ct_budget: int) -> Array[StringName
 ## drift apart (doc §1.7).
 func path_query(actor: BattleActor, destination: StringName) -> Dictionary:
 	if not _path_memo.is_empty() and has_combatant(actor) and _cells.get(actor.combat_id) == _path_memo["origin"]:
+		# `reachable_positions()` already answered this cell from the memo's search (#642).
+		if actor.combat_id == _path_memo["actor_id"]:
+			var answered: Variant = (_path_memo["answers"] as Dictionary).get(destination)
+			if answered != null:
+				return answered
 		var parsed := _parse_handle(destination)
 		# Only a cell the capped search settled has its uncapped path in the tree.
 		if bool(parsed.get("ok", false)) and ((_path_memo["tree"] as Dictionary)["settled"] as Dictionary).has(parsed["cell"]):
 			return _path_query(actor, destination, INF, _path_memo["tree"])
 	return _path_query(actor, destination, INF)
+
+
+## `reachable_positions(actor, ct_budget)` answered straight from the open path memo, each stand
+## with its walk: `[handle, ct_cost, path, cells]`, in the same by-handle order. `ct_cost`,
+## `path` and `cells` are what `path_query()` and `memo_walk_cells()` give for that handle,
+## the very same read-only arrays. Null unless the memo is `actor`'s, from where it stands,
+## under this budget's cap; the caller then asks `reachable_positions()` as before. A reach
+## pricing reads these instead of asking each stand's answer back through `move_query()`
+## (#642: the per-stand round trip was a third of a cold pricing).
+func memo_reach_walks(actor: BattleActor, ct_budget: int) -> Variant:
+	if _grid == null or not has_combatant(actor) or not _cells.has(actor.combat_id):
+		return null
+	var search_cap := _search_cost_cap(ct_budget)
+	if _memo_answers(actor, search_cap) == null:
+		return null
+	var origin: Vector2i = _cells[actor.combat_id]
+	var tree: Dictionary = _path_memo["tree"]
+	var settled: Dictionary = tree["settled"]
+	var square := not _grid.hex_mode
+	var box := Rect2i()
+	if square:
+		# `reachable_positions()` reads only the move box on squares.
+		var move_cost := maxi(1, _rules.move_ct_cost if _rules != null else 1)
+		var max_radius := int(ct_budget / move_cost) + 1
+		var rect := _grid.get_used_rect()
+		var min_corner := Vector2i(
+			maxi(rect.position.x, origin.x - max_radius), maxi(rect.position.y, origin.y - max_radius)
+		)
+		var max_corner := Vector2i(
+			mini(rect.end.x - 1, origin.x + max_radius), mini(rect.end.y - 1, origin.y + max_radius)
+		)
+		box = Rect2i(min_corner, max_corner - min_corner + Vector2i.ONE)
+	var by_handle: Dictionary = {}
+	for cell: Vector2i in settled:
+		if cell == origin or (square and not box.has_point(cell)):
+			continue
+		# `_path_query_cell()`'s refusals, in its order, for a cell the search settled.
+		if not _grid.is_in_bounds(cell):
+			continue
+		var occupant: BattleActor = _occupancy.get(cell)
+		if _grid.is_point_solid(cell) and occupant == null:
+			continue
+		if occupant != null and occupant != actor:
+			continue
+		var walk := _tree_walk(tree, origin, cell)
+		if walk.is_empty():
+			continue
+		var ct_cost := _walk_ct_cost(walk[1])
+		if ct_cost > ct_budget:
+			continue
+		by_handle[String(_handle_for_cell(cell))] = [ct_cost, walk]
+	var handles: Array = by_handle.keys()
+	# As String, never as StringName (see `reachable_positions()`).
+	handles.sort()
+	var result: Array = []
+	for handle_text: String in handles:
+		var entry: Array = by_handle[handle_text]
+		var walk: Array = entry[1]
+		result.append([StringName(handle_text), entry[0], walk[0], walk[2]])
+	return result
 
 
 ## While a caller asks many uncapped path queries from one actor's cell (the movement snapshot
@@ -738,15 +964,97 @@ func begin_path_memo(actor: BattleActor, ct_budget: int) -> void:
 	if _grid == null or not has_combatant(actor) or not _cells.has(actor.combat_id):
 		return
 	var origin: Vector2i = _cells[actor.combat_id]
-	var was_solid := _grid.is_point_solid(origin)
-	_grid.set_point_solid(origin, false)
-	var tree := _settled_paths(origin, _search_cost_cap(ct_budget))
-	_grid.set_point_solid(origin, was_solid)
-	_path_memo = {"origin": origin, "tree": tree}
+	var cap := _search_cost_cap(ct_budget)
+	_path_memo = {
+		"origin": origin, "tree": _search_from(origin, cap), "cap": cap,
+		"actor_id": actor.combat_id, "answers": {},
+	}
+
+
+## The cells of `path` when it is the very walk an answer of the open path memo carried (its
+## handles, read-only), else null: the same cells describing each handle gives, already built
+## by the search (#642).
+func memo_walk_cells(path: Array) -> Variant:
+	if _path_memo.is_empty() or path.is_empty() or not path.is_read_only():
+		return null
+	var walks: Variant = (_path_memo["tree"] as Dictionary).get("walks")
+	if walks == null:
+		return null
+	var parsed := _parse_handle(StringName(path.back()))
+	if not bool(parsed.get("ok", false)):
+		return null
+	var walk: Variant = (walks as Dictionary).get(parsed["cell"])
+	if walk == null or not is_same(walk[0], path):
+		return null
+	return walk[2]
 
 
 func end_path_memo() -> void:
 	_path_memo = {}
+
+
+## What the open path memo's search read, as a stamp for `reach_stamp_current()`: the cells it
+## settled and every neighbour it looked at, with this model's and the grid's write counters.
+## A reach priced inside the memo reads nothing else from the board (#642). Empty with no memo.
+func path_memo_stamp() -> Dictionary:
+	if _path_memo.is_empty() or _grid == null:
+		return {}
+	var region: Dictionary = {}
+	var offsets := _grid.neighbor_offsets()
+	for cell: Vector2i in ((_path_memo["tree"] as Dictionary)["settled"] as Dictionary):
+		region[cell] = true
+		for offset: Vector2i in offsets:
+			region[cell + offset] = true
+	return {
+		"region": region.keys(),
+		"structure": [_structure_revision, _grid.get_instance_id(), _grid.structure_revision, _grid.hex_mode],
+		"revision": _revision,
+		"grid_revision": _grid.revision,
+	}
+
+
+## True while no write has touched a cell `stamp` names and nothing was rebuilt since it was
+## taken: every path answer its search gave is unchanged. An enemy moving across the map does
+## not touch an ally's reach, so the ally's priced stands stand (#642). A passing check moves
+## the stamp up to now, so the next one costs nothing until the board is written again.
+func reach_stamp_current(stamp: Dictionary) -> bool:
+	if stamp.is_empty() or _grid == null:
+		return false
+	if stamp["structure"] != [_structure_revision, _grid.get_instance_id(), _grid.structure_revision, _grid.hex_mode]:
+		return false
+	var seen_revision: int = stamp["revision"]
+	var seen_grid_revision: int = stamp["grid_revision"]
+	if seen_revision == _revision and seen_grid_revision == _grid.revision:
+		return true
+	for cell: Vector2i in (stamp["region"] as Array):
+		if int(_cell_revisions.get(cell, -1)) > seen_revision:
+			return false
+		if _grid.cell_revision(cell) > seen_grid_revision:
+			return false
+	stamp["revision"] = _revision
+	stamp["grid_revision"] = _grid.revision
+	return true
+
+
+## The memo's answers by handle when the memo is `actor`'s, from where it stands, under the same
+## search cap; null otherwise. `_path_query()` given the memo's tree answers a settled cell the
+## same whatever its cap, so `reachable_positions()` fills this and `path_query()` reads it:
+## pricing a reach no longer walks each stand's path twice (#642).
+func _memo_answers(actor: BattleActor, search_cap: float) -> Variant:
+	if _path_memo.is_empty() or actor.combat_id != _path_memo["actor_id"]:
+		return null
+	if _cells.get(actor.combat_id) != _path_memo["origin"] or float(_path_memo["cap"]) != search_cap:
+		return null
+	return _path_memo["answers"]
+
+
+## `_settled_paths()` out of `origin`, which its standing actor holds solid: the cell is opened
+## for the walk and closed again (`IsoGrid.probe_open()`, which is not a write, #642).
+func _search_from(origin: Vector2i, max_search_cost: float) -> Dictionary:
+	var was_solid := _grid.probe_open(origin)
+	var tree := _settled_paths(origin, max_search_cost)
+	_grid.probe_close(origin, was_solid)
+	return tree
 
 
 ## `path_query()` with the search stopped once every unsettled cell costs more than
@@ -769,10 +1077,16 @@ func _path_query(
 		return _blocked(
 			&"position", "Unknown battlefield position: %s." % destination, {"type": &"position"}
 		)
-	var dest_cell: Vector2i = parsed["cell"]
+	return _path_query_cell(actor, parsed["cell"], max_search_cost, tree)
+
+
+## `_path_query()` from the parsed destination cell on (#642: the reach loop has the cell).
+func _path_query_cell(
+	actor: BattleActor, dest_cell: Vector2i, max_search_cost: float, tree: Dictionary = {}
+) -> Dictionary:
 	if not _grid.is_in_bounds(dest_cell):
 		return _blocked(
-			&"position", "That cell is outside the battlefield.", {"type": &"in_bounds"}
+			&"position", "That %s is outside the battlefield." % GridMetric.step_word(1), {"type": &"in_bounds"}
 		)
 	if _grid.is_point_solid(dest_cell) and _occupancy.get(dest_cell) == null:
 		return _blocked(&"position", "That cell is impassable.", {"type": &"cell_passable"})
@@ -782,16 +1096,21 @@ func _path_query(
 	var origin_cell: Vector2i = _cells[actor.combat_id]
 	if origin_cell == dest_cell:
 		return _blocked(&"position", "Combatant is already there.", {"type": &"different_position"})
-	var path: PackedVector2Array
-	if tree.is_empty():
-		var was_solid := _grid.is_point_solid(origin_cell)
-		_grid.set_point_solid(origin_cell, false)
-		path = _deterministic_path(origin_cell, dest_cell, max_search_cost)
-		_grid.set_point_solid(origin_cell, was_solid)
-	else:
-		path = _settled_path(tree, origin_cell, dest_cell)
+	if not tree.is_empty():
+		var walk := _tree_walk(tree, origin_cell, dest_cell)
+		if walk.is_empty():
+			return _blocked(&"position", "No path to that %s." % GridMetric.step_word(1), {"type": &"reachable"})
+		# `_allowed({"ct_cost": …, "path": …})` written out: the same keys in the same order,
+		# without a merge per stand (#642).
+		return {
+			"allowed": true, "blocked_by": &"", "nearest_unblock": {}, "message": "",
+			"ct_cost": _walk_ct_cost(walk[1]), "path": walk[0],
+		}
+	var was_solid := _grid.probe_open(origin_cell)
+	var path := _deterministic_path(origin_cell, dest_cell, max_search_cost)
+	_grid.probe_close(origin_cell, was_solid)
 	if path.is_empty():
-		return _blocked(&"position", "No path to that cell.", {"type": &"reachable"})
+		return _blocked(&"position", "No path to that %s." % GridMetric.step_word(1), {"type": &"reachable"})
 	var handles: Array[StringName] = []
 	for point in path:
 		handles.append(_handle_for_cell(Vector2i(point)))
@@ -809,9 +1128,10 @@ func set_facing(actor: BattleActor, facing: StringName) -> Dictionary:
 		return _blocked(
 			&"facing", "Combatant is not on the battlefield.", {"type": &"present_combatant"}
 		)
-	if not _ORDER.has(facing):
+	var order := facing_order()
+	if not order.has(facing):
 		return _blocked(
-			&"facing", "Unknown facing: %s." % facing, {"type": &"facing", "valid": _ORDER.duplicate()}
+			&"facing", "Unknown facing: %s." % facing, {"type": &"facing", "valid": order.duplicate()}
 		)
 	_facings[actor.combat_id] = facing
 	return _allowed({"facing": facing})
@@ -827,6 +1147,24 @@ func line_of_sight(actor: BattleActor, target: BattleActor) -> Dictionary:
 			&"blocked_by_range", "Combatant is not on the battlefield.", {"type": &"present_combatant"}
 		)
 	return _line_of_sight_cells(_cells[actor.combat_id], _cells[target.combat_id], actor, target)
+
+
+## Combat polish 2026-11-02: the actor's cell reads as `cell` for targeting, range, sight and
+## positional forecasts until clear_probe(). Only `_cells` moves: occupancy and the shared
+## IsoGrid are untouched, so nothing a probe answers leaks into pathing or the board.
+func probe_cell(actor: BattleActor, cell: Vector2i) -> void:
+	if actor == null or not _cells.has(actor.combat_id):
+		return
+	if not _probe_saved.has(actor.combat_id):
+		_probe_saved[actor.combat_id] = _cells[actor.combat_id]
+	_cells[actor.combat_id] = cell
+
+
+func clear_probe(actor: BattleActor) -> void:
+	if actor == null or not _probe_saved.has(actor.combat_id):
+		return
+	_cells[actor.combat_id] = _probe_saved[actor.combat_id]
+	_probe_saved.erase(actor.combat_id)
 
 
 func occupant_of(position: StringName) -> BattleActor:
@@ -847,7 +1185,7 @@ func cell_query(cell: Vector2i) -> Dictionary:
 		return _blocked(&"position", "Grid battlefield has not been built.", {"type": &"grid_ready"})
 	if not _grid.is_in_bounds(cell):
 		return _blocked(
-			&"position", "That cell is outside the battlefield.", {"type": &"in_bounds", "cell": cell}
+			&"position", "That %s is outside the battlefield." % GridMetric.step_word(1), {"type": &"in_bounds", "cell": cell}
 		)
 	var occupant: BattleActor = _occupancy.get(cell)
 	var passable := not _grid.is_point_solid(cell) or occupant != null
@@ -870,7 +1208,7 @@ func displace(actor: BattleActor, cell: Vector2i) -> Dictionary:
 			&"position", "Combatant is not on the battlefield.", {"type": &"present_combatant"}
 		)
 	if not _grid.is_in_bounds(cell):
-		return _blocked(&"position", "That cell is outside the battlefield.", {"type": &"in_bounds"})
+		return _blocked(&"position", "That %s is outside the battlefield." % GridMetric.step_word(1), {"type": &"in_bounds"})
 	var occupant: BattleActor = _occupancy.get(cell)
 	if occupant != null and occupant != actor:
 		return _blocked(&"position", "That cell is occupied.", {"type": &"cell_free"})
@@ -880,6 +1218,9 @@ func displace(actor: BattleActor, cell: Vector2i) -> Dictionary:
 	if origin_cell == cell:
 		return _allowed({"from": position_of(actor), "to": position_of(actor)})
 	var previous := position_of(actor)
+	_wrote()
+	_touch(origin_cell)
+	_touch(cell)
 	_occupancy.erase(origin_cell)
 	_release_solid(origin_cell)
 	_occupancy[cell] = actor
@@ -909,18 +1250,19 @@ func _line_of_sight_cells(
 ) -> Dictionary:
 	if not _grid.is_in_bounds(to_cell):
 		return _blocked(
-			&"blocked_by_range", "That cell is outside the battlefield.", {"type": &"in_bounds"}
+			&"blocked_by_range", "That %s is outside the battlefield." % GridMetric.step_word(1), {"type": &"in_bounds"}
 		)
 	var range_bonus := int(viewer.defining_effects.get("range_bonus", 0)) if viewer != null else 0
-	if _chebyshev(from_cell, to_cell) > _LOS_MAX_RANGE + range_bonus:
+	var max_range := float(GridMetric.reach(int(_LOS_MAX_RANGE) + range_bonus))
+	if GridMetric.distance(from_cell, to_cell) > max_range:
 		return _blocked(
 			&"blocked_by_range",
 			"Target is beyond line-of-sight range.",
-			{"type": &"range", "max_range": _LOS_MAX_RANGE + range_bonus},
+			{"type": &"range", "max_range": max_range},
 		)
 	var from_elev := elevation_at(from_cell)
 	var to_elev := elevation_at(to_cell)
-	var line := _bresenham(from_cell, to_cell)
+	var line: Array[Vector2i] = HexMath.line(from_cell, to_cell) if _grid.hex_mode else _bresenham(from_cell, to_cell)
 	var last_index := line.size() - 1
 	for i in range(1, last_index):
 		var cell: Vector2i = line[i]
@@ -958,12 +1300,35 @@ func elevation_delta(actor: BattleActor, target: BattleActor) -> int:
 # ---- internal: the only code in the project allowed to build or parse a position handle ----
 
 
+## Cell -> handle. A handle names the cell's elevation, so any elevation write empties it.
+var _handle_cache: Dictionary = {}
+## Handle -> its parse, read-only. Parsing reads nothing but the text, so it never goes stale.
+var _parse_cache: Dictionary = {}
+
+
+## Formatting and parsing handles was most of a reach pricing's path work: every stand's path
+## is written as handles and read back as cells (#642). Both are cached; the values are those
+## the uncached code builds.
 func _handle_for_cell(cell: Vector2i) -> StringName:
-	return StringName("c:%d,%d,%d" % [cell.x, cell.y, elevation_at(cell)])
+	var cached: Variant = _handle_cache.get(cell)
+	if cached != null:
+		return cached
+	var handle := StringName("c:%d,%d,%d" % [cell.x, cell.y, elevation_at(cell)])
+	_handle_cache[cell] = handle
+	return handle
 
 
 func _parse_handle(handle: StringName) -> Dictionary:
-	var text := String(handle)
+	var cached: Variant = _parse_cache.get(handle)
+	if cached != null:
+		return cached
+	var parsed := _parse_handle_text(String(handle))
+	parsed.make_read_only()
+	_parse_cache[handle] = parsed
+	return parsed
+
+
+func _parse_handle_text(text: String) -> Dictionary:
 	if not text.begins_with("c:"):
 		return {"ok": false}
 	var parts := text.substr(2).split(",")
@@ -989,6 +1354,10 @@ func _place(actor: BattleActor, cell: Vector2i, facing: StringName) -> void:
 		clampi(cell.y, rect.position.y, rect.end.y - 1),
 	)
 	var id := actor.combat_id
+	_wrote()
+	if _cells.has(id):
+		_touch(_cells[id])
+	_touch(clamped)
 	_cells[id] = clamped
 	_facings[id] = facing
 	_occupancy[clamped] = actor
@@ -1038,6 +1407,14 @@ func release_field_grid() -> void:
 
 func _path_ct_cost(path: PackedVector2Array) -> int:
 	var move_cost := _rules.move_ct_cost if _rules != null else 1
+	if _grid.hex_mode:
+		# Two hexes cover one cell's ground: half a cell's price each, rounded up once for the
+		# whole move. The AP economy charges whole cells (`_priced_move_action`), so an odd
+		# count rounds up there: 3 hexes = 2 AP. PROVISIONAL (owner item 34).
+		var halves := 0.0
+		for i in range(1, path.size()):
+			halves += move_cost * _grid.get_point_weight_scale(Vector2i(path[i]))
+		return int(ceil(halves / 2.0 - 0.000001))
 	var total := 0
 	for i in range(1, path.size()):
 		var cell := Vector2i(path[i])
@@ -1055,6 +1432,9 @@ func _search_cost_cap(ct_budget: int) -> float:
 	var move_cost := _rules.move_ct_cost if _rules != null else 1
 	if move_cost <= 0:
 		return INF
+	if _grid != null and _grid.hex_mode:
+		# A hex step costs `w` to search and `move_ct_cost * w / 2` CT before the one rounding.
+		return float(ct_budget) * 2.0 / float(move_cost)
 	return float(ct_budget) * sqrt(2.0) / float(move_cost)
 
 
@@ -1072,6 +1452,55 @@ func _deterministic_path(
 ## it had when it settled. Same walk as `_deterministic_path()`, run to exhaustion.
 func _settled_paths(from_cell: Vector2i, max_search_cost: float) -> Dictionary:
 	return _dijkstra(from_cell, null, max_search_cost)
+
+
+## `to_cell`'s walk from the tree's origin: `[handles, cost]`, the path as read-only handles and
+## its running CT cost before rounding, or empty when the search never settled it. A walk is its
+## predecessor's plus one cell, so the tree keeps each one it builds and the stands of a reach
+## reuse their shared prefixes instead of each retracing and repricing its whole path (#642).
+## The handles and the cost are the ones `_settled_path()` and `_path_ct_cost()` give: the same
+## cells in the same order, the cost summed step by step in the same order.
+func _tree_walk(tree: Dictionary, from_cell: Vector2i, to_cell: Vector2i) -> Array:
+	var settled: Dictionary = tree["settled"]
+	if not settled.has(to_cell):
+		return []
+	if not tree.has("walks"):
+		var origin_handles: Array[StringName] = [_handle_for_cell(from_cell)]
+		origin_handles.make_read_only()
+		var origin_cells: Array[Vector2i] = [from_cell]
+		origin_cells.make_read_only()
+		tree["walks"] = {from_cell: [origin_handles, 0.0 if _grid.hex_mode else 0, origin_cells]}
+	var walks: Dictionary = tree["walks"]
+	var pending: Array[Vector2i] = []
+	var cursor := to_cell
+	while not walks.has(cursor):
+		pending.append(cursor)
+		cursor = settled[cursor]
+	var move_cost := _rules.move_ct_cost if _rules != null else 1
+	var walk: Array = walks[cursor]
+	for i in range(pending.size() - 1, -1, -1):
+		var cell := pending[i]
+		var handles: Array[StringName] = (walk[0] as Array[StringName]).duplicate()
+		handles.append(_handle_for_cell(cell))
+		handles.make_read_only()
+		var cells: Array[Vector2i] = (walk[2] as Array[Vector2i]).duplicate()
+		cells.append(cell)
+		cells.make_read_only()
+		var cost: Variant
+		if _grid.hex_mode:
+			cost = float(walk[1]) + move_cost * _grid.get_point_weight_scale(cell)
+		else:
+			cost = int(walk[1]) + int(ceil(move_cost * _grid.get_point_weight_scale(cell)))
+		walk = [handles, cost, cells]
+		walks[cell] = walk
+	return walk
+
+
+## A walk's running cost as `_path_ct_cost()` returns it: hex halves rounded up once.
+func _walk_ct_cost(cost: Variant) -> int:
+	if _grid.hex_mode:
+		return int(ceil(float(cost) / 2.0 - 0.000001))
+	return int(cost)
 
 
 ## The path `_dijkstra()` settled for `to_cell`, or empty when it never settled.
@@ -1094,77 +1523,223 @@ func _settled_path(tree: Dictionary, from_cell: Vector2i, to_cell: Vector2i) -> 
 ## Settle order, and so every tie-break, is identical either way: the walk only stops sooner.
 func _dijkstra(from_cell: Vector2i, stop_at: Variant, max_search_cost: float) -> Dictionary:
 	var rect := _grid.get_used_rect()
-	var frontier: Array[Dictionary] = [{"cell": from_cell, "cost": 0.0}]
+	var frontier := _Frontier.new()
+	frontier.push(from_cell, 0.0, _cell_index(from_cell, rect))
 	var costs: Dictionary = {from_cell: 0.0}
 	var previous: Dictionary = {from_cell: from_cell}
 	var settled: Dictionary = {}
+	if rect.size.x >= 3:
+		_ordered_walk(frontier, rect, costs, previous, settled, stop_at, max_search_cost)
+		return {"settled": settled}
 	while not frontier.is_empty():
-		frontier.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			if not is_equal_approx(float(a["cost"]), float(b["cost"])):
-				return float(a["cost"]) < float(b["cost"])
-			return _cell_index(a["cell"], rect) < _cell_index(b["cell"], rect)
-		)
-		var current: Dictionary = frontier.pop_front()
-		var cell: Vector2i = current["cell"]
-		if float(current["cost"]) > float(costs.get(cell, INF)):
+		var cell := frontier.top_cell()
+		var current_cost := frontier.top_cost()
+		frontier.pop()
+		if current_cost > float(costs.get(cell, INF)):
 			continue
-		if float(current["cost"]) > max_search_cost + 0.000001:
+		if current_cost > max_search_cost + 0.000001:
 			# Everything still unsettled costs at least this much.
 			break
 		settled[cell] = previous[cell]
 		if stop_at != null and cell == stop_at:
 			break
 		var neighbors: Array[Vector2i] = []
-		for y_offset in range(-1, 2):
-			for x_offset in range(-1, 2):
-				if x_offset == 0 and y_offset == 0:
-					continue
-				var next := cell + Vector2i(x_offset, y_offset)
-				if not _grid.is_in_bounds(next) or _grid.is_point_solid(next):
-					continue
-				if x_offset != 0 and y_offset != 0:
-					if (
-						_grid.is_point_solid(cell + Vector2i(x_offset, 0))
-						or _grid.is_point_solid(cell + Vector2i(0, y_offset))
-					):
+		if _grid.hex_mode:
+			for offset: Vector2i in HexMath.DIRECTIONS:
+				var hex := cell + offset
+				if _grid.is_in_bounds(hex) and not _grid.is_point_solid(hex) and not _grid.is_edge_walled(cell, hex):
+					neighbors.append(hex)
+		else:
+			for y_offset in range(-1, 2):
+				for x_offset in range(-1, 2):
+					if x_offset == 0 and y_offset == 0:
 						continue
-				neighbors.append(next)
+					var next := cell + Vector2i(x_offset, y_offset)
+					if not _grid.is_in_bounds(next) or _grid.is_point_solid(next):
+						continue
+					if x_offset != 0 and y_offset != 0:
+						if (
+							_grid.is_point_solid(cell + Vector2i(x_offset, 0))
+							or _grid.is_point_solid(cell + Vector2i(0, y_offset))
+						):
+							continue
+					neighbors.append(next)
 		neighbors.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 			return _cell_index(a, rect) < _cell_index(b, rect)
 		)
 		for next in neighbors:
-			var diagonal := next.x != cell.x and next.y != cell.y
+			# Every hex neighbour is one step away; a square diagonal is octile.
+			var diagonal := not _grid.hex_mode and next.x != cell.x and next.y != cell.y
 			var step_cost := (sqrt(2.0) if diagonal else 1.0) * _grid.get_point_weight_scale(next)
 			var next_cost := float(costs[cell]) + step_cost
 			if next_cost + 0.000001 < float(costs.get(next, INF)):
 				costs[next] = next_cost
 				previous[next] = cell
-				frontier.append({"cell": next, "cost": next_cost})
+				frontier.push(next, next_cost, _cell_index(next, rect))
 	return {"settled": settled}
+
+
+## `_dijkstra()`'s loop with each cell's steps from one `IsoGrid.append_square_steps()` or
+## `append_hex_steps()` call (#642). The steps come in row-major order, the order the general
+## loop sorts them into (on a grid three or more columns wide a neighbour's index differs from
+## its cell's by `dy * width + dx`), and cost what it prices them at: the same walk, the same
+## settle order, the same predecessors.
+func _ordered_walk(
+	frontier: _Frontier, rect: Rect2i, costs: Dictionary, previous: Dictionary,
+	settled: Dictionary, stop_at: Variant, max_search_cost: float,
+) -> void:
+	var step_cells: Array[Vector2i] = []
+	var step_costs: Array[float] = []
+	var hex := _grid.hex_mode
+	while not frontier.is_empty():
+		var cell := frontier.top_cell()
+		var current_cost := frontier.top_cost()
+		frontier.pop()
+		var known_cost: float = costs.get(cell, INF)
+		if current_cost > known_cost:
+			continue
+		if current_cost > max_search_cost + 0.000001:
+			break
+		settled[cell] = previous[cell]
+		if stop_at != null and cell == stop_at:
+			break
+		step_cells.clear()
+		step_costs.clear()
+		if hex:
+			_grid.append_hex_steps(cell, step_cells, step_costs)
+		else:
+			_grid.append_square_steps(cell, step_cells, step_costs)
+		for i: int in step_cells.size():
+			var next := step_cells[i]
+			var next_cost := known_cost + step_costs[i]
+			if next_cost + 0.000001 < float(costs.get(next, INF)):
+				costs[next] = next_cost
+				previous[next] = cell
+				frontier.push(next, next_cost, _cell_index(next, rect))
+
+
+## The walk's frontier: a binary min-heap over (cost, row-major cell index), so the cheapest cell
+## settles first and equal costs settle lowest index first, the order the walk always had. It
+## replaces a sort of the whole frontier on every step, which hexes made the largest single cost
+## of an AI turn (owner item 34; #282).
+class _Frontier:
+	var _cost: Array[float] = []
+	var _key: Array[int] = []
+	var _cell: Array[Vector2i] = []
+
+	func is_empty() -> bool:
+		return _cost.is_empty()
+
+	func top_cell() -> Vector2i:
+		return _cell[0]
+
+	func top_cost() -> float:
+		return _cost[0]
+
+	## Sifts with a hole instead of swapping all three arrays at each level (#642): the same
+	## comparisons in the same order, so the same entries end in the same slots.
+	func push(cell: Vector2i, cost: float, key: int) -> void:
+		_cost.append(cost)
+		_key.append(key)
+		_cell.append(cell)
+		var i := _cost.size() - 1
+		while i > 0:
+			var parent := (i - 1) >> 1
+			if not _before(cost, key, _cost[parent], _key[parent]):
+				break
+			_cost[i] = _cost[parent]
+			_key[i] = _key[parent]
+			_cell[i] = _cell[parent]
+			i = parent
+		_cost[i] = cost
+		_key[i] = key
+		_cell[i] = cell
+
+	## Drops the cheapest entry (read it first with `top_cell()` and `top_cost()`).
+	func pop() -> void:
+		var last := _cost.size() - 1
+		var cost := _cost[last]
+		var key := _key[last]
+		var cell := _cell[last]
+		_cost.resize(last)
+		_key.resize(last)
+		_cell.resize(last)
+		if last == 0:
+			return
+		var i := 0
+		while true:
+			var left := 2 * i + 1
+			var smallest := i
+			var smallest_cost := cost
+			var smallest_key := key
+			if left < last and _before(_cost[left], _key[left], smallest_cost, smallest_key):
+				smallest = left
+				smallest_cost = _cost[left]
+				smallest_key = _key[left]
+			if left + 1 < last and _before(_cost[left + 1], _key[left + 1], smallest_cost, smallest_key):
+				smallest = left + 1
+			if smallest == i:
+				break
+			_cost[i] = _cost[smallest]
+			_key[i] = _key[smallest]
+			_cell[i] = _cell[smallest]
+			i = smallest
+		_cost[i] = cost
+		_key[i] = key
+		_cell[i] = cell
+
+	## Cheaper first; costs within rounding of each other go lowest cell index first.
+	static func _before(cost_a: float, key_a: int, cost_b: float, key_b: int) -> bool:
+		if not is_equal_approx(cost_a, cost_b):
+			return cost_a < cost_b
+		return key_a < key_b
 
 
 static func _cell_index(cell: Vector2i, rect: Rect2i) -> int:
 	return (cell.y - rect.position.y) * rect.size.x + (cell.x - rect.position.x)
 
 
-func _chebyshev(a: Vector2i, b: Vector2i) -> int:
-	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+## The facings this grid uses: eight grid directions on squares, six screen directions on hexes.
+static func facing_order() -> Array[StringName]:
+	return HEX_ORDER if GridMetric.hex() else _ORDER
 
 
-func _direction_of(delta: Vector2i) -> StringName:
+## The facing that looks along `delta` (a cell difference), or empty for no difference. On
+## squares, the nearest of eight grid directions; on hexes, the first step of the hex line.
+## Hex facing by offset: `HexMath.direction_toward()` walks the whole hex line to the offset to
+## find its first step, ~36 µs, and an enemy scores every stand it can reach by it. The answer
+## depends on the offset alone, so each is worked out once (#642).
+static var _hex_facing_by_delta: Dictionary = {}
+
+
+static func facing_for_delta(delta: Vector2i) -> StringName:
 	if delta == Vector2i.ZERO:
 		return &""
+	if GridMetric.hex():
+		var known: Variant = _hex_facing_by_delta.get(delta)
+		if known == null:
+			known = HEX_ORDER[HexMath.direction_toward(Vector2i.ZERO, delta)]
+			_hex_facing_by_delta[delta] = known
+		return known
 	var angle := atan2(delta.y, delta.x)
 	var index := int(round(angle / (PI / 4.0)))
 	index = ((index % 8) + 8) % 8
 	return _ORDER[index]
 
 
-func _opposite(facing: StringName) -> StringName:
-	var i := _ORDER.find(facing)
+## The facing straight behind `facing`, or empty for an unknown one.
+static func opposite_facing(facing: StringName) -> StringName:
+	var order := facing_order()
+	var i := order.find(facing)
 	if i == -1:
 		return &""
-	return _ORDER[(i + 4) % 8]
+	return order[(i + order.size() / 2) % order.size()]
+
+
+## A side's facing at seating: the party looks east and its foes west.
+static func side_facing(side: StringName) -> StringName:
+	var order := facing_order()
+	return order[order.size() / 2] if side == ENEMY else order[0]
 
 
 func _bresenham(from_cell: Vector2i, to_cell: Vector2i) -> Array[Vector2i]:

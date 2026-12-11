@@ -1,5 +1,19 @@
 extends GdUnitTestSuite
 
+## Written in square cells and square distances on a made-up board, so it pins the square grid
+## (hex slice H3b; test/helpers/grid_mode.gd names the hex counterparts).
+const GridMode := preload("res://test/helpers/grid_mode.gd")
+var _grid_before: Variant
+
+
+func before() -> void:
+	_grid_before = GridMode.use_squares()
+
+
+func after() -> void:
+	GridMode.restore(_grid_before)
+
+
 class CommandSpy:
 	extends ClassResource
 	var received: Array[String] = []
@@ -241,6 +255,67 @@ func test_maiiam_forecast_override_preserves_controller_context() -> void:
 	assert_int(int(unit["alacrity"])).is_equal(ally.attribute_value(&"edge"))
 	assert_int(int(unit["breath"])).is_equal(ally.breath)
 	assert_str(String(fizzle["patron"])).is_equal(ally.source_member.patron)
+
+
+## SR9 (owner, 2026-11-08): a held Tone lowers a party caster's fizzle; off-tone is unchanged.
+func test_a_held_tone_lowers_fizzle_and_off_tone_casting_is_unchanged() -> void:
+	var cast := CombatActionCatalog.by_id(&"cast-seam")
+	var ability := AbilityDefinition.new()
+	ability.id = "tone-fizzle-cast"
+	ability.element_id = &"zhur"
+	ability.elements = [&"zhur"]
+	ability.magnitude = &"note"
+	ability.power = 4
+	var tables := _cast_tables_for_actor(ally, [ability], "tone-fizzle-caster")
+	controller.configure([cast], battlefield, rules, null, [ability], tables)
+	controller.start([ally], [enemy], &"tone-fizzle-battle")
+	var options := {"ability_id": ability.id, "fizzle": {"agreement_integrity": 40.0}}
+	var tone_skill := DramgidSchema.tone_skill_for(&"zhur")
+
+	# Untrained in the cast's tone: no relief, so off-tone casting costs nothing extra.
+	var untrained := controller.forecast_action(cast, enemy, options)
+	assert_float(float(untrained["context"]["fizzle"]["tone_bonus"])).is_equal(0.0)
+	assert_float(float(untrained["fizzle_tone_relief"])).is_equal(0.0)
+
+	# Trained (+20) takes floori(20 / 4) = 5 off the applied chance.
+	ally.source_member.skill_tiers = {tone_skill: "trained"}
+	var trained := controller.forecast_action(cast, enemy, options)
+	assert_float(float(trained["context"]["fizzle"]["tone_bonus"])).is_equal(20.0)
+	assert_float(float(trained["fizzle_tone_relief"])).is_equal(5.0)
+	assert_float(float(trained["fizzle_percent"])).is_equal(
+		float(untrained["fizzle_percent"]) - 5.0
+	)
+	# §4.3 forecast step "Resonance N% → −k": the untrained tone reads intuition × 8.
+	var pitch := int(trained["context"]["fizzle"]["pitch"])
+	assert_float(float(trained["fizzle_resonance"])).is_equal(float(pitch * 8) + 20.0)
+
+	# Expert (+35) plus 10 advancement: floori(45 / 4) = 11.
+	ally.source_member.skill_tiers = {tone_skill: "expert"}
+	ally.source_member.skill_percentages = {tone_skill: 10.0}
+	var expert := controller.forecast_action(cast, enemy, options)
+	assert_float(float(expert["fizzle_tone_relief"])).is_equal(11.0)
+
+	# Holding a different tone does not touch this cast.
+	ally.source_member.skill_tiers = {DramgidSchema.tone_skill_for(&"khash"): "expert"}
+	ally.source_member.skill_percentages = {}
+	var off_tone := controller.forecast_action(cast, enemy, options)
+	assert_float(float(off_tone["fizzle_percent"])).is_equal(float(untrained["fizzle_percent"]))
+	assert_float(float(off_tone["fizzle_tone_relief"])).is_equal(0.0)
+
+	# An explicit frozen tone_bonus (headless replay) wins over the live member.
+	var frozen := controller.forecast_action(
+		cast, enemy, {"ability_id": ability.id, "fizzle": {"agreement_integrity": 40.0, "tone_bonus": 20.0}}
+	)
+	assert_float(float(frozen["fizzle_tone_relief"])).is_equal(5.0)
+
+	# Forecast and commit agree on the chance.
+	ally.source_member.skill_tiers = {tone_skill: "trained"}
+	var forecast := controller.forecast_action(cast, enemy, options)
+	var committed := controller.submit_action(cast.id, enemy, options)
+	assert_float(float(committed["resolution"]["fizzle_percent"])).is_equal(
+		float(forecast["fizzle_percent"])
+	)
+	assert_float(float(committed["resolution"]["fizzle_tone_relief"])).is_equal(5.0)
 
 
 func test_khash_consumes_target_aftertone_in_live_resolution() -> void:
@@ -837,6 +912,23 @@ func test_failed_defining_check_still_consumes_extra_ap() -> void:
 	assert_bool(enemy.defining_effects.is_empty()).is_true()
 
 
+## "One reroll per scene" (phase 0 ratification): a fight is the scene. The key was stable
+## across fights and saved, so an Expert got one reroll for the whole playthrough.
+func test_each_fight_gives_the_expert_reroll_back() -> void:
+	var weakness_id := &"loam-maddened-boar/knee"
+	var member := _skilled_member()
+	member.skill_tiers["recall"] = "expert"
+	ally.source_member = member
+	enemy.archetype_id = &"loam-maddened-boar"
+	enemy.discovered_weakness_ids = [weakness_id]
+	var options := {"weakness_id": weakness_id, "forced_rolls": [100, 100]}
+	for fight in 2:
+		controller.start([ally], [enemy])
+		var result := controller.submit_action(&"definition", enemy, options)
+		assert_bool(result["allowed"]).is_true()
+		assert_bool(result["check"]["rerolled"]).override_failure_message("fight %d" % fight).is_true()
+
+
 func test_successful_defining_check_can_be_resisted_without_second_roll() -> void:
 	var weakness_id := &"gnaal-rift-scavenger/disarm"
 	var weakness := CombatIdentityCatalog.weakness(&"gnaal-rift-scavenger", weakness_id)
@@ -860,6 +952,11 @@ func test_all_six_verbs_declare_positive_ap_costs_in_data() -> void:
 	var verbs: Dictionary = {}
 	for action in CombatActionCatalog.all():
 		verbs[action.verb] = true
+		if not action.ancestry_signature.is_empty():
+			# Owner item 53 (ratified 2026-12-02): a Signature costs 1 AP, or 0 AP as a reaction.
+			# Each is once a battle, so a free one cannot repeat.
+			assert_int(action.ap_cost).is_between(0, 1)
+			continue
 		assert_int(action.ap_cost).is_greater(0)
 	for verb in CombatAction.Verb.values():
 		assert_bool(verbs.has(verb)).is_true()
@@ -1249,6 +1346,40 @@ func test_snapshot_exposes_move_range_and_path_costs_additively() -> void:
 	assert_bool(first.has("path")).is_true()
 
 
+## A field click submits straight to the controller, so the Soul price has to live here too.
+## Paradox was free from the field, even at an empty Gauge.
+func test_the_controller_gates_and_charges_an_actions_soul_price() -> void:
+	var local_controller := _grid_controller(false)
+	var foe := local_controller.enemies[0]
+	GameState.set_soul_meter(2.0)
+	var refused := local_controller.submit_action(&"paradox", foe)
+	assert_bool(refused.get("allowed", false)).is_false()
+	assert_str(str(refused.get("blocked_by", ""))).is_equal("soul")
+	assert_float(GameState.soul_meter).is_equal(2.0)
+
+	GameState.set_soul_meter(10.0)
+	assert_bool(local_controller.submit_action(&"paradox", foe).get("allowed", false)).is_true()
+	assert_float(GameState.soul_meter).is_equal(7.0)
+
+
+## FR-105a: an action turns its user to the target. Enemies and AUTO did; a manual order didn't,
+## so the player's party showed the same back for the whole fight.
+func test_a_manual_order_turns_the_actor_to_its_target() -> void:
+	var local_controller := _grid_controller(false)
+	var grid := local_controller.battlefield as GridBattlefieldModel
+	var actor := local_controller.allies[0]
+	var foe := local_controller.enemies[0]
+	var toward := GridBattlefieldModel.facing_for_delta(
+		(grid.describe_position(grid.position_of(foe))["cell"] as Vector2i)
+		- (grid.describe_position(grid.position_of(actor))["cell"] as Vector2i)
+	)
+	var away := GridBattlefieldModel.opposite_facing(toward)
+	assert_bool(grid.set_facing(actor, away).get("allowed", false)).is_true()
+
+	assert_bool(local_controller.submit_action(&"strike", foe).get("allowed", false)).is_true()
+	assert_str(String(grid.facing_of(actor))).is_equal(String(toward))
+
+
 func test_enemy_prefers_cover_over_an_equal_distance_open_cell() -> void:
 	var local_controller := _enemy_position_controller(&"e")
 	var grid := local_controller.battlefield as GridBattlefieldModel
@@ -1296,6 +1427,49 @@ func test_enemy_position_choice_is_deterministic_across_identical_runs() -> void
 
 	assert_str(String(first_choice)).is_equal(String(second_choice))
 	assert_str(String(first_choice)).is_equal("c:4,2,0")
+
+
+## The planner may spend turns on height, rear and cover on the way in, never instead of going in.
+## With the cell behind the target taken it hopped between far rear stands for the whole fight.
+func test_an_enemy_with_the_rear_cell_taken_still_gets_to_strike() -> void:
+	for charge_time: bool in [false, true]:
+		var local_rules := _positional_rules()
+		local_rules.use_charge_time = charge_time
+		var grid := GridBattlefieldModel.new()
+		grid.configure(local_rules)
+		grid.build_grid(_sized_grid_ground(9, 9))
+		var target := _actor("Shuttle Target", 2000, 1, 0)
+		var follower := _actor("Shuttle Follower", 2000, 1, 0)
+		var foe := _actor("Shuttle Enemy", 2000, 1, 0)
+		var local_events: Array[CombatEvent] = []
+		var local_controller := CombatController.new()
+		local_controller.event_emitted.connect(
+			func(event: CombatEvent) -> void: local_events.append(event)
+		)
+		local_controller.configure(CombatActionCatalog.all(), grid, local_rules)
+		local_controller.start([target, follower], [foe], &"enemy-shuttle-test")
+		assert_bool(grid.move(target, &"c:4,4,0").get("allowed", false)).is_true()
+		assert_bool(grid.move(follower, &"c:3,4,0").get("allowed", false)).is_true()
+		assert_bool(grid.move(foe, &"c:3,6,0").get("allowed", false)).is_true()
+		assert_bool(grid.set_facing(target, &"e").get("allowed", false)).is_true()
+
+		var struck := false
+		for _turn: int in 24:
+			local_controller.end_turn()
+			struck = local_events.any(
+				func(event: CombatEvent) -> bool:
+					return (
+						event.actor_id == foe.combat_id
+						and event.type == &"action_resolved"
+						and StringName(event.data.get("action_id", &"")) != &"__enemy_grid_move__"
+					)
+			)
+			if struck:
+				break
+		assert_bool(struck).override_failure_message(
+			"the enemy never struck (charge time %s); it ended at %s"
+			% [charge_time, grid.position_of(foe)]
+		).is_true()
 
 
 func test_melee_enemy_routes_around_an_occupied_elevated_line() -> void:

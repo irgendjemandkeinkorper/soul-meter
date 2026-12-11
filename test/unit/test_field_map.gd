@@ -1,4 +1,4 @@
-extends GdUnitTestSuite
+extends "res://test/helpers/error_assert_suite.gd"
 
 const TEST_ROOM_SCENE := "res://world/test_room.tscn"
 const TEST_ROOM_BLOCKED_CELL := Vector2i(23, 23)
@@ -14,6 +14,7 @@ func before_test() -> void:
 
 
 func after_test() -> void:
+	super()
 	GameState.from_dict(_game_state_before)
 
 func test_every_gameplay_scene_exposes_field_layers_and_shared_iso_grid() -> void:
@@ -58,7 +59,11 @@ func test_dom_interiors_are_no_combat_zones_and_streets_and_wilds_are_not() -> v
 		var field: FieldMap = _find_field_map(scene)
 		assert_object(field).override_failure_message(scene_path).is_not_null()
 		if field != null:
-			var expected_no_combat: bool = scene_path.begins_with("res://world/interiors/")
+			# The Lower Trial Hall's side rooms hold fights (owner rulings of 2026-11-04).
+			var expected_no_combat: bool = (
+				scene_path.begins_with("res://world/interiors/")
+				and scene_path != "res://world/interiors/lower_trial_hall.tscn"
+			)
 			assert_bool(field.no_combat_zone()).override_failure_message(scene_path).is_equal(
 				expected_no_combat
 			)
@@ -76,10 +81,12 @@ func test_test_room_blocking_layer_is_authored_and_solid_in_the_shared_grid() ->
 	var painted: Array[Vector2i] = field.blocking().get_used_cells()
 	assert_array(painted).is_not_empty()
 	assert_array(painted).contains([TEST_ROOM_BLOCKED_CELL])
+	# Painted cells are ground cells; on hexes every hex whose centre lies on one is solid.
 	var grid: IsoGrid = field.iso_grid()
 	for cell: Vector2i in painted:
-		assert_bool(grid.is_point_solid(cell)).override_failure_message(str(cell)).is_true()
-	assert_bool(grid.is_point_solid(TEST_ROOM_OPEN_CELL)).is_false()
+		for grid_cell: Vector2i in grid.cells_on_square(cell):
+			assert_bool(grid.is_point_solid(grid_cell)).override_failure_message("%s (%s)" % [cell, grid_cell]).is_true()
+	assert_bool(grid.is_point_solid(grid.cell_at_square(TEST_ROOM_OPEN_CELL))).is_false()
 
 	scene.queue_free()
 	await get_tree().process_frame
@@ -218,9 +225,74 @@ func test_combat_mode_hides_field_labels_and_prompts_and_restores_them() -> void
 	await get_tree().process_frame
 
 
+## A room's own hint and a town's building names printed over fights, sliced by the sprites.
+func test_every_world_label_is_drawn_over_the_props_and_leaves_for_a_fight() -> void:
+	var scene: Node = (load(TEST_ROOM_SCENE) as PackedScene).instantiate()
+	var painted := Label.new()
+	painted.text = "TOWN HALL"
+	scene.add_child(painted)
+	add_child(scene)
+	await get_tree().process_frame
+	var field: FieldMap = _find_field_map(scene)
+	assert_int(painted.z_index).override_failure_message("props slice the label").is_greater(1)
+	field.set_combat_mode(true)
+	assert_bool(_shows(painted)).override_failure_message("the label prints over the fight").is_false()
+	field.set_combat_mode(false)
+	assert_bool(_shows(painted)).is_true()
+	scene.queue_free()
+	await get_tree().process_frame
+
+
+func test_a_world_label_freed_before_its_deferred_theming_is_skipped() -> void:
+	var scene: Node = (load(TEST_ROOM_SCENE) as PackedScene).instantiate()
+	add_child(scene)
+	await get_tree().process_frame
+	assert_object(_find_field_map(scene)).is_not_null()
+	# A label that lives for less than a frame (spawn churn on a populated field) must not
+	# reach the deferred theming call as a freed object: that prints an engine error.
+	var kept := Label.new()
+	await assert_error(func() -> void:
+		var brief := Label.new()
+		scene.add_child(brief)
+		brief.free()
+		# A label that stays gets the world face once the deferred call runs.
+		scene.add_child(kept)
+		await get_tree().process_frame
+	).is_success()
+	assert_object(kept.theme).is_not_null()
+	assert_str(String(kept.theme_type_variation)).is_equal("WorldLabel")
+	scene.queue_free()
+	await get_tree().process_frame
+
+
 func _shows(label: Label) -> bool:
 	return label.is_visible_in_tree() and label.self_modulate.a > 0.0 and label.modulate.a > 0.0
 
 
 func _find_field_map(scene: Node) -> FieldMap:
 	return scene.find_child("FieldMap", true, false) as FieldMap
+
+
+## A conversation can free a labelled node while labels are muted (the trial's aide retires the
+## gate latches). The rest must still come back, and the next conversation must still mute.
+func test_unmuting_survives_a_label_freed_during_the_conversation() -> void:
+	var root: Node2D = auto_free((load("res://world/test_room.tscn") as PackedScene).instantiate())
+	var doomed := Label.new()
+	var kept := Label.new()
+	root.add_child(doomed)
+	root.add_child(kept)
+	root.move_child(doomed, 0)
+	add_child(root)
+	var field := root.get_node("FieldMap") as FieldMap
+	var shown := kept.self_modulate
+
+	field.set_world_labels_muted(true)
+	assert_float(kept.self_modulate.a).is_equal(0.0)
+	doomed.free()
+	field.set_world_labels_muted(false)
+
+	assert_that(kept.self_modulate).is_equal(shown)
+	field.set_world_labels_muted(true)
+	assert_float(kept.self_modulate.a).is_equal(0.0)
+	field.set_world_labels_muted(false)
+	assert_that(kept.self_modulate).is_equal(shown)

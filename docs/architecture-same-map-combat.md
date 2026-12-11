@@ -68,10 +68,19 @@ a test asserts identity.
   battlefield model and places allies on authored set-piece cells.
 - `Battle —battle_end→ Active` unchanged.
 - `_on_battle_entered()` no longer sets `get_tree().paused = true`. It calls
-  `field.set_combat_mode(true)`, pushes the music context, and opens the battle HUD
-  (`UIManager.open(BATTLE_HUD, false, true)`). `_on_battle_exited()` mirrors it.
+  `field.set_combat_mode(true)`, pushes the music context, and grows the field HUD's bar
+  (`FieldHUD.enter_combat(field)`; owner 2026-11-01, "one bar, both modes"). The
+  standalone shell `ui/screens/battle.tscn` opens only for a fight with no field (tools
+  and tests). `_on_battle_exited()` mirrors it with `exit_combat()`.
   `Paused` (the pause menu) keeps pausing the tree as today; pausing from `Battle` is
   allowed and returns to `Battle`.
+  **Amended 2026-11-19 (#649):** the region map opens only from the pause menu, so a journey
+  runs with the chart in `Paused`. `Paused —enter_battle→ Battle` (guard
+  `can_fight_here and not editor_open and not resume_to_battle`) lets a failed avoid open its
+  fight, and `Paused —travel→ Loading` (guard `not editor_open and not resume_to_battle`) lets
+  arrival or CANCEL load the scene. Leaving `Paused` closes the menu stack and unpauses the
+  tree. A fight paused under the menu (`resume_to_battle`) refuses every journey call
+  (`GameFlow.journey_refusal()`), so the paused session is never replaced.
 - Guards, not ifs: `enter_battle` carries an `ExpressionGuard` on `can_fight_here`
   (mirrored by GameFlow the way `rep_<faction>` is).
 
@@ -141,9 +150,13 @@ nodes; region B moves them cell-to-cell on `move` events with the existing tween
 
 The legacy battle stage is deleted; FR-603 tactical data lives in
 `ui/hud/regions/tactical_data/tactical_data_region.tscn`, folded into `BattleInterface`
-as planned by D4/#263. `ui/screens/battle.tscn` remains the single HUD shell mounted by
-`GameFlow`: it owns the command dock, audio, and outcome/loot controls, while
-`BattleInterface` is its only visual combat-event consumer. The
+as planned by D4/#263. Since the owner's 2026-11-01 combat-presentation ruling the field
+HUD (`ui/hud/field_hud.gd`) is the shell: its one bottom bar hosts `BattleInterface`'s
+`CombatBar` (`ui/hud/combat_bar.gd`: command grid, message window, party readout, END
+TURN / WITHDRAW / BREAKDOWN) in combat and retracts it after; the thin turn strip is the
+only top chrome, and the accuracy/power breakdown, attunement wheel and tactical data sit
+in one popover closed by default. `ui/screens/battle.tscn` is the standalone fallback for
+a fight without a field. `BattleInterface` is the only visual combat-event consumer. The
 camera (Phantom Camera) follows the player by default and pans to the active actor for
 the duration of that actor's turn when it is off-screen; enemy turns entirely off-screen
 resolve without a pan (F2 budget).
@@ -254,6 +267,19 @@ Scavenger) author `Hostile` nodes; `dorthkor-muster` and the Wound Lip post stay
 set-pieces. Evidence: `docs/qa/same-map-2026-09-19/`. The log-hidden Bog Wight acceptance is
 **not yet met** (stacked seating, no visible action beat) — see that README.
 
+**Amended 2026-11-20 (#652).** `d06a2ab8` (2026-10-02, the rest of D4) made both of them
+`Hostile`s too, so their fights became ambient sessions. A session carries no encounter
+definition (`_definition` is `{"battlefield": "grid", "use_charge_time": true}` and
+`encounter_id` is empty), so the muster's two resolution routes ("Speak Its Muster-Name",
+"Release the Bound Soldier") never loaded and the Bloodbellow could only end `slain`. Repair:
+when an authored group's first member joins a session, its `EncounterCatalog` context actions
+join too (`Battle._register_group_context_actions()`, `CombatController.add_actions()`), with
+the same `action_refusal()` gates as a set-piece. A resolution resolves **that group** with its
+own outcome, flags, message and ledger entry; its standing members go `DOWNED` instead of back
+to `IDLE`. The resolution still ends the whole session, as it ends a set-piece: any other group
+in the fight settles per D7 (standing hostiles return to `IDLE`). Speech hooks are not carried
+yet (#652 gap 4).
+
 ### Set-pieces fought on the field — 2026-10-03 (`port/424-unique`)
 
 `Battle.start_set_piece(field, encounter)` no longer wraps a zone-battlefield `start()`. The
@@ -264,8 +290,10 @@ enemy gets a `Hostile` body that adopts the actor `start()` built (`Hostile.adop
 are untouched. `can_fight_here(field, set_piece = true)` skips the no-combat-zone rule, because
 an authored encounter is placed by design (the Trial Hall is an interior); ambient alerts still
 honour it. The Lower Trial Hall gained a hidden `IsometricGround` so its `FieldMap` has a walk
-grid, and it keeps its deployment slate (`enter_set_piece`). The journey ambush sends
-`enter_battle` as it did before this slice, so it still opens without deployment.
+grid. The journey ambush sends `enter_battle` as it did before this slice, so it still opens
+without deployment. **Amended 2026-11-02 (owner item 33, "drop it on the map"):** the Trial Hall
+and the class demo send `enter_battle` too, so every fight on a map starts where everyone stands.
+The `enter_set_piece` deployment chain stays in the chart, unused by on-map fights.
 
 Enemy seating is PROVISIONAL (`SET_PIECE_ENEMY_OFFSET`, three cells east of the player, nearest
 free cell otherwise); authored set-piece cells are #348. Evidence:
@@ -291,6 +319,14 @@ otherwise reads the current scene's location. `CombatLab.resolve_weather()` gain
 
 Still open in step 8: `EncounterCatalog` losing `_FIELD_GRID_DATA`, `battlefield` and
 `use_charge_time`.
+
+**Amended 2026-11-20 (#652 gap 2): "always CT" is now true in play.** Until this date only
+ambient sessions ran CT; every set-piece opened by `Battle.start_set_piece()` (the Trial Hall
+warden and keeper, the class demo, the Combat Lab) still read `use_charge_time` from its
+definition, found none, and ran AP. `Battle.start()` now forces CT while a set-piece is opening.
+The definition flag steers only a bare `start()`, which no game scene calls, so the AP
+scheduler stays reachable for tests as D8 intends. Dropping the field from `EncounterCatalog`
+is still open.
 
 ## 4. Owner rulings (ruled 2026-09-04)
 1. **Flee rule** (D7): **accepted as proposed.** Session ends `FLED` when no living hostile

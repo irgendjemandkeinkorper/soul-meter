@@ -223,3 +223,32 @@ func _non_empty_lines(content: String) -> PackedStringArray:
 		if not line.is_empty():
 			result.append(line)
 	return result
+
+
+## P2.4 (#597), SR4: testers get the Soul log in the record and as data, entry for entry.
+func test_export_carries_the_soul_log_in_the_record_and_as_json() -> void:
+	var state_before := GameState.to_dict()
+	GameState.clear_soul_log()
+	GameState.set_soul_meter_with_cause(42.0, "test:recorder_spend")
+	GameState.set_soul_meter_with_cause(50.0, "test:recorder_gain")
+	var rows := GameState.soul_log_entries()
+	var recorder: Node = _new_recorder()
+
+	var export_path: String = str(recorder.call("export_now"))
+	var directory := export_path.get_base_dir()
+	var markdown := FileAccess.get_file_as_string(export_path)
+	var json := FileAccess.get_file_as_string(directory.path_join("soul_log.json"))
+	GameState.from_dict(state_before)
+
+	assert_str(markdown).contains("### Soul log")
+	for line: String in SoulLog.export_markdown(rows):
+		assert_str(markdown).contains(line)
+	assert_str(json).is_equal(SoulLog.export_json(rows))
+	var parsed: Variant = JSON.parse_string(json)
+	assert_int(((parsed as Dictionary)["soul_log"] as Array).size()).is_equal(2)
+
+
+func test_record_says_so_when_no_soul_changed() -> void:
+	var markdown: String = RecorderScript.build_markdown([], {}, 0, [])
+	assert_str(markdown).contains("### Soul log")
+	assert_str(markdown).contains("No Soul change recorded")

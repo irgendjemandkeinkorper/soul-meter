@@ -16,6 +16,9 @@ extends RefCounted
 const TRAINED := "trained"
 
 var ancestry_id := ""
+## The people's culture (`ChargenData.CULTURES`); empty for a people with none. Choosing a
+## people sets its first culture, so a build is never left without one.
+var culture_id := ""
 var discipline_id := ""
 var class_id := ""
 ## The ARMS skill the Kit trains — ClassCatalog.kit_skills[0] unless the card offers a
@@ -44,7 +47,28 @@ func select_ancestry(id: String) -> void:
 	if ancestry_id == id:
 		return
 	ancestry_id = id
+	var cultures := ChargenData.culture_ids_for(id)
+	culture_id = cultures[0] if not cultures.is_empty() else ""
 	_invalidate(true)
+
+
+## Picks one of the chosen people's cultures. Returns false for a culture of another people.
+## A culture changes no skill base or tier, so creation buys are kept.
+func select_culture(id: String) -> bool:
+	if not id in ChargenData.culture_ids_for(ancestry_id):
+		return false
+	culture_id = id
+	_invalidate(false)
+	return true
+
+
+## The display string the member carries: the culture's spelling when it has one
+## ("Ash-Bound Kes'reth"), otherwise the people's name.
+func race_display() -> String:
+	var culture := ChargenData.culture_by_id(culture_id)
+	if not culture.is_empty():
+		return str(culture.get("race", ""))
+	return str(ChargenData.ancestry_by_id(ancestry_id).get("name", ""))
 
 
 func select_discipline(id: String) -> void:
@@ -329,7 +353,10 @@ func to_party_member() -> PartyMember:
 	var class_entry := ClassCatalog.by_id(class_id)
 	member.display_name = display_name.strip_edges()
 	member.epithet = epithet.strip_edges()
-	member.race = str(ancestry.get("name", ""))
+	member.race = race_display()
+	member.ancestry_id = ancestry_id
+	member.culture_id = culture_id
+	AncestryKits.apply_pattern_start(member)
 	member.char_class = ClassCatalog.display_class(class_id)
 	member.discipline = discipline_id
 	member.patron = str(class_entry.get("patron", ""))
@@ -374,6 +401,27 @@ func creation_ledger_rows() -> Dictionary:
 
 ## A PartyMember built from the current choices, for previews. Rebuilt lazily whenever a
 ## choice changes; never registered anywhere.
+## An independent copy (ROLL THIS TAB rolls onto a copy and keeps the untouched tabs).
+func copy() -> ChargenBuild:
+	var other := ChargenBuild.new()
+	other.ancestry_id = ancestry_id
+	other.culture_id = culture_id
+	other.discipline_id = discipline_id
+	other.class_id = class_id
+	other.kit_skill = kit_skill
+	other.major_element = major_element
+	other.minor_element = minor_element
+	other.mastery_element = mastery_element
+	other.attributes = attributes.duplicate(true)
+	other.background_id = background_id
+	other.display_name = display_name
+	other.epithet = epithet
+	other.flaw = flaw
+	other.likeness_id = likeness_id
+	other.creation_buys = creation_buys.duplicate(true)
+	return other
+
+
 func scratch_member() -> PartyMember:
 	if _scratch == null:
 		_scratch = to_party_member()

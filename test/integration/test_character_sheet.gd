@@ -54,6 +54,35 @@ func test_sheet_renders_identity_and_advancement_points() -> void:
 	assert_object(runner.find_child("WheelWidget", true, false)).is_not_null()
 
 
+func test_the_inheritance_shows_the_kit_and_a_vaerins_shelved_years() -> void:
+	var vex := _vex()
+	vex.ancestry_id = "vaerin"
+	AncestryKits.apply_pattern_start(vex)
+	GameState.party = [vex]
+	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
+	await runner.simulate_frames(2)
+	var box := runner.find_child("Inheritance", true, false) as Container
+	assert_object(box).is_not_null()
+	var rows := PackedStringArray()
+	for label: Label in box.find_children("Inheritance_*", "Label", false, false):
+		rows.append(label.text)
+	assert_int(rows.size()).is_equal(4)
+	assert_str(rows[0]).starts_with("Signature: Greed for Truth.")
+	assert_str(rows[1]).is_equal("Blood: Recall. Starts Trained.")
+	assert_str(rows[2]).starts_with("Pattern: The Fading.")
+	assert_str(rows[3]).is_equal("Kin: +10 Circle of Readers. Standing when you are created.")
+	assert_str((runner.find_child("ShelvedYears", true, false) as Label).text).is_equal("Shelved Years: 3 / 5")
+
+
+func test_a_people_without_a_ratified_kit_shows_no_inheritance() -> void:
+	var vex := _vex()
+	vex.ancestry_id = "ghorr"
+	GameState.party = [vex]
+	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
+	await runner.simulate_frames(2)
+	assert_object(runner.find_child("Inheritance", true, false)).is_null()
+
+
 func test_buy_button_spends_a_point_and_refreshes_the_percent() -> void:
 	var vex := _vex()
 	GameState.party = [vex]
@@ -100,15 +129,9 @@ func test_check_math_toggle_hides_the_log_and_persists() -> void:
 	assert_bool(bool(GameState.get_setting("interface", "show_check_math", true))).is_false()
 
 
-func test_party_screen_offers_a_character_sheet_button() -> void:
-	GameState.party = [_vex()]
-
-	var runner := scene_runner("res://ui/screens/party.tscn")
-	await runner.simulate_frames(2)
-
-	var button := runner.find_child("CharacterSheetButton", true, false) as Button
-	assert_object(button).is_not_null()
-	assert_bool(button.visible).is_true()
+func test_p_opens_the_register_of_persons() -> void:
+	# U3: the separate Party screen was folded into the sheet.
+	assert_str(UIManager.PARTY.resource_path).is_equal(UIManager.CHARACTER_SHEET.resource_path)
 
 
 func test_skills_are_grouped_under_schema_headings() -> void:
@@ -395,3 +418,19 @@ func test_a_member_without_a_patron_class_has_no_perks() -> void:
 	await runner.simulate_frames(2)
 	assert_object(runner.find_child("NoPerks", true, false)).is_not_null()
 	assert_object(runner.find_child("PerkChoice", true, false)).is_null()
+
+
+func test_the_sheet_names_the_patron_measure_and_what_it_buys() -> void:
+	var vex := _vex()
+	vex.class_id = "ironbrand"
+	vex.patron = "Kero"
+	vex.attributes = {"grit": 5, "reason": 3}
+	GameState.party = [vex]
+	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
+	await runner.simulate_frames(2)
+	var line := runner.find_child("PatronMeasure", true, false) as Label
+	assert_object(line).is_not_null()
+	assert_str(line.text).contains("Grit 5 now: Scars bank up to 5")
+	var grid := runner.find_child("AttributeGrid", true, false) as GridContainer
+	var grit_cell := grid.get_child(DramgidSchema.ATTRIBUTE_IDS.find("grit")) as Label
+	assert_str(grit_cell.tooltip_text).contains("HP %d" % DramgidDerived.max_hp(5))

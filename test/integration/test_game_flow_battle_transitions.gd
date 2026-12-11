@@ -51,10 +51,17 @@ func before_test() -> void:
 
 
 func after_test() -> void:
+	# #657: an ambient fixture re-alerts on every physics frame (cooldown 0). While the flow still
+	# watches the field, a sighting between the steps below re-opens a fight and leaves the chart
+	# in Playing/Battle for whichever suite runs next. Stop watching before stepping out.
+	_stop_watching_field_hostiles()
 	if _state_is_active(BATTLE_STATE):
 		GameFlow.send_event(&"battle_end")
 		await get_tree().process_frame
 	await _return_to_title()
+	assert_bool(_state_is_active(TITLE_STATE)).override_failure_message(
+		"after_test must leave GameFlow on Title; active states: %s" % ", ".join(_active_states())
+	).is_true()
 	var loading_state: Node = GameFlow.get_node(LOADING_STATE)
 	if (
 		_loading_handler_was_connected
@@ -75,6 +82,44 @@ func after_test() -> void:
 	QuestRegistry.reset()
 	QuestRegistry.from_dict(_quests_before)
 	SaveGame._pending_autosave_reason = _autosave_reason_before
+
+
+## Every real game runs with the follow-up content on (SaveGame sets it on New Game and Load).
+## The ruling must still open the recap, and only until the player chose Continue Exploring.
+func test_the_ruling_opens_the_recap_with_follow_up_content_on() -> void:
+	SaveGame._apply_runtime_feature_flags()
+	assert_bool(GameState.flag_is_true("prototype_extended_content")).is_true()
+	QuestSystem.completed.add_quest(QuestRegistry.DORTHKOR_ROAD)
+	GameState.set_flag("chapter_one_resolution", "demons-first")
+
+	GameFlow.notify_dialogue_closed()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).override_failure_message(
+		"the ruling never opened the chapter-complete screen"
+	).is_true()
+
+	GameState.set_flag("chapter_one_free_roam", true)
+	GameFlow.send_event(&"continue_exploring")
+	await get_tree().process_frame
+	assert_bool(_state_is_active(ACTIVE_STATE)).is_true()
+	GameFlow.notify_dialogue_closed()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).is_false()
+
+
+## Talk reached through Pause resumes the flow, so the conversation is not left under the menu.
+func test_a_menu_conversation_from_pause_returns_the_flow_to_the_field() -> void:
+	GameFlow.send_event(&"pause")
+	await get_tree().process_frame
+	UIManager.open(UIManager.PARTY)
+
+	GameFlow.call("leave_menus_for_conversation")
+
+	assert_bool(_state_is_active(ACTIVE_STATE)).is_true()
+	assert_bool(UIManager.is_open()).is_false()
+	assert_bool(get_tree().paused).is_false()
 
 
 func test_enter_battle_goes_directly_to_battle_and_pause_returns_there() -> void:
@@ -138,19 +183,23 @@ func test_bog_wight_is_fought_on_the_field_and_the_proof_unlocks_after_victory()
 	assert_bool(get_tree().paused).is_false()
 	assert_object(Battle._current_field_map()).is_same(_field)
 	assert_int(_field_scene.get_instance_id()).is_equal(field_id)
-	assert_int(UIManager._stack.size()).is_equal(1)
-	var hud := UIManager._stack.back() as Screen
-	var interface := hud.find_child("BattleInterface", true, false) as BattleInterface
+	# One bar, both modes (owner 2026-11-01): no full-screen HUD layer; the field HUD's bar
+	# grows its combat parts and hosts the one BattleInterface.
+	assert_int(UIManager._stack.size()).is_equal(0)
+	var hud := _field.field_hud()
+	assert_object(hud).is_not_null()
+	assert_bool(hud.visible).is_true()
+	assert_bool(hud.combat_active()).is_true()
+	var interface := hud.battle_interface
 	assert_object(interface).is_not_null()
 	assert_int(hud.find_children("BattleInterface", "", true, false).size()).is_equal(1)
 	assert_object(_field.combat_overlay()).is_not_null()
-	assert_bool((hud.get_node("Backdrop") as ColorRect).visible).is_false()
-	assert_bool(interface.tactical_data_visible()).is_false()
-	# The command dock toggles the region in the one interface, not another HUD.
-	(hud.get("_tactical_data_button") as Button).pressed.emit()
-	assert_bool(interface.tactical_data_visible()).is_true()
-	(hud.get("_tactical_data_button") as Button).pressed.emit()
-	assert_bool(interface.tactical_data_visible()).is_false()
+	assert_bool(interface.breakdown_visible()).is_false()
+	# The bar's button toggles the breakdown popover of the one interface, not another HUD.
+	(hud.combat_bar.get("_breakdown_button") as Button).pressed.emit()
+	assert_bool(interface.breakdown_visible()).is_true()
+	(hud.combat_bar.get("_breakdown_button") as Button).pressed.emit()
+	assert_bool(interface.breakdown_visible()).is_false()
 	await _capture_bog_wight_hud()
 
 	var foe := hostile.battle_actor()
@@ -179,10 +228,10 @@ func test_bog_wight_is_fought_on_the_field_and_the_proof_unlocks_after_victory()
 
 	# #473: ENCOUNTER RESOLVED waits until the field has presented the finishing beats.
 	var outcome_deadline := Time.get_ticks_msec() + 60000
-	while not bool(hud.call("outcome_shown")) and Time.get_ticks_msec() < outcome_deadline:
+	while not hud.combat_bar.outcome_shown() and Time.get_ticks_msec() < outcome_deadline:
 		await get_tree().process_frame
-	assert_bool(bool(hud.call("outcome_shown"))).is_true()
-	var outcome := hud.get("_outcome_box") as VBoxContainer
+	assert_bool(hud.combat_bar.outcome_shown()).is_true()
+	var outcome := hud.combat_bar.get("_outcome_box") as VBoxContainer
 	(outcome.get_child(outcome.get_child_count() - 1) as Button).pressed.emit()
 	await get_tree().process_frame
 	if _state_is_active(BATTLE_STATE):
@@ -357,6 +406,22 @@ func _state_is_active(path: String) -> bool:
 	return state != null and bool(state.get("active"))
 
 
+## Disconnects the flow's hostile watch from the fixture field and from whichever field the
+## watch would bind to now (`watch_field_hostiles` asks `Battle._current_field_map()`).
+func _stop_watching_field_hostiles() -> void:
+	for field: FieldMap in [_field, Battle._current_field_map()]:
+		if field != null and field.hostile_alerted.is_connected(GameFlow._on_field_hostile_alerted):
+			field.hostile_alerted.disconnect(GameFlow._on_field_hostile_alerted)
+
+
+func _active_states() -> PackedStringArray:
+	var names := PackedStringArray()
+	for state: Node in GameFlow.get_node("StateChart/Root").find_children("*", "", true, false):
+		if state.get("active") == true:
+			names.append(String(GameFlow.get_node("StateChart/Root").get_path_to(state)))
+	return names
+
+
 func _reset_battle() -> void:
 	if Battle.session_active:
 		Battle._end_session(null)
@@ -421,6 +486,40 @@ func test_victory_downs_the_hostile_and_writes_its_group_flag() -> void:
 	assert_bool(GameState.flag_is_true("defeated_bog_wight")).is_true()
 
 
+## A win can unlock the next group with the party already inside its radius (the Dorthkor muster
+## after the vanguard). That fight waits for CONTINUE; opened under the outcome it lost its HUD.
+func test_a_foe_unlocked_under_the_outcome_fights_after_continue_with_the_hud() -> void:
+	GameState.set_flag("test_next_group_open", false)
+	var first := await _ambient_hostile(Vector2(96.0, 0.0))
+	assert_bool(Battle.session_active).is_true()
+	var next := (load("res://actors/hostile/hostile.tscn") as PackedScene).instantiate() as Hostile
+	next.name = "NextGroup"
+	next.unit_id = &"bog-wight"
+	next.group_id = &"next-group"
+	next.required_flag = "test_next_group_open"
+	next.realert_cooldown = 0.0
+	next.position = _field.player().global_position + Vector2(0.0, 96.0)
+	_field_scene.add_child(next)
+	await get_tree().physics_frame
+
+	first.battle_actor().hp = 0
+	Battle.controller.force_finish(CombatController.ResultState.VICTORY, &"slain")
+	GameState.set_flag("test_next_group_open", true)
+	for _frame: int in 4:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	assert_bool(Battle.session_active).override_failure_message(
+		"a second fight opened under the first one's outcome"
+	).is_false()
+
+	GameFlow.send_event(&"battle_end")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(Battle.session_active).is_true()
+	assert_bool(_state_is_active(BATTLE_STATE)).is_true()
+	assert_bool(_field.combat_mode_active()).is_true()
+
+
 func test_fleeing_returns_a_standing_hostile_to_idle_at_full_hp() -> void:
 	var hostile := await _ambient_hostile(Vector2(96.0, 0.0))
 	assert_bool(Battle.session_active).is_true()
@@ -473,3 +572,43 @@ func test_ambient_ally_turn_offers_reachable_cells_under_charge_time() -> void:
 		return
 	var destination := StringName((reachable[0] as Dictionary).get("destination", &""))
 	assert_bool(bool(controller.move_query(destination).get("allowed", false))).is_true()
+
+
+## SR7 (owner, 2026-11-08): dismissing a lost ambient fight wakes the party at the nearest
+## discovered hub through GameFlow.travel(), and the defeat's one checkpoint waits for the hub.
+func test_an_ambient_defeat_travels_to_the_nearest_discovered_hub() -> void:
+	GameState.discover_fast_travel_hub(&"dom")
+	var hostile := await _ambient_hostile(Vector2(96.0, 0.0))
+	assert_bool(Battle.session_active).is_true()
+	SaveGame._pending_autosave_reason = ""
+
+	# The fixture's cooldown is 0, so the wight beside the beaten party re-alerts on the next
+	# physics frame. The pending wake must refuse it rather than open a second fight.
+	Battle.controller.force_finish(CombatController.ResultState.DEFEAT, Battle.OUTCOME_DEFEAT)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	await get_tree().process_frame
+	assert_object(Battle.last_result).override_failure_message(
+		"a foe left standing re-opened a fight before the party woke"
+	).is_not_null()
+	assert_bool(Battle.session_active).is_false()
+	assert_str(String(Battle.last_result.wake_hub_id)).is_equal("dom")
+	assert_bool(_state_is_active(BATTLE_STATE)).is_true()
+
+	GameFlow.send_event(&"battle_end")
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_str(GameFlow._target_scene).override_failure_message(
+		"a lost ambient fight must wake the party at the nearest discovered hub"
+	).is_equal("res://world/starting_town.tscn")
+	assert_bool(_state_is_active(LOADING_STATE)).is_true()
+	assert_bool(GameFlow._wake_checkpoint_pending).is_true()
+	assert_str(SaveGame._pending_autosave_reason).is_equal("")
+	# Still loading: the wight beside the party stays refused, so no fight opens mid-trip.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_bool(Battle.session_active).is_false()
+	assert_int(hostile.state).is_not_equal(Hostile.State.DOWNED)
+	GameFlow._wake_checkpoint_pending = false
+	GameFlow._pending_defeat_wake = &""

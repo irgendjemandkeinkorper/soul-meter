@@ -5,6 +5,10 @@ extends GdUnitTestSuite
 var _original_party: Array[PartyMember] = []
 
 
+const GridMode := preload("res://test/helpers/grid_mode.gd")
+var _grid_before: Variant = null
+
+
 func before_test() -> void:
 	_original_party = GameState.party.duplicate()
 
@@ -12,9 +16,14 @@ func before_test() -> void:
 func after_test() -> void:
 	GameState.set_party(_original_party)
 	get_tree().paused = false
+	if _grid_before != null:
+		GridMode.restore(_grid_before)
+		_grid_before = null
 
 
 func test_field_scene_spawns_followers_and_tracks_successively_older_cells() -> void:
+	# Square cell trail; hexes: test_hex_walking's followers test (hex slice H3b).
+	_grid_before = GridMode.use_squares()
 	_set_companion_count(2)
 	var runner := scene_runner("res://world/test_room.tscn")
 	await runner.simulate_frames(2)
@@ -162,7 +171,33 @@ func _wait_physics_frames(frame_count: int) -> void:
 		await get_tree().physics_frame
 
 
+## The followers are the companions' bodies in a fight (architecture-same-map-combat.md). The
+## main quest's road, the Wound, and every room had none, so companions fought unseen.
+func test_every_kind_of_map_with_a_battlefield_gives_companions_a_body() -> void:
+	_set_companion_count(2)
+	for path: String in [
+		"res://world/dorthkor_road.tscn", "res://world/wound_lip.tscn",
+		"res://world/interiors/lower_trial_hall.tscn", "res://world/interiors/item_shop.tscn",
+		"res://world/interiors/dom_tavern.tscn",
+	]:
+		var map: Node = (load(path) as PackedScene).instantiate()
+		add_child(map)
+		await get_tree().process_frame
+		var field := map.find_child("FieldMap", true, false) as FieldMap
+		var manager := field.party_followers()
+		var bodies := manager.follower_count() if manager != null else 0
+		var on_the_battle_ground: bool = manager != null and manager.get("_ground") == field.ground()
+		map.queue_free()
+		await get_tree().process_frame
+		assert_int(bodies).override_failure_message("%s: companions have no body" % path).is_equal(2)
+		assert_bool(on_the_battle_ground).override_failure_message(
+			"%s: followers trail on another grid than the fight" % path
+		).is_true()
+
+
 func test_teleporting_the_player_resets_the_cell_trail_to_the_new_position() -> void:
+	# Square cell trail; hexes: test_hex_walking's followers test (hex slice H3b).
+	_grid_before = GridMode.use_squares()
 	_set_companion_count(1)
 	var runner := scene_runner("res://world/test_room.tscn")
 	await runner.simulate_frames(3)

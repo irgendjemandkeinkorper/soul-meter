@@ -4,6 +4,25 @@ extends GdUnitTestSuite
 ## merge of `on_cast_forecast` overrides. One unit test per channel plus one controller-level
 ## integration test per channel.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
+## Written in square cells and square distances on a made-up board, so it pins the square grid
+## (hex slice H3b; test/helpers/grid_mode.gd names the hex counterparts).
+const GridMode := preload("res://test/helpers/grid_mode.gd")
+var _grid_before: Variant
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+	_grid_before = GridMode.use_squares()
+
+
+func after() -> void:
+	GridMode.restore(_grid_before)
+	SharedStateSnapshot.restore(_shared_state_at_start)
+
 
 class V2Spy:
 	extends ClassResource

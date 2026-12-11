@@ -4,6 +4,10 @@ extends GdUnitTestSuite
 ## Schema 5 -> 6 adds a top-level `tactical` block (units / unit_jobs /
 ## unit_attunement / unit_loadout) derived from the party already in the save.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const SaveGameScript := preload("res://globals/save_game.gd")
 const SCHEMA_FIVE_FIXTURE_PATH := "res://test/fixtures/save_game_schema_5.json"
 const SCHEMA_SIX_FIXTURE_PATH := "res://test/fixtures/save_game_schema_6.json"
@@ -51,13 +55,14 @@ func _fixture(path: String) -> Dictionary:
 	return fixture
 
 
-func test_current_schema_is_ten() -> void:
+func test_current_schema_is_eleven() -> void:
 	# Schema 7 = schema 6 + the FR-504a world_clock envelope.
 	# Schema 8 = the 2026-09-06 elemental rename (every Wheel id but `khor`).
 	# Schema 9 = the DRAMGID migration (docs/architecture-dramgid.md §2.1).
 	# Schema 10 = shared location ids for world-map journeys and discovery flags.
-	assert_int(SaveGameScript.SCHEMA_VERSION).is_equal(10)
-	assert_int(SaveMigrations.CURRENT_SCHEMA_VERSION).is_equal(10)
+	# Schema 11 = per-member equipment; the old flat rail belongs to the protagonist.
+	assert_int(SaveGameScript.SCHEMA_VERSION).is_equal(11)
+	assert_int(SaveMigrations.CURRENT_SCHEMA_VERSION).is_equal(11)
 
 
 func test_the_schema_five_fixture_still_loads_and_gains_a_tactical_section() -> void:
@@ -158,3 +163,12 @@ func test_new_game_resets_the_roster_to_the_seeded_party() -> void:
 	saves.new_game()
 	assert_bool(saves.unit_roster.units.has("stale-unit")).is_false()
 	assert_int(saves.unit_roster.units.size()).is_equal(GameState.party.size())
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

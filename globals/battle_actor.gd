@@ -96,6 +96,10 @@ var balance_effects: Dictionary = {}
 ## Temporary Wave 1 payoff earned by voluntarily ending an AP turn. Cleared at
 ## the next AP refresh; authored CombatRules own both its rate and hard cap.
 var unused_ap_defense_bonus: int = 0
+## Ancestry Signature defense (Kaan's Settle, owner item 53): set while the Signature holds and
+## cleared at the holder's next turn. `CombatController` re-derives it when a battle restores, so
+## it is never saved twice.
+var signature_defense_bonus: int = 0
 ## Elemental impositions on this creature, keyed by imposition id (`ElementsData`
 ## `imposition_id`, e.g. "burning", "soaked"). Each value is that imposition's own small state
 ## dict; `FireField` owns the Khash/Luth entries. Runtime combat state, cleared with the actor.
@@ -111,8 +115,9 @@ static func from_party_member(member: PartyMember, party_index: int) -> BattleAc
 	actor.display_name = member.display_name
 	actor.hp = member.hp
 	actor.max_hp = member.max_hp
-	actor.attack = member.attack
-	actor.defense = member.defense
+	var equipment := member.equipment_bonus()
+	actor.attack = member.attack + int(equipment["attack"])
+	actor.defense = member.defense + int(equipment["defense"])
 	actor.attributes = member.attributes.duplicate(true)
 	actor.party_index = party_index
 	actor.source_member = member
@@ -155,7 +160,11 @@ func effective_attack() -> int:
 
 
 func effective_defense() -> int:
-	return maxi(0, defense + int(defining_effects.get("defense_delta", 0)) + unused_ap_defense_bonus)
+	return maxi(
+		0,
+		defense + int(defining_effects.get("defense_delta", 0)) + unused_ap_defense_bonus
+		+ signature_defense_bonus,
+	)
 
 
 func effective_max_action_points(base_value: int) -> int:

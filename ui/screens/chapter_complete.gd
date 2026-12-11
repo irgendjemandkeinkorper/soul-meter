@@ -41,6 +41,16 @@ func _build() -> void:
 	side_ledger.theme_type_variation = "QuoteLabel"
 	vbox.add_child(side_ledger)
 
+	# P2.4 (#597), SR4: the chapter's whole Soul log is read here and nowhere else in play.
+	vbox.add_child(_section("Soul log"))
+	var soul_log := TextEdit.new()
+	soul_log.name = "SoulLog"
+	soul_log.text = soul_log_text()
+	soul_log.editable = false
+	soul_log.custom_minimum_size = Vector2(0, 150)
+	soul_log.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	vbox.add_child(soul_log)
+
 	vbox.add_child(_section("Playtest handoff"))
 	_summary = _playtest_summary()
 	var summary_box := TextEdit.new()
@@ -65,6 +75,8 @@ func _build() -> void:
 
 	var continue_button := _menu_button(vbox, "Continue Exploring — Open Loamroot", _continue)
 	continue_button.theme_type_variation = "BronzeButton"
+	var ng_plus_button := _menu_button(vbox, "Begin Mock NG+", begin_mock_ng_plus)
+	ng_plus_button.name = "BeginMockNgPlus"
 	_menu_button(vbox, "Return to Title", _return_to_title)
 
 
@@ -79,15 +91,39 @@ func _return_to_title() -> void:
 	GameFlow.send_event("to_main_menu")
 
 
+## #652 gap 5, owner item 48(c): a mock NG+ rollover. The FR-801 Mirror Shop is M10 work, so
+## this carries only what exists today: the chapter's style points and a completion marker. The
+## marker is what wakes the NG+ echo lines (`NGPlus.is_active`). This run is saved first, as
+## Return to Title does; the title's New Game then starts over carrying the block.
+## The pause menu offers the same rollover once the chapter is in free roam (owner, 2026-11-20),
+## because Continue Exploring never brings this screen back.
+static func begin_mock_ng_plus() -> void:
+	SaveGame.save()
+	SaveGame.arm_ng_plus(mock_ng_plus_block())
+	GameFlow.send_event("to_main_menu")
+
+
+static func mock_ng_plus_block() -> Dictionary:
+	var block := NGPlus.normalize(SaveGame.ng_plus)
+	var metadata: Dictionary = block["completion_metadata"]
+	metadata["chapter_completions"] = int(metadata.get("chapter_completions", 0)) + 1
+	metadata["mock"] = true
+	block["completion_metadata"] = metadata
+	return block
+
+
 func _ledger_text() -> String:
 	var companion_names: PackedStringArray = []
 	for companion in GameState.companions():
 		companion_names.append(companion.display_name)
 	return (
-		"COMPANY  Vex + %s\n" % " + ".join(companion_names)
+		"COMPANY  %s + %s\n" % [_lead_short_name(), " + ".join(companion_names)]
 		+ "BLOODBELLOW  %s\n" % _outcome_label()
 		+ "RULING  %s\n" % _ruling_label()
-		+ "SOUL  %d / 100\n" % roundi(GameState.soul_meter)
+		+ (
+			"SOUL  %d / 100  ·  LOWEST %d\n"
+			% [roundi(GameState.soul_meter), roundi(GameState.soul_lowest)]
+		)
 		+ (
 			"IRON COMPANIES  %+d    IRONBRAND SENTINELS  %+d\n"
 			% [
@@ -95,8 +131,17 @@ func _ledger_text() -> String:
 				roundi(Reputation.standing("ironbrand-sentinels")),
 			]
 		)
+		+ "STYLE POINTS  %d\n" % int(NGPlus.normalize(SaveGame.ng_plus)["style_points"])
 		+ "ELAPSED  %s" % _format_time(SaveGame.elapsed_seconds())
 	)
+
+
+## Every Soul-log row this chapter, oldest first, one per line (SoulLog.chapter_lines).
+static func soul_log_text() -> String:
+	var lines := SoulLog.chapter_lines(GameState.soul_log_entries())
+	if lines.is_empty():
+		return "No Soul change was recorded this chapter."
+	return "\n".join(lines)
 
 
 func _verdict_text() -> String:
@@ -108,13 +153,18 @@ func _side_quest_ledger_text() -> String:
 	# ratio stay committed-only. A loaded campaign must not move the denominator,
 	# and — the part that is easy to miss — it must not inflate the numerator
 	# either: completed_side_quests() reports the runtime-aware universe, so
-	# filtering only the denominator would render "RESOLVED 11 / 10".
+	# filtering only the denominator would render "RESOLVED 12 / 11". The committed set is
+	# every resolvable side quest, Dom's ten and the field quests, so the Hollowmere stake
+	# counts; the stubs stay out (see QuestRegistry.STUB_SIDE_QUESTS).
 	var completed := _committed_only(QuestRegistry.completed_side_quests())
 	var lines := PackedStringArray(
-		["RESOLVED  %d / %d" % [completed.size(), QuestRegistry.DOM_SIDE_QUESTS.size()]]
+		[
+			"RESOLVED  %d / %d"
+			% [completed.size(), QuestRegistry.resolvable_side_quests().size()]
+		]
 	)
 	if completed.is_empty():
-		lines.append("No Dom side commission was resolved before the road ruling.")
+		lines.append("No side commission was resolved before the road ruling.")
 	else:
 		for quest: DomSideQuest in completed:
 			lines.append(
@@ -140,10 +190,13 @@ func _outcome_label() -> String:
 func _outcome_sentence() -> String:
 	match str(GameState.get_flag("dorthkor_muster_outcome", "slain")):
 		"named":
-			return "Vex spoke the stolen muster-name and broke the binding."
+			return "%s spoke the stolen muster-name and broke the binding." % _lead_short_name()
 		"released":
-			return "Vex held the field at equilibrium long enough to release the bound soldier."
-	return "Vex ended the Mustered Bloodbellow by force."
+			return (
+				"%s held the field at equilibrium long enough to release the bound soldier."
+				% _lead_short_name()
+			)
+	return "%s ended the Mustered Bloodbellow by force." % _lead_short_name()
 
 
 func _ruling_label() -> String:
@@ -158,14 +211,12 @@ func _ruling_label() -> String:
 
 
 func _ruling_sentence() -> String:
-	match str(GameState.get_flag("chapter_one_resolution", "")):
-		"demons-first":
-			return "Coiljaw turns Dom's shield toward the Breach first."
-		"dead-first":
-			return "The Ironbrand Sentinels take the deeper investigation."
-		"hold-both":
-			return "Dom accepts the cost of holding both fronts."
-	return ""
+	# The journal prints the same line as the quest's outcome; the registry holds it once.
+	return str(
+		QuestRegistry.BROKEN_MUSTER_RULING_LINES.get(
+			str(GameState.get_flag("chapter_one_resolution", "")), ""
+		)
+	)
 
 
 func _playtest_summary() -> String:
@@ -182,10 +233,19 @@ func _playtest_summary() -> String:
 
 
 func _ledger_company() -> String:
-	var names: PackedStringArray = [GameState.PROTAGONIST_NAME]
+	var names: PackedStringArray = [_lead_name()]
 	for companion in GameState.companions():
 		names.append(companion.display_name)
 	return ", ".join(names)
+
+
+func _lead_name() -> String:
+	var lead := GameState.protagonist()
+	return lead.display_name if lead != null else GameState.PROTAGONIST_NAME
+
+
+func _lead_short_name() -> String:
+	return _lead_name().get_slice(" ", 0)
 
 
 func _format_time(seconds: int) -> String:
@@ -195,7 +255,8 @@ func _format_time(seconds: int) -> String:
 ## Chapter One's own side quests, excluding any loaded campaign package.
 static func _committed_only(quests: Array[DomSideQuest]) -> Array[DomSideQuest]:
 	var result: Array[DomSideQuest] = []
+	var committed := QuestRegistry.resolvable_side_quests()
 	for quest: DomSideQuest in quests:
-		if QuestRegistry.DOM_SIDE_QUESTS.has(quest):
+		if committed.has(quest):
 			result.append(quest)
 	return result

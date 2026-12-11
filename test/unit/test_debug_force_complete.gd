@@ -5,6 +5,10 @@ extends GdUnitTestSuite
 ## effects, ledger writes, resolution flags), because the skip routes through
 ## the real resolvers instead of moving pool entries.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 var _original_party: Array[PartyMember]
 var _original_flags: Dictionary
 var _original_reputation: Dictionary
@@ -91,3 +95,11 @@ func test_every_quest_can_be_force_completed_in_one_sweep() -> void:
 		assert_bool(QuestRegistry.is_done(quest)) \
 			.override_failure_message("'%s' not done after sweep" % quest.quest_name) \
 			.is_true()
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

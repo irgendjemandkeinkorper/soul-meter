@@ -1,5 +1,9 @@
 extends GdUnitTestSuite
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const TrackerScript := preload("res://globals/combat_style_tracker.gd")
 const SaveGameScript := preload("res://globals/save_game.gd")
 
@@ -112,3 +116,12 @@ func _event(
 	event.data = data.duplicate(true)
 	event.data["snapshot"] = snapshot.duplicate(true)
 	return event
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

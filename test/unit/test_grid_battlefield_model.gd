@@ -8,6 +8,25 @@ extends GdUnitTestSuite
 ## &"no_los"). No test here authors grid content; the grids built below exist only to exercise
 ## the model's mechanism (amendment §8.1).
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
+## Written in square cells and square distances on a made-up board, so it pins the square grid
+## (hex slice H3b; test/helpers/grid_mode.gd names the hex counterparts).
+const GridMode := preload("res://test/helpers/grid_mode.gd")
+var _grid_before: Variant
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+	_grid_before = GridMode.use_squares()
+
+
+func after() -> void:
+	GridMode.restore(_grid_before)
+	SharedStateSnapshot.restore(_shared_state_at_start)
+
 
 func _rules() -> CombatRules:
 	var rules := CombatRules.new()

@@ -18,6 +18,9 @@ const TEMP_PATH := "user://chapter_one.save.tmp"
 const BACKUP_PATH := "user://chapter_one.save.bak"
 ## FR-905 ratified floor is "≥ 3 manual slots"; raising this number is the whole change.
 const MANUAL_SLOT_COUNT := 3
+## FR-606 refusal (docs/architecture-same-map-combat.md D7): names the system and the unblock.
+# DRAFT: owner review.
+const FIGHT_BLOCKS_SAVING := "Can't save during a fight. Saving returns when the fight ends."
 const FORMAT_VERSION := 2
 const SCHEMA_VERSION := SaveMigrations.CURRENT_SCHEMA_VERSION
 const ZHAVAR_RUNGS := ["low", "rising", "tolling", "ringing", "unprecedented"]
@@ -58,6 +61,10 @@ var _sandbox_sessions := 0
 var _run_started_unix := 0
 var _elapsed_before_load := 0
 var ng_plus: Dictionary = NGPlus.default_block()
+## Mock NG+ (#652 gap 5): a carry-over block waiting for the next `new_game()`, which applies
+## it through `apply_ng_plus_to_new_game()` and clears it. Runtime only: never saved, and a load
+## drops it, so quitting or loading instead of starting over leaves nothing armed.
+var _armed_ng_plus: Dictionary = {}
 var zhavar: Dictionary = {}
 
 ## FR-308: a zone's Zhavar rung changed (raised via raise_zhavar()).
@@ -105,7 +112,8 @@ func advance_world_structures(phase_count: int = -1) -> void:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(save_path)
+	# load_save() recovers from the backup alone, so the menu must offer it.
+	return FileAccess.file_exists(save_path) or FileAccess.file_exists(backup_path)
 
 
 func save() -> bool:
@@ -123,6 +131,11 @@ func has_manual_save(slot: int) -> bool:
 		return false
 	var slot_path := manual_slot_path(slot)
 	return FileAccess.file_exists(slot_path) or FileAccess.file_exists(slot_path + ".bak")
+
+
+## D7: a fight is never serialized, so nothing is written while one is live.
+func save_block_reason() -> String:
+	return FIGHT_BLOCKS_SAVING if Battle.session_active else ""
 
 
 func save_to_slot(slot: int) -> bool:
@@ -162,6 +175,14 @@ func _is_valid_slot(slot: int) -> bool:
 
 
 func _write_current_payload(target_path: String, target_temp_path: String, target_backup_path: String) -> bool:
+	if _sandbox_sessions > 0:
+		# begin_runtime_sandbox()'s promise ("nothing may reach the player's save") covers the
+		# manual slots and the chapter-end save too, not only autosaves: a debug session such as
+		# the class demo replaces the live party, and one Save press would write it to a slot.
+		return _fail("Saving is off during a sandbox session.")
+	var blocked := save_block_reason()
+	if not blocked.is_empty():
+		return _fail(blocked)
 	var file := FileAccess.open(target_temp_path, FileAccess.WRITE)
 	if file == null:
 		return _fail("Could not open the save file for writing.")
@@ -204,6 +225,10 @@ func request_autosave(reason: String) -> void:
 	call_deferred("flush_pending_autosave")
 
 
+func has_pending_autosave() -> bool:
+	return not _pending_autosave_reason.is_empty()
+
+
 func request_checkpoint(checkpoint: Checkpoint, detail: String = "") -> void:
 	if not CHECKPOINT_NAMES.has(checkpoint):
 		push_warning("Unknown save checkpoint: %s" % checkpoint)
@@ -222,6 +247,9 @@ func flush_pending_autosave() -> bool:
 		_pending_autosave_reason = ""
 		return false
 	if _pending_autosave_reason.is_empty() or not _in_gameplay_scene():
+		return false
+	if not save_block_reason().is_empty():
+		# Stays pending: the session's own checkpoint and GameFlow's battle exit both flush it.
 		return false
 	var reason := _pending_autosave_reason
 	_pending_autosave_reason = ""
@@ -362,6 +390,7 @@ func _load_from(primary_path: String, fallback_path: String) -> bool:
 	Renown.from_dict(payload.get("renown", {}))
 	QuestRegistry.from_dict(payload.get("quests", {}))
 	ng_plus = NGPlus.normalize(payload.get("ng_plus", {}))
+	_armed_ng_plus = {}
 	zhavar = payload.get("zhavar", {}).duplicate(true)
 	SkillCheck.from_dict(payload.get("skill_check", {}))
 	# _prepare_for_load already proved this parses; the migration guarantees the key.
@@ -450,6 +479,13 @@ func _prepare_for_load(payload: Variant) -> Dictionary:
 func _destination_from_payload(payload: Dictionary) -> LoadDestination:
 	var scene_path := str(payload.get("scene", ""))
 	var location_id := StringName(payload.get("location_id", ""))
+	var redirect := LocationRegistry.retired_redirect(scene_path, location_id)
+	if not redirect.is_empty():
+		var moved := LocationRegistry.by_id(redirect["location"])
+		if moved == null:
+			return null
+		# The retired room's coordinates mean nothing where it went: arrive at the spawn.
+		return LoadDestination.new(moved.id, moved.resolve_spawn(redirect["spawn"]))
 	var location := LocationRegistry.resolve(scene_path, location_id)
 	var spawn_id := StringName(payload.get("spawn_id", "default"))
 	var position: Vector2 = payload.get("player_position", Vector2.ZERO)
@@ -555,7 +591,9 @@ func new_game() -> void:
 	GameState.flags.clear()
 	GameState.regenerate_world_seed()
 	_apply_runtime_feature_flags()
-	GameState.soul_meter = 50.0
+	GameState.set_soul_meter_with_cause(50.0, "save:new_game")
+	GameState.clear_soul_log()
+	GameState.soul_lowest = 50.0 # after the setter, which only ever lowers it
 	GameState._seed_demo_data()
 	Reputation.from_dict({})
 	Renown.from_dict({})
@@ -575,7 +613,24 @@ func new_game() -> void:
 	_elapsed_before_load = 0
 	_run_started_unix = int(Time.get_unix_time_from_system())
 	_pending_autosave_reason = CHECKPOINT_NAMES[Checkpoint.NEW_GAME]
+	if not _armed_ng_plus.is_empty():
+		var armed := _armed_ng_plus
+		_armed_ng_plus = {}
+		ng_plus = NGPlus.normalize(apply_ng_plus_to_new_game({"ng_plus": ng_plus}, armed)["ng_plus"])
 	load_requested.emit(destination)
+
+
+## Arms a mock NG+ rollover: the next `new_game()` starts over carrying this block.
+func arm_ng_plus(block: Dictionary) -> void:
+	_armed_ng_plus = NGPlus.normalize(block)
+
+
+func ng_plus_armed() -> bool:
+	return not _armed_ng_plus.is_empty()
+
+
+func armed_ng_plus() -> Dictionary:
+	return _armed_ng_plus.duplicate(true)
 
 
 func apply_pending_location(scene: Node) -> void:
@@ -693,10 +748,29 @@ func _read_payload(path: String) -> Variant:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return null
+	if not stored_variant_fits(file):
+		file.close()
+		return null
 	# SECURITY: Pass false explicitly to deny deserialization of arbitrary objects/resources.
 	var payload: Variant = file.get_var(false)
 	file.close()
 	return payload
+
+
+## A stored Variant starts with its encoded length (4 bytes, little-endian, as get_var() reads
+## it). A corrupt or truncated file can declare more than it holds: a text file starting "this"
+## declares 1,936,287,860 bytes, and get_var() allocates that before it fails. Refuse a payload
+## whose declared length overruns the file. Leaves the read position where it was.
+static func stored_variant_fits(file: FileAccess) -> bool:
+	if file == null:
+		return false
+	var at := file.get_position()
+	var remaining := file.get_length() - at
+	if remaining < 4:
+		return false
+	var declared := file.get_32()
+	file.seek(at)
+	return declared <= remaining - 4
 
 
 func apply_ng_plus_to_new_game(initial_state: Dictionary, block: Dictionary) -> Dictionary:

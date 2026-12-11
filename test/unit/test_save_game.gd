@@ -179,6 +179,22 @@ func test_spent_expert_rerolls_survive_a_disk_save_load_round_trip() -> void:
 	assert_bool(second.success).is_false()
 
 
+## Quest-system sprint (2026-11-26): a stub the player took up and is tracking comes back from
+## disk still active and still tracked. Before the sprint the stub itself was dropped on load.
+func test_a_tracked_stub_survives_a_disk_save_load_round_trip() -> void:
+	var stub: StubSideQuest = QuestRegistry.STUB_LEDGE
+	QuestRegistry.reset()
+	QuestRegistry.offer(stub)
+	assert_bool(QuestRegistry.pin(stub)).is_true()
+	assert_bool(saves.save()).is_true()
+
+	QuestRegistry.reset()
+	assert_object(QuestRegistry.pinned_quest()).is_null()
+	assert_bool(saves.load_save()).is_true()
+	assert_bool(QuestRegistry.is_active(stub)).is_true()
+	assert_object(QuestRegistry.pinned_quest()).is_same(stub)
+
+
 func test_legacy_schema_migrates_without_losing_existing_values() -> void:
 	var current: Dictionary = saves._build_payload()
 	current["version"] = SaveGameScript.FORMAT_VERSION
@@ -550,6 +566,15 @@ func test_corrupted_primary_save_loads_from_last_known_good_backup() -> void:
 	assert_int(GameState.gp).is_equal(111)
 	assert_bool(FileAccess.file_exists(saves.save_path)).is_true()
 	assert_bool(FileAccess.file_exists(saves.backup_path)).is_true()
+
+
+## An interrupted replacement leaves only the backup. Continue and the overwrite warning must see it.
+func test_the_backup_alone_still_counts_as_a_save() -> void:
+	assert_bool(saves.save()).is_true()
+	assert_bool(saves.save()).is_true()
+	DirAccess.remove_absolute(saves.save_path)
+	assert_bool(saves.has_save()).is_true()
+	assert_bool(saves.load_save()).is_true()
 
 
 func test_corrupted_primary_and_backup_fail_cleanly_without_rotating_files() -> void:

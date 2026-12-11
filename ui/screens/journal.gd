@@ -6,26 +6,47 @@ extends Screen
 const StandingScreen := preload("res://ui/screens/standing.gd")
 const RECENT_CONSEQUENCE_LIMIT := 6
 
+## Q3: the Track toggle on each active entry, by quest id.
+var _track_buttons: Dictionary = {}
+
+
+func _uses_ledger_style() -> bool:
+	return true
+
 
 func _build() -> void:
 	# Journal reads over the live scene; cover it like every other full-page screen.
 	_add_opaque_backdrop()
-	var vbox := _make_shell_window("Journal")
+	var shell := _make_shell_window("Journal")
+	# The ledger shell does not scroll on its own; the journal's record can outgrow a page.
+	var scroll := ScrollContainer.new()
+	scroll.name = "JournalScroll"
+	# Focus moves between Track toggles and the Standing button at the foot of the record;
+	# following it would scroll the journal past its own thread.
+	scroll.follow_focus = false
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shell.add_child(_ledger_panel(scroll, "JournalLedger"))
+	var vbox := VBoxContainer.new()
+	vbox.name = "JournalColumn"
+	vbox.theme_type_variation = "LedgerColumn"
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(vbox)
 
-	var thread := _section("Current thread  ·  " + ChapterOneProgress.title())
-	vbox.add_child(thread)
+	# U3: the thread reads like a quest entry, its title and one objective line. It used to
+	# carry a "Current thread" header and a "NEXT OBJECTIVE" header over the same two facts.
+	vbox.add_child(_section(ChapterOneProgress.title()))
 	var next := Label.new()
 	next.name = "NextObjective"
-	next.text = "NEXT OBJECTIVE\n" + ChapterOneProgress.objective()
+	next.text = ChapterOneProgress.objective()
 	next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	next.theme_type_variation = "HeadingLabel"
 	vbox.add_child(next)
 	var explanation := Label.new()
 	explanation.text = "The record changes only when the world does. This page changes nothing."
 	explanation.theme_type_variation = "MutedLabel"
 	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(explanation)
-	vbox.add_child(HSeparator.new())
 
 	var quest_row := HBoxContainer.new()
 	quest_row.name = "QuestColumns"
@@ -37,7 +58,6 @@ func _build() -> void:
 		quest_row, "CompletedQuests", "Quests entered", _completed_quests(), true
 	)
 
-	vbox.add_child(HSeparator.new())
 	vbox.add_child(_section("What the world remembers"))
 	var consequence_note := Label.new()
 	consequence_note.text = (
@@ -60,7 +80,9 @@ func _build() -> void:
 	)
 	standing_button.name = "OpenStandingButton"
 	standing_button.theme_type_variation = "BronzeButton"
-	_add_back_button(vbox)
+	standing_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_add_back_button(shell)
+	_refresh_track_buttons()
 
 
 func _add_quest_column(
@@ -72,8 +94,12 @@ func _add_quest_column(
 ) -> void:
 	var panel := PanelContainer.new()
 	panel.name = column_name + "Panel"
+	panel.theme_type_variation = "LedgerInset"
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_stretch_ratio = 1.0
+	# Owner 2026-11-02: until a quest is completed, "Quests entered" stays hidden and the
+	# quests in motion take the full width. The node stays in the tree for lookups.
+	panel.visible = not (completed and quests.is_empty())
 	row.add_child(panel)
 
 	var column := VBoxContainer.new()
@@ -99,45 +125,75 @@ func _add_quest_column(
 		_add_quest(column, quest)
 
 
+## U3: an entry is its title, one objective line and one who/where line. The state shows
+## only when it is not ACTIVE (it used to print twice, as a badge and as "STATE · Active"),
+## and the authored description waits on the title's tooltip.
 func _add_quest(box: VBoxContainer, quest: Quest) -> void:
 	var entry := VBoxContainer.new()
 	entry.name = "Quest%d" % quest.id
-	entry.theme_type_variation = "LedgerColumn"
+	entry.theme_type_variation = "JournalEntry"
 	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(entry)
 
-	var state := quest_state(quest)
-	var state_label := Label.new()
-	state_label.text = state
-	state_label.theme_type_variation = (
-		"PositiveLabel" if state == "ACTIVE" or state == "READY TO REPORT" else "MutedLabel"
-	)
-	entry.add_child(state_label)
-
+	var head := HBoxContainer.new()
+	head.theme_type_variation = "LedgerRow"
+	entry.add_child(head)
 	var title := Label.new()
+	title.name = "QuestTitle"
 	title.text = quest.quest_name
 	title.theme_type_variation = "HeadingLabel"
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	entry.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.tooltip_text = quest.quest_description
+	title.mouse_filter = Control.MOUSE_FILTER_PASS
+	head.add_child(title)
+	var state := quest_state(quest)
+	if state != "ACTIVE":
+		var state_label := Label.new()
+		state_label.name = "QuestState"
+		state_label.text = state
+		state_label.theme_type_variation = (
+			"PositiveLabel" if state == "READY TO REPORT" else "MutedLabel"
+		)
+		head.add_child(state_label)
+	if QuestRegistry.is_active(quest):
+		# Q3: tracking puts this quest on the field's objective line in place of the chapter.
+		var track := Button.new()
+		track.name = "TrackButton"
+		track.toggle_mode = true
+		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		track.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		track.tooltip_text = "Show this quest on the field's objective line."
+		track.toggled.connect(_on_track_toggled.bind(quest))
+		head.add_child(track)
+		_track_buttons[quest.id] = track
 
-	var objective := Label.new()
-	objective.text = "OBJECTIVE  ·  " + QuestRegistry.objective_for(quest)
-	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	entry.add_child(objective)
+	# An active quest's line is its current step. A completed quest's line is how it ended: its
+	# last step is the turn-in ("Return to Droma Flintjaw and decide…"), which stops being true
+	# the moment the choice is made. What the world shows for that choice waits on the tooltip,
+	# as the description does on the title (U3). A quest that records no choice gets no line.
+	var line_text := QuestRegistry.objective_for(quest)
+	var line_detail := ""
+	if QuestRegistry.is_done(quest):
+		var record := QuestRegistry.resolution_record(quest)
+		line_text = str(record["label"])
+		line_detail = str(record["detail"])
+	if not line_text.is_empty():
+		var objective := Label.new()
+		objective.name = "QuestObjective" if not QuestRegistry.is_done(quest) else "QuestOutcome"
+		objective.text = line_text
+		objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if not line_detail.is_empty():
+			objective.tooltip_text = line_detail
+			objective.mouse_filter = Control.MOUSE_FILTER_PASS
+		entry.add_child(objective)
 
 	var context := Label.new()
-	context.text = "GIVEN BY  ·  %s\nWHERE  ·  %s\nSTATE  ·  %s" % [
-		quest_giver(quest), quest_location(quest), state.capitalize()
-	]
+	context.name = "QuestContext"
+	context.text = "%s  ·  %s" % [quest_giver(quest), quest_location(quest)]
 	context.theme_type_variation = "EyebrowLabel"
 	context.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	entry.add_child(context)
-
-	var description := Label.new()
-	description.text = quest.quest_description
-	description.theme_type_variation = "QuoteLabel"
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	entry.add_child(description)
 
 
 func _add_recent_consequences(container: VBoxContainer) -> void:
@@ -167,6 +223,26 @@ func _add_recent_consequences(container: VBoxContainer) -> void:
 				renown_event.delta
 			)
 		container.add_child(event_label)
+
+
+func _on_track_toggled(pressed: bool, quest: Quest) -> void:
+	if pressed:
+		QuestRegistry.pin(quest)
+	elif QuestRegistry.pinned_quest() == quest:
+		QuestRegistry.unpin()
+	_refresh_track_buttons()
+
+
+## One quest is tracked at a time: tracking another releases the first, and every toggle shows it.
+func _refresh_track_buttons() -> void:
+	var tracked := QuestRegistry.pinned_quest()
+	for quest_id: Variant in _track_buttons:
+		var button := _track_buttons[quest_id] as Button
+		if not is_instance_valid(button):
+			continue
+		var on := tracked != null and tracked.id == int(quest_id)
+		button.set_pressed_no_signal(on)
+		button.text = "Tracking" if on else "Track"
 
 
 func _open_standing() -> void:
@@ -209,7 +285,8 @@ static func recent_consequences(limit: int = RECENT_CONSEQUENCE_LIMIT) -> Array[
 
 static func quest_state(quest: Quest) -> String:
 	if QuestRegistry.is_done(quest):
-		return "COMPLETED"
+		# S8: a stub ends on an honest "to be continued", not a completion (owner, 2026-09-04).
+		return "TO BE CONTINUED" if quest is StubSideQuest else "COMPLETED"
 	if QuestRegistry.is_active(quest):
 		return "READY TO REPORT" if quest.objective_completed else "ACTIVE"
 	return "UNTRACKED"
@@ -256,23 +333,43 @@ static func quest_location(quest: Quest) -> String:
 
 func _active_quests() -> Array[Quest]:
 	var quests: Array[Quest] = []
-	for quest: Quest in QuestRegistry.all_quests():
+	for quest: Quest in QuestRegistry.known_quests():
 		if QuestRegistry.is_active(quest):
 			quests.append(quest)
-	quests.sort_custom(_quest_name_before)
+	quests.sort_custom(quest_before)
 	return quests
 
 
 func _completed_quests() -> Array[Quest]:
 	var quests: Array[Quest] = []
-	for quest: Quest in QuestRegistry.all_quests():
+	for quest: Quest in QuestRegistry.known_quests():
 		if QuestRegistry.is_done(quest):
 			quests.append(quest)
-	quests.sort_custom(_quest_name_before)
+	quests.sort_custom(quest_before)
 	return quests
 
 
-static func _quest_name_before(left: Quest, right: Quest) -> bool:
+## Journal order: the main thread, then commissions, then companions' own quests. No group
+## headers (U3 keeps an entry to three lines); the order alone keeps the story quest from
+## sinking among a dozen commissions sorted by name.
+const KIND_MAIN := 0
+const KIND_COMMISSION := 1
+const KIND_COMPANION := 2
+
+
+static func quest_kind(quest: Quest) -> int:
+	if QuestRegistry.STORY_QUESTS.has(quest):
+		return KIND_MAIN
+	if QuestRegistry.COMPANION_QUESTS.values().has(quest):
+		return KIND_COMPANION
+	return KIND_COMMISSION
+
+
+static func quest_before(left: Quest, right: Quest) -> bool:
+	var left_kind := quest_kind(left)
+	var right_kind := quest_kind(right)
+	if left_kind != right_kind:
+		return left_kind < right_kind
 	return left.quest_name.naturalnocasecmp_to(right.quest_name) < 0
 
 

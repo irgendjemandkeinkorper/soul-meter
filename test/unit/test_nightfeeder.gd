@@ -3,6 +3,20 @@ extends GdUnitTestSuite
 ## cards (Quick Cut, Open Seam, Blinding Throw) and the Nightfeeder kit (Fed in the Dark,
 ## Blindside Bite, Eclipse Feast) on the Vhorr Hunger engine.
 
+## Written in square cells and square distances on a made-up board, so it pins the square grid
+## (hex slice H3b; test/helpers/grid_mode.gd names the hex counterparts).
+const GridMode := preload("res://test/helpers/grid_mode.gd")
+var _grid_before: Variant
+
+
+func before() -> void:
+	_grid_before = GridMode.use_squares()
+
+
+func after() -> void:
+	GridMode.restore(_grid_before)
+
+
 const NO_FIZZLE := {"fizzle": {"harmonic_accord": 100.0, "pitch": 10}}
 const FEEDER_CELLS := {"feeder": Vector2i(1, 1), "ally": Vector2i(0, 0), "enemy": Vector2i(2, 1)}
 
@@ -97,6 +111,22 @@ func test_blindside_prepares_only_its_caster_and_is_spent_by_the_next_working() 
 	assert_bool(controller.submit_action(&"quick-cut", enemy)["allowed"]).is_true()
 	assert_bool(controller.blindside_armed(feeder).is_empty()).is_true()
 	assert_bool(_saw(battle, &"blindside_spent")).is_true()
+
+
+## With a companion present the bar asked about the companion, and the tile never unlocked.
+func test_the_bar_judges_a_self_only_spell_on_its_caster() -> void:
+	var fixture := _battle(FEEDER_CELLS)
+	var controller: CombatController = fixture["controller"]
+	var battle: Node = auto_free((load("res://globals/battle.gd") as GDScript).new())
+	battle.controller = controller
+	battle.allies.assign(controller.allies)
+	battle.enemies.assign(controller.enemies)
+	battle.active_ally_index = 0
+	battle.ended = false
+
+	var answer: Dictionary = battle.action_lock(controller.action_by_id(&"blindside"))
+	assert_bool(bool(answer.get("allowed", false))).override_failure_message(str(answer)).is_true()
+	battle.controller = null
 
 
 func test_blindside_expires_after_two_checkpoints() -> void:

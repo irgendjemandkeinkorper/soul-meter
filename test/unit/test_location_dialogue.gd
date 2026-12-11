@@ -4,6 +4,10 @@ extends GdUnitTestSuite
 ## title; the generated `<town>_townsfolk.dialogue` (tools/generate_gloot.gd owns it, never
 ## hand-edited) stays the fallback for any title the authored file does not carry.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const REVIEWED_HEADER := "# Canon-reviewed: owner approved 2026-10-30 (item 9)."
 ## The C25 towns: every roster NPC of each must have an authored title.
 const AUTHORED_SCENES: Dictionary = {
@@ -156,3 +160,12 @@ func _collect_group_members(node: Node, group: StringName, found: Array[Node]) -
 		found.append(node)
 	for child: Node in node.get_children():
 		_collect_group_members(child, group, found)
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

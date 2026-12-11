@@ -8,6 +8,8 @@ extends Node
 ## this same service without a second dialogue-only implementation.
 
 const MAX_EFFECTIVE_PERCENT := 95.0
+## Ratified resolution (character-creation.md): a skill's base is its governing attribute x 8.
+const PERCENT_PER_ATTRIBUTE_POINT := 8.0
 const FIZZLE_FLOOR_PERCENT := 5.0  # PROVISIONAL — B11 owns the floor
 const MIN_ROLL := 1
 const MAX_ROLL := 100
@@ -64,7 +66,7 @@ func preview(
 	var tier_bonus := float(TIER_BONUS.get(tier_name, 0.0))
 	var advancement_percent := float(subject.skill_percentages.get(normalized_skill, 0.0))
 	return clampf(
-		attribute_value * 8.0 + tier_bonus + advancement_percent + situational_modifiers
+		attribute_value * PERCENT_PER_ATTRIBUTE_POINT + tier_bonus + advancement_percent + situational_modifiers
 			+ karma_bonus(normalized_skill),
 		0.0,
 		MAX_EFFECTIVE_PERCENT
@@ -119,8 +121,9 @@ func _karma_tier_offset() -> int:
 ## Hush/Waning Loom penalty in percentage points (#349; owner rulings 2026-09-08 and
 ## 2026-10-11: Hush/Waning zones ARE AccordZone, strength derived from `accord_delta`).
 ## `zone` is an `AccordZone`, or a cell's summed zone delta from `FieldMap.zone_delta(cell)`;
-## null or anything else is neutral. Not yet subtracted inside `preview()` — field verbs
-## (#284) opt in by passing the cell's zone delta.
+## null or anything else is neutral. Not subtracted inside `preview()`: field verbs (#284)
+## subtract it from their situational modifier — locks, loot-table rows and pockets read
+## `FieldMap.zone_delta_for(self)`. Dialogue checks read no zone.
 func loom_penalty(skill_name: String, zone: Variant) -> int:
 	var delta := 0.0
 	if zone is AccordZone:
@@ -250,6 +253,9 @@ static func normalize_save_data(data: Variant) -> Dictionary:
 ## advancement, never the attribute part, which is already `intuition_reduction`. An
 ## Untrained tone contributes 0, so every ratified reading is unchanged; F3c passes the real
 ## value from `fizzle.tone_bonus` in the forecast context.
+## `ancestry_relief` is the caster's ancestry attunement (owner item 53, 2026-12-02: −5 on the
+## attuned element, Vael −3 on all), taken off beside the other reductions. 0 by default, so
+## every ratified reading is unchanged.
 func fizzle_percent(
 	agreement_integrity: float,
 	breadth: String,
@@ -258,7 +264,8 @@ func fizzle_percent(
 	intuition: int,
 	mastery: bool = false,
 	patron: String = "",
-	tone_bonus: float = 0.0
+	tone_bonus: float = 0.0,
+	ancestry_relief: float = 0.0
 ) -> float:
 	var breadth_key := breadth.to_lower()
 	var magnitude_key := magnitude.to_lower()
@@ -266,14 +273,14 @@ func fizzle_percent(
 	var breadth_add := float(fizzle_table.breadth_add.get(breadth_key, 0.0))
 	var strain_add := float(fizzle_table.strain_add.get(str(strain_steps), 0.0))
 	var multiplier := float(fizzle_table.magnitude_multiplier.get(magnitude_key, 1.0))
-	var intuition_reduction := maxi(intuition - 2, 0) * 2.0
+	var intuition_reduction := intuition_fizzle_reduction(intuition)
 	var tone_reduction := float(floori(maxf(tone_bonus, 0.0) / TONE_BONUS_DIVISOR))
 	var mastery_reduction := 0.0
 	if mastery and magnitude_key in ["note", "phrase"]:
 		mastery_reduction = 100.0
 	var raw := clampf(
 		(base + breadth_add + strain_add) * multiplier
-			- intuition_reduction - tone_reduction - mastery_reduction,
+			- intuition_reduction - tone_reduction - mastery_reduction - maxf(ancestry_relief, 0.0),
 		0.0,
 		MAX_EFFECTIVE_PERCENT
 	)
@@ -281,6 +288,11 @@ func fizzle_percent(
 	if _is_fickah_or_locksmirk(patron):
 		return maxf(FIZZLE_FLOOR_PERCENT, rounded)
 	return rounded
+
+
+## Canon base fizzle reduction from Intuition: 2 points of fizzle per point above 2.
+static func intuition_fizzle_reduction(intuition: int) -> float:
+	return maxi(intuition - 2, 0) * 2.0
 
 
 ## FR-506 thinning gradient: adapts a zone's Harmonic Accord (Agreement Integrity
