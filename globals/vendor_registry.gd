@@ -201,7 +201,28 @@ static func price_for(
 	if player_buys:
 		return bought_at
 	var sold_at := _whole_price(sell * barter_multiplier(false, ratio))
-	return mini(sold_at, bought_at) if bought_at > 0 else sold_at
+	sold_at = mini(sold_at, bought_at) if bought_at > 0 else sold_at
+	# Owner item 61, 2026-12-11: no counter pays more for an item than the cheapest counter
+	# sells it for, so buying at one shop and selling at another cannot print silver. Restock
+	# (GameState, on day change) would otherwise make that spread unlimited. The cap is the
+	# cheapest price at mastered Sway, so it does not move with barter: a better talker still
+	# never sells for less.
+	var cheapest := cheapest_buy_price(item_id)
+	return mini(sold_at, cheapest) if cheapest > 0 else sold_at
+
+
+## The lowest price any counter that stocks `item_id` can ask of the player, at each counter's
+## current band and mastered Sway; 0 when no counter sells it.
+static func cheapest_buy_price(item_id: String) -> int:
+	var cheapest := 0
+	for row: Dictionary in all_vendors():
+		var vendor_id := str(row.get("id", ""))
+		if str(row.get("trade_mode", "commerce")) != "commerce" or stock_entry(vendor_id, item_id).is_empty():
+			continue
+		var asked := price_for(vendor_id, item_id, true, &"", 1.0)
+		if asked > 0 and (cheapest == 0 or asked < cheapest):
+			cheapest = asked
+	return cheapest
 
 
 static func _whole_price(raw_price: float) -> int:
