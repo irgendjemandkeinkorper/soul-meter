@@ -735,6 +735,7 @@ spawn_id = &"from_long_verge"
 position = Vector2(1560, 1290)
 unit_id = &"bog-wight"
 group_id = &"bog-wight"
+defeated_flag_override = "defeated_bog_wight_long_verge"
 
 [node name="WestCache" parent="." instance=ExtResource("26_chest")]
 position = Vector2(650, 730)

@@ -132,6 +132,7 @@ var _equipment_items: Dictionary = {}
 
 
 func _ready() -> void:
+	_connect_world_clock_restock.call_deferred()
 	_ensure_audio_buses()
 	_load_settings()
 	inventory = Inventory.new()
@@ -815,6 +816,28 @@ func sell_to_vendor(vendor_id: String, item_id: String) -> Dictionary:
 	earn_gp(price)
 	_set_vendor_item_quantity(vendor_id, item_id, vendor_item_quantity(vendor_id, item_id) + 1)
 	return _trade_success(price)
+
+
+## Owner item 61, 2026-12-11: shops restock on day change, each by its authored policy (daily,
+## every two or three days, weekly, or never). The cycle is the day number.
+func restock_vendors(day: int) -> int:
+	var restocked := 0
+	for row: Dictionary in VendorData.all_vendors():
+		if restock_vendor(str(row.get("id", "")), day):
+			restocked += 1
+	return restocked
+
+
+func _connect_world_clock_restock() -> void:
+	var clock: Node = get_node_or_null(^"/root/WorldClock")
+	if clock == null or not clock.has_signal("day_changed"):
+		return
+	if not clock.is_connected("day_changed", _on_day_changed_restock):
+		clock.connect("day_changed", _on_day_changed_restock)
+
+
+func _on_day_changed_restock(_previous_day: int, current_day: int) -> void:
+	restock_vendors(current_day)
 
 
 func restock_vendor(vendor_id: String, restock_cycle: int) -> bool:

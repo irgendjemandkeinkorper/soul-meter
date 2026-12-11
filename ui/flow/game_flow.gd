@@ -395,7 +395,8 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 	var encounter_id := StringName(travel_plan.encounter_schedule[slot_index]["encounter_id"])
 	# A journey ambush is a set-piece fought where the party stands, with no deployment: an
 	# ambush gives no time to deploy (F0 D3 as read 2026-10-02; the Trial Hall keeps its slate).
-	var opened: Dictionary = Battle.start_set_piece(Battle._current_field_map(), encounter_id)
+	# Owner item 64 (b): an ambush never touches the field's flags (Battle._ambush).
+	var opened: Dictionary = Battle.start_set_piece(Battle._current_field_map(), encounter_id, true)
 	if not bool(opened.get("allowed", false)):
 		# No ground to seat both sides, or no living enemy: no fight exists, so the plan must
 		# not stay IN_BATTLE (#649). The prompt comes back and CANCEL works, as for the
@@ -1171,19 +1172,31 @@ func _on_defeat_wake_battle_ended(result: BattleResult) -> void:
 ## SR7 (owner, 2026-11-08): the party comes to at the nearest discovered hub. The trip is free:
 ## it is the consequence, not a purchase, so it goes through `travel()`, not `fast_travel()`.
 func _wake_at_hub(hub_id: StringName) -> bool:
-	var hub := FastTravelRegistry.by_id(hub_id)
-	if hub.is_empty():
+	var destination := wake_destination(hub_id)
+	if destination.is_empty():
 		_pending_defeat_wake = &""
 		SaveGame.request_checkpoint(SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, WAKE_CHECKPOINT_DETAIL)
 		return false
 	if get_tree().paused:
 		send_event("resume")
-	if not travel(str(hub["scene_path"])):
+	if not travel(str(destination["scene_path"]), StringName(destination["spawn"])):
 		_pending_defeat_wake = &""
 		SaveGame.request_checkpoint(SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, WAKE_CHECKPOINT_DETAIL)
 		return false
 	_wake_checkpoint_pending = true
 	return true
+
+
+## Where a defeat wake travels: `{scene_path, spawn}` for a discovered hub's scene, or the Lower
+## Trial Hall's entry for `BattleResult.TRIAL_HALL_WAKE` (owner item 67 (a)); {} for an id
+## that names neither.
+static func wake_destination(hub_id: StringName) -> Dictionary:
+	if hub_id == BattleResult.TRIAL_HALL_WAKE:
+		return {"scene_path": TRIAL_SCENE, "spawn": &"entry"}
+	var hub := FastTravelRegistry.by_id(hub_id)
+	if hub.is_empty():
+		return {}
+	return {"scene_path": str(hub["scene_path"]), "spawn": &"default"}
 
 
 func _on_chapter_complete_entered() -> void:

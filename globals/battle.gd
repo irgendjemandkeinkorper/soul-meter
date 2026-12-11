@@ -52,6 +52,10 @@ var _spawned_hostiles: Array[Hostile] = []
 ## Set between `start_set_piece()` entering `start()` and the battlefield being built, so the
 ## field-grid model seats the party where it stands and the enemies across from it.
 var _set_piece_pending: bool = false
+## Owner item 64 (b), 2026-12-11: true while a journey ambush is fought. An ambush is not the
+## field's placed group: it never reads or writes the field's flags (defeated, consequence,
+## outcome), so it cannot clear a placed vanguard, and a repeat pays its kill XP.
+var _ambush: bool = false
 var _set_piece_seats: Array[Vector2i] = []
 ## Why the set-piece being started could not seat everyone by the party; "" when it could, or
 ## when the field has no placed party. `start()` stops on it and `start_set_piece` refuses.
@@ -220,6 +224,7 @@ func start(encounter: Variant) -> void:
 func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 	if session_active:
 		return admit(first)
+	_ambush = false
 	if field == null:
 		return _session_refusal(&"field_map", &"field_map", "Combat requires a loaded field map.")
 	var access := can_fight_here(field)
@@ -384,7 +389,7 @@ func admit(hostile: Hostile) -> Dictionary:
 ## everything that reads `session_active` sees a set-piece the same way it sees an ambient
 ## fight. `start(encounter_id)` stays underneath as the internal composition builder; no game
 ## scene calls it directly.
-func start_set_piece(field: FieldMap, encounter: StringName) -> Dictionary:
+func start_set_piece(field: FieldMap, encounter: StringName, ambush: bool = false) -> Dictionary:
 	if field == null:
 		return _session_refusal(&"field_map", &"field_map", "Combat requires a loaded field map.")
 	var access := can_fight_here(field, true)
@@ -397,17 +402,20 @@ func start_set_piece(field: FieldMap, encounter: StringName) -> Dictionary:
 	_session_field = field
 	_set_piece_pending = true
 	_set_piece_seats = []
+	_ambush = ambush
 	start(encounter)
 	_set_piece_pending = false
 	if not _set_piece_seat_failure.is_empty():
 		var why := _set_piece_seat_failure
 		_set_piece_seat_failure = ""
 		_session_field = null
+		_ambush = false
 		return _session_refusal(
 			&"seating", &"open_ground", "There is no open ground here to seat both sides (%s)." % why
 		)
 	if ended:
 		_session_field = null
+		_ambush = false
 		return _session_refusal(
 			&"composition", &"present_combatant", "That encounter has no living enemies."
 		)
@@ -638,8 +646,33 @@ func _resolve_downed_groups() -> void:
 			if actor.is_alive():
 				all_down = false
 				break
-		if all_down:
+		if all_down and not _group_stands_on_field(group_id):
 			_resolve_group(group_id, members)
+
+
+## Owner item 64 (a), 2026-12-11: a group is its authored members, not the ones admitted so far.
+## Downing the hound before its scavenger joins must not resolve the whole group, so a member
+## still standing on the field (not yet in the fight) holds the group open.
+func _group_stands_on_field(group_id: StringName) -> bool:
+	if not is_instance_valid(_session_field) or not _session_field.has_method("hostiles"):
+		return false
+	# `_resolve_downed_groups()` has already marked every dead admitted member DOWNED.
+	for hostile: Hostile in _session_field.call("hostiles"):
+		if hostile.group_id == group_id and hostile.state != Hostile.State.DOWNED:
+			return true
+	return false
+
+
+## Owner item 64 (c): a group's defeated flag is its placement's own when the field authored
+## one (`Hostile.defeated_flag_override`), else the encounter's.
+func _group_defeated_flag(group_id: StringName) -> String:
+	for tracked: Variant in _session_hostiles.values():
+		if not is_instance_valid(tracked):
+			continue
+		var hostile := tracked as Hostile
+		if hostile.group_id == group_id:
+			return hostile.defeated_flag()
+	return EncounterCatalog.defeated_flag(group_id)
 
 
 func _resolve_group(
@@ -650,7 +683,7 @@ func _resolve_group(
 		resolved_outcome if resolved_outcome != &"" else EncounterCatalog.default_outcome(group_id)
 	)
 	var outcome := EncounterCatalog.outcome(group_id, outcome_id)
-	var defeated_flag := EncounterCatalog.defeated_flag(group_id)
+	var defeated_flag := _group_defeated_flag(group_id)
 	var already_resolved := not defeated_flag.is_empty() and GameState.flag_is_true(defeated_flag)
 	if not defeated_flag.is_empty():
 		GameState.set_flag(defeated_flag, true)
@@ -1505,7 +1538,8 @@ func _finish(state: BattleResult.State, outcome_id: StringName) -> void:
 	result.state = state
 	result.encounter_id = encounter_id
 	result.outcome_id = outcome_id
-	_record_last_outcome(result)
+	if not _ambush:
+		_record_last_outcome(result)
 	if _ambient_session:
 		_finish_ambient(result)
 	elif state == BattleResult.State.VICTORY:
@@ -1513,14 +1547,17 @@ func _finish(state: BattleResult.State, outcome_id: StringName) -> void:
 	elif state == BattleResult.State.DEFEAT:
 		result.message = "The company falls back and recovers to half strength."
 		result.cause = _loss_cause()
-		_apply_loss_consequence(result)
+		if not _ambush:
+			_apply_loss_consequence(result)
 	else:
 		var flee_outcome := EncounterCatalog.outcome(encounter_id, OUTCOME_FLED)
 		result.message = str(
 			flee_outcome.get("message", "The company disengages without reward or resolution.")
 		)
 		result.cause = _flee_cause()
-		_apply_flee_consequence(result, flee_outcome)
+		if not _ambush:
+			_apply_flee_consequence(result, flee_outcome)
+	_ambush = false
 	_release_field_grid()
 	last_result = result
 	battle_ended.emit(result)
@@ -1568,7 +1605,22 @@ func _apply_ambient_defeat(result: BattleResult) -> void:
 	var stake := _ambient_defeat_stake()
 	if not stake.is_empty():
 		Reputation.record("player", stake["faction"], stake["delta"], stake["cause"], "field")
-	result.wake_hub_id = GameState.nearest_discovered_hub(_session_location_id())
+	result.wake_hub_id = wake_for(_session_location_id())
+
+
+## The trial hall's location id (`data/generated/location_index.json`).
+const TRIAL_HALL_LOCATION_ID: StringName = &"lower_trial_hall_interior"
+
+
+## Where a lost ambient fight at `location_id` wakes the party: the nearest discovered hub,
+## except in the Lower Trial Hall before the opening gauntlet is complete (owner item 67 (a)).
+static func wake_for(location_id: StringName) -> StringName:
+	if (
+		location_id == TRIAL_HALL_LOCATION_ID
+		and not GameState.flag_is_true(GameState.OPENING_GAUNTLET_COMPLETE_FLAG)
+	):
+		return BattleResult.TRIAL_HALL_WAKE
+	return GameState.nearest_discovered_hub(location_id)
 
 
 func _ambient_defeat_stake() -> Dictionary:
@@ -1608,6 +1660,11 @@ func _apply_victory(result: BattleResult) -> void:
 	var outcome := EncounterCatalog.outcome(encounter_id, result.outcome_id)
 	result.message = str(outcome.get("message", "The opposition is defeated."))
 	result.cause = str(outcome.get("cause", _definition.get("win_cause", "Won a field encounter")))
+	if _ambush:
+		# Owner item 64 (b): the kill XP and the journey's own spoils (GameFlow rolls them per
+		# slot), and nothing that belongs to the field's placed group.
+		_award_victory_xp(result)
+		return
 	_apply_authored_flags(outcome.get("flags", {}), result)
 	var defeated_flag := str(_definition.get("defeated_flag", ""))
 	if defeated_flag.is_empty() and not enemies.is_empty():

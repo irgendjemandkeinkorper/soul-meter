@@ -446,6 +446,12 @@ func _ambient_hostile(offset: Vector2) -> Hostile:
 	# A hostile whose group is already flagged beaten retires itself in `_ready`; a prior test
 	# in this suite wins that fight, so clear the flag before the fixture mob is born.
 	GameState.set_flag("defeated_bog_wight", false)
+	# Owner item 64 (a): a group is every member authored on the field, and this mob stands in
+	# for test_room's own Bog Wight, which would otherwise hold the group open.
+	var authored := _field_scene.get_node_or_null(^"BogWight")
+	if authored != null:
+		_field_scene.remove_child(authored)
+		authored.free()
 	GameFlow.watch_field_hostiles()
 	var player := _field_scene.find_child("Player", true, false) as Player
 	var hostile := (

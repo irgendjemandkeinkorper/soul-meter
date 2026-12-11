@@ -359,6 +359,8 @@ func test_every_registered_quest_has_a_playable_dialogue_starter() -> void:
 	reached[QuestRegistry.BELLHOUSE_REPAIR.id] = true
 
 	_reset_fixture()
+	# Owner item 67 (c): the Marshal offers the debt once Dom's ruling opens free roam.
+	GameState.set_flag("chapter_one_free_roam", true)
 	await _start_quest_from_dialogue(
 		QuestRegistry.FIELD_DEBT, MARSHAL_DIALOGUE_PATH, "start", "Accept the field debt"
 	)
@@ -570,6 +572,7 @@ func test_dishonest_casks_exemplar_passes_both_verb_routes_and_a_failure_route()
 	# Route A — the check verb, forced success (95% effective, winning seed).
 	member.skill_percentages["sway"] = 95.0
 	QuestRegistry.offer_side_quest(quest)
+	_hear_participants(quest)
 	var resource := load(SIDE_DIALOGUE_PATH) as DialogueResource
 	var check_response: DialogueResponse = await _journey_response(
 		resource, HUB_TITLE, CHECK_TEXT
@@ -590,6 +593,7 @@ func test_dishonest_casks_exemplar_passes_both_verb_routes_and_a_failure_route()
 	member.skill_tiers["sway"] = "untrained"
 	member.skill_percentages["sway"] = 95.0
 	QuestRegistry.offer_side_quest(quest)
+	_hear_participants(quest)
 	resource = load(SIDE_DIALOGUE_PATH) as DialogueResource
 	check_response = await _journey_response(resource, HUB_TITLE, CHECK_TEXT)
 	member.skill_percentages["sway"] = 0.0
@@ -1186,3 +1190,10 @@ func test_council_elder_sends_a_lone_player_to_the_four_arms() -> void:
 	assert_str(refusal.character).is_equal("Themka Gaath")
 	assert_str(refusal.text).contains("Four Arms")
 	assert_bool(QuestRegistry.is_active(QuestRegistry.DORTHKOR_ROAD)).is_false()
+
+
+## Owner item 67 (b): a giver accepts the accounts only once each participant was heard, as a
+## player talking to them records.
+func _hear_participants(quest: DomSideQuest) -> void:
+	for actor_id: String in quest.participant_actor_ids:
+		QuestRegistry.note_spoken_with(actor_id)

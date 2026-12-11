@@ -51,6 +51,7 @@ var _thread_ruling := ""
 const TAVERN_SCREEN := "res://ui/screens/tavern.tscn"
 const TOWN_HALL_SCENE := "res://world/interiors/town_hall.tscn"
 const HADRIK := "hadrik-vale"
+const RAINBOUND_PARTICIPANTS: Array[String] = ["brinna-fourbells", "enna-grayscar", "kessa-nightrail"]
 const DORTHKOR_SCENE := "res://world/dorthkor_road.tscn"
 const SPEAK_NAME := &"speak-muster-name"
 const RELEASE := &"release-bound-soldier"
@@ -65,6 +66,7 @@ var _strike_attempts := 0
 var _step_attempts := 0
 var _climb_attempts := 0
 var _cell_cast_attempts := 0
+var _spell_cast_attempts := 0
 var _locks_dumped := false
 ## Every dialogue line shown during the current `_talk`, for read-backs and echo lines.
 var _heard: PackedStringArray = []
@@ -290,6 +292,16 @@ func _stage_dom() -> bool:
 	var standings_before := Reputation.all_standings().duplicate()
 	if (await _talk(HADRIK, ["Reconstruct the rainbound register"], "hadrik-take")).is_empty():
 		return false
+	# Owner item 67 (b): Hadrik takes the account only once Brinna, Enna and Kessa were heard, as
+	# his offer line sends the player to do. They stand in Dom, by the Registry Archive and the
+	# Bell House.
+	if not await _leave_interior(GameFlow.TOWN_SCENE):
+		return false
+	for participant: String in RAINBOUND_PARTICIPANTS:
+		if not await _hear(participant):
+			return false
+	if not await _use_door("TownHallEntrance", TOWN_HALL_SCENE):
+		return false
 	if (await _talk(HADRIK, ["The census name matches both watch records"], "hadrik-trace")).is_empty():
 		return false
 	if (await _talk(HADRIK, ["Restore the crossed-out name"], "hadrik-ruling")).is_empty():
@@ -320,6 +332,16 @@ func _stage_dom() -> bool:
 ## With `alternatives`, `picks` are options for the FIRST menu only, in order of preference: the
 ## first enabled match is taken, and any earlier locked match is reported as "<shown> || locked:
 ## <locked text>".
+## Opens a conversation with `npc_id` and leaves it, which is what hearing a participant takes
+## (owner item 67 (b): `QuestRegistry.note_spoken_with`).
+func _hear(npc_id: String) -> bool:
+	await _talk(npc_id, [], "hear-%s" % npc_id)
+	if not GameState.flag_is_true(QuestRegistry.HEARD_FLAG_PREFIX + npc_id):
+		return _fail("talking to %s did not hear them" % npc_id)
+	_note("heard %s" % npc_id)
+	return true
+
+
 func _talk(npc_name: String, picks: Array, label: String, alternatives: bool = false) -> String:
 	var npc := _npc(npc_name)
 	if npc == null:
@@ -491,8 +513,39 @@ func _observe_turn() -> bool:
 		return true
 	if not bool(_defining.get("used", false)):
 		return await _try_defining_strike(ally, "vanguard")
+	if _tile_notes.is_empty() and _spell_cast_attempts < 6 and await _try_spell_cast(ally):
+		return true
 	if _tile_notes.is_empty() and _cell_cast_attempts < 6 and await _try_cell_cast(ally):
 		return true
+	return false
+
+
+## Owner item 74 (a), 2026-12-11: weapon attacks no longer charge tiles; a spell card does, on the
+## tiles it resolves on (`bcaedfb5`). So the run casts the first spell card the bar offers that can
+## land on a foe this turn, as a tester asked about tiles would, and notes the tiles it leaves.
+func _try_spell_cast(ally: BattleActor) -> bool:
+	_spell_cast_attempts += 1
+	var offered := PackedStringArray()
+	for action: CombatAction in Battle.available_actions():
+		if not action.spell or action.targets_cells() or action.no_damage:
+			continue
+		offered.append(String(action.id))
+		for enemy: BattleActor in Battle.enemies:
+			if not enemy.is_alive():
+				continue
+			if not bool(Battle.controller.query_action(action, enemy, {}).get("allowed", false)):
+				continue
+			if not bool(Battle.controller.submit_action(action.id, enemy, {}).get("allowed", false)):
+				continue
+			await _frames(20)
+			_scan_tiles()
+			_fight_notes["spell-cast"] = "%s cast %s at %s" % [ally.display_name, action.display_name, enemy.display_name]
+			_note("spell cast: %s; tiles now: %s" % [
+				_fight_notes["spell-cast"], "; ".join(_tile_notes) if not _tile_notes.is_empty() else "none",
+			])
+			await _shoot("spell-cast")
+			return true
+	_note("no spell card could land for %s this turn (offered: %s)" % [ally.display_name, ", ".join(offered)])
 	return false
 
 
@@ -1145,7 +1198,8 @@ func _npc(key: String) -> Node2D:
 	if named != null:
 		return named
 	for node: Node in scene.find_children("*", "NPC", true, false):
-		if str(node.get("npc_id")) == key:
+		# Scene-authored NPCs carry `npc_id`; TownNpcSpawner's carry it as meta.
+		if str(node.get("npc_id")) == key or str(node.get_meta(&"npc_id", "")) == key:
 			return node as Node2D
 	return null
 

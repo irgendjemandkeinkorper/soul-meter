@@ -22,6 +22,11 @@ var levels_gained: Dictionary = {}
 var coin_lost: int = 0
 var wake_hub_id: StringName = &""
 
+## Owner item 67 (a), 2026-12-11: the wake id for "the Lower Trial Hall's entry". Until the
+## opening gauntlet is complete a lost fight in the hall wakes the party there, not at a hub,
+## so the tutorial is not skipped. GameFlow reads it as the hall, never as a fast-travel hub.
+const TRIAL_HALL_WAKE: StringName = &"lower-trial-hall"
+
 
 func succeeded() -> bool:
 	return state == State.VICTORY

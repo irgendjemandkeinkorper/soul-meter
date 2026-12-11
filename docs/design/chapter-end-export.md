@@ -16,7 +16,7 @@ Party, gear and levels rebuild in Chapter 2.
 The record is a **pure projection of the save payload** that `SaveGame` already writes, not new
 state. Every field below is already serialized today, except the Soul log, which #597 adds.
 
-- **No save schema change.** `SaveMigrations.CURRENT_SCHEMA_VERSION` stays 11, and this note adds
+- **No save schema change.** `SaveMigrations.CURRENT_SCHEMA_VERSION` (12 since #697) does not change, and this note adds
   no field to the save.
 - **Rebuildable.** Any end-of-chapter save can regenerate its record. A record lost or written by an
   older build is rebuilt from the save, not repaired by hand.
@@ -41,7 +41,7 @@ checkpoint. Flow calls Systems. Nothing in the record is read back into Chapter 
 | `record` | String, always `"soul_meter.chapter_end"` | constant |
 | `record_version` | int, `1` | constant; bumped on any shape change (§4) |
 | `chapter` | int, `1` | constant |
-| `source_save_schema` | int | the save payload's `schema_version` (11 today) |
+| `source_save_schema` | int | the save payload's `schema_version` (12 today) |
 | `written_at` | int, unix seconds | the save payload's `saved_at` |
 | **What the player ruled** | | |
 | `rulings.broken_muster` | String: `demons-first` / `dead-first` / `hold-both` | `GameState` flag `chapter_one_resolution`, written by `QuestRegistry.resolve_broken_muster()` |

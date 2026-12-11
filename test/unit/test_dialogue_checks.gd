@@ -16,6 +16,9 @@ func before_test() -> void:
 	GameState._seed_demo_data()
 	QuestRegistry.reset()
 	QuestRegistry.offer_side_quest(QuestRegistry.DISHONEST_CASKS)
+	# Owner item 67 (b): the giver's claim choices need each participant heard first.
+	for actor_id: String in QuestRegistry.DISHONEST_CASKS.participant_actor_ids:
+		QuestRegistry.note_spoken_with(actor_id)
 	SkillCheck._check_log.clear()
 	_configure_sway(95.0)
 
@@ -302,6 +305,7 @@ func _assert_quest_check_route(case: Dictionary) -> void:
 	assert_bool(inactive_response == null or not inactive_response.is_allowed).is_true()
 
 	QuestRegistry.offer_side_quest(quest)
+	_hear_participants(quest)
 	var success_response: DialogueResponse = await _response_containing(
 		resource, title, response_text
 	)
@@ -316,6 +320,7 @@ func _assert_quest_check_route(case: Dictionary) -> void:
 
 	_reset_check_state(skill)
 	QuestRegistry.offer_side_quest(quest)
+	_hear_participants(quest)
 	resource = load(DIALOGUE_PATH) as DialogueResource
 	var failure_response: DialogueResponse = await _response_containing(
 		resource, title, response_text
@@ -387,3 +392,9 @@ func before() -> void:
 
 func after() -> void:
 	SharedStateSnapshot.restore(_shared_state_at_start)
+
+
+## Owner item 67 (b): a giver accepts the accounts only once each participant was heard.
+func _hear_participants(quest: DomSideQuest) -> void:
+	for actor_id: String in quest.participant_actor_ids:
+		QuestRegistry.note_spoken_with(actor_id)

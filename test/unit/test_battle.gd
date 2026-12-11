@@ -303,6 +303,27 @@ func test_defeat_restores_half_health_without_story_resolution() -> void:
 	assert_float(Reputation.standing("ironbrand-sentinels")).is_equal(0.0)
 
 
+## Owner item 67 (a), 2026-12-11: before the opening gauntlet is complete a lost fight in the
+## Lower Trial Hall wakes the party at the hall's entry, not at Dom, so the tutorial stands.
+func test_a_lost_fight_in_the_trial_hall_wakes_there_until_the_gauntlet_is_done() -> void:
+	var hall := BattleScript.TRIAL_HALL_LOCATION_ID
+	assert_object(LocationRegistry.by_id(hall)).is_not_null()
+	assert_str(String(BattleScript.wake_for(hall))).is_equal(String(BattleResult.TRIAL_HALL_WAKE))
+	var destination := GameFlow.wake_destination(BattleResult.TRIAL_HALL_WAKE)
+	assert_str(str(destination["scene_path"])).is_equal(GameFlow.TRIAL_SCENE)
+	assert_str(String(destination["spawn"])).is_equal("entry")
+
+	GameState.set_flag(GameState.OPENING_GAUNTLET_COMPLETE_FLAG, true)
+	assert_str(String(BattleScript.wake_for(hall))).is_equal(
+		String(GameState.nearest_discovered_hub(hall))
+	)
+	# Elsewhere the wake is the nearest hub, gauntlet or not.
+	GameState.set_flag(GameState.OPENING_GAUNTLET_COMPLETE_FLAG, false)
+	assert_str(String(BattleScript.wake_for(&"dom"))).is_equal(
+		String(GameState.nearest_discovered_hub(&"dom"))
+	)
+
+
 ## SR7 touches ambient sessions only: an authored defeat keeps its own stake, takes no coin
 ## and names no wake hub.
 func test_an_authored_defeat_keeps_its_own_stake_and_takes_no_coin() -> void:

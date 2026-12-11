@@ -1060,6 +1060,7 @@ spawn_id = &"from_hollowmere"
 position = Vector2(2650, 950)
 unit_id = &"bog-wight"
 group_id = &"bog-wight"
+defeated_flag_override = "defeated_bog_wight_hollowmere"
 
 [node name="TrackCache" parent="." instance=ExtResource("33_chest")]
 position = Vector2(740, 800)

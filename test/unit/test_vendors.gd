@@ -247,6 +247,49 @@ func test_restock_policy_restores_authored_quantity_and_persists_cycle() -> void
 	assert_bool(GameState.restock_vendor(vendor_id, 1)).is_false()
 
 
+## Owner item 61, 2026-12-11: shops restock when the day turns, each by its own policy.
+func test_a_day_change_restocks_each_shop_by_its_policy() -> void:
+	var clock_before := WorldClock.to_dict()
+	var vendor_id := VendorIdsData.LOAM_AND_LANTERN
+	var item_id := ItemIds.CONSUMABLES_LOAM_BREAD
+	assert_str(str(VendorData.restock_policy(vendor_id).get("mode", ""))).is_not_equal("never")
+	GameState.vendor_restock_cycles.clear()
+	var base_quantity := GameState.vendor_item_quantity(vendor_id, item_id)
+	assert_bool(GameState.buy_from_vendor(vendor_id, item_id)["ok"]).is_true()
+	var interval := maxi(1, int(VendorData.restock_policy(vendor_id).get("interval", 1)))
+
+	WorldClock.reset()
+	for _phase: int in WorldClock.PHASES.size() * interval:
+		WorldClock.advance("test: day change restock")
+
+	assert_int(GameState.vendor_item_quantity(vendor_id, item_id)).is_equal(base_quantity)
+	assert_int(int(GameState.vendor_restock_cycles[vendor_id])).is_equal(interval)
+	WorldClock.from_dict(clock_before)
+
+
+## Owner item 61, 2026-12-11: no counter pays more for an item than any counter sells it for,
+## at any barter standing, so shop-to-shop trading cannot print silver.
+func test_no_counter_buys_above_the_cheapest_counters_price() -> void:
+	var printing := PackedStringArray()
+	for seller: Dictionary in VendorData.all_vendors():
+		for stock: Dictionary in seller.get("stock", []):
+			var item_id := str(stock.get("item_id", ""))
+			for step: int in 11:
+				var ratio := float(step) / 10.0
+				var sold := VendorData.price_for(str(seller["id"]), item_id, false, &"", ratio)
+				if sold <= 0:
+					continue
+				for buyer: Dictionary in VendorData.all_vendors():
+					if str(buyer.get("trade_mode", "commerce")) != "commerce":
+						continue
+					var bought := VendorData.price_for(str(buyer["id"]), item_id, true, &"", ratio)
+					if bought > 0 and sold > bought:
+						printing.append("%s buys %s at %d; %s sells it at %d (barter %.1f)" % [
+							seller["id"], item_id, sold, buyer["id"], bought, ratio
+						])
+	assert_int(printing.size()).override_failure_message("\n".join(printing.slice(0, 6))).is_equal(0)
+
+
 func _stock_contains(stock: Array[Dictionary], item_id: String) -> bool:
 	for row: Dictionary in stock:
 		if str(row.get("id", "")) == item_id:

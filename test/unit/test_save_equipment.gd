@@ -34,7 +34,7 @@ func test_flat_slots_migrate_to_protagonist_by_id_not_party_order() -> void:
 	}
 	var result := SaveMigrations.prepare(source)
 	assert_bool(result["ok"]).is_true()
-	assert_int(result["payload"]["schema_version"]).is_equal(11)
+	assert_int(result["payload"]["schema_version"]).is_equal(SaveMigrations.CURRENT_SCHEMA_VERSION)
 	var state: Dictionary = result["payload"]["game_state"]
 	assert_bool(state.has("equipped_slots")).is_false()
 	assert_bool(state["party"][0].has("equipped_slots")).is_false()
@@ -94,5 +94,5 @@ func test_flat_save_loads_off_disk_and_resaves_with_per_member_slots() -> void:
 	file = FileAccess.open(_saves.save_path, FileAccess.READ)
 	var resaved: Dictionary = file.get_var(false)
 	file.close()
-	assert_int(resaved["schema_version"]).is_equal(11)
+	assert_int(resaved["schema_version"]).is_equal(SaveMigrations.CURRENT_SCHEMA_VERSION)
 	assert_bool(resaved["game_state"].has("equipped_slots")).is_false()

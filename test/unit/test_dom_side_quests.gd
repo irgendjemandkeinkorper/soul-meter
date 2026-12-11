@@ -327,3 +327,38 @@ func before() -> void:
 
 func after() -> void:
 	SharedStateSnapshot.restore(_shared_state_at_start)
+
+
+## Owner item 67 (b), 2026-12-11: "the accounts agree" needs every participant heard. Talking to
+## a participant records it; the giver and a townsperson outside every quest record nothing.
+func test_a_giver_accepts_the_accounts_only_once_each_participant_was_heard() -> void:
+	var flags_before := GameState.flags.duplicate(true)
+	var quest := QuestRegistry.LIVING_TAG
+	for actor_id: String in quest.participant_actor_ids:
+		GameState.flags.erase(QuestRegistry.HEARD_FLAG_PREFIX + actor_id)
+	assert_bool(QuestRegistry.participants_heard(quest)).is_false()
+	assert_array(Array(QuestRegistry.participants_unheard(quest))).contains_exactly(
+		["korrin-blackrail", "ressa-ironmouth"]
+	)
+
+	QuestRegistry.note_spoken_with(quest.giver_actor_id)
+	QuestRegistry.note_spoken_with("gdunit-nobody")
+	assert_bool(GameState.flags.has(QuestRegistry.HEARD_FLAG_PREFIX + quest.giver_actor_id)).is_false()
+	assert_bool(GameState.flags.has(QuestRegistry.HEARD_FLAG_PREFIX + "gdunit-nobody")).is_false()
+
+	QuestRegistry.note_spoken_with("korrin-blackrail")
+	assert_bool(QuestRegistry.participants_heard(quest)).is_false()
+	QuestRegistry.note_spoken_with("ressa-ironmouth")
+	assert_bool(QuestRegistry.participants_heard(quest)).is_true()
+	GameState.flags = flags_before
+
+	# Every claim choice in the Dom side quests carries the gate.
+	var source := FileAccess.get_file_as_string("res://dialogue/dom_side_quests.dialogue")
+	var regex := RegEx.create_from_string(
+		"\\[if QuestRegistry\\.is_active\\(QuestRegistry\\.([A-Z_]+)\\) and (QuestRegistry\\.participants_heard)?"
+	)
+	var gated := 0
+	for found: RegExMatch in regex.search_all(source):
+		if not found.get_string(2).is_empty():
+			gated += 1
+	assert_int(gated).is_equal(20)

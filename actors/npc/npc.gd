@@ -282,6 +282,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if dialogue == null:
 			push_error("NPC '%s' has no dialogue resource." % npc_name)
 			return
+		# Owner item 67 (b): a side-quest participant heard counts toward its giver's gate.
+		QuestRegistry.note_spoken_with(_stable_actor_id())
 		DialogueManager.show_dialogue_balloon(dialogue, resolved_title)
 
 
