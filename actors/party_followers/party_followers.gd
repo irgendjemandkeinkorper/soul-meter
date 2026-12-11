@@ -1,7 +1,13 @@
 class_name PartyFollowers
-extends Node
+extends Node2D
 ## Maintains the player's visited isometric cells and places each
 ## presentation-only companion at a successively older cell center.
+##
+## Draw order (owner item 71, 2026-12-11): a y-sorted Node2D, so companions sort by depth with the
+## map's player, props and buildings (under a plain Node they were top-level canvas items, drawn
+## over the whole map). The node stands just before the player, and a companion that still shares
+## the hero's cell stands on the hero, so the depth tie goes to the hero: the hero is drawn on top
+## of a stacked party, and the trail itself is unchanged.
 ##
 ## Hex mode (owner item 34, `soul_meter/grid/hex`): the trail runs through the field's hexes
 ## (`IsoGrid.hex_layout_for`), and each place in line is two hexes, the ground one cell covers, so
@@ -47,6 +53,16 @@ func _ready() -> void:
 	_sync_followers()
 	if not GameState.party_changed.is_connected(_on_party_changed):
 		GameState.party_changed.connect(_on_party_changed)
+	_stand_behind_player.call_deferred()
+
+
+## Equal depth draws in tree order, so the companions go before the player in it (item 71).
+## Deferred: the parent is still adding its children while they run `_ready`.
+func _stand_behind_player() -> void:
+	if not is_instance_valid(_player) or _player.get_parent() != get_parent():
+		return
+	if get_index() > _player.get_index():
+		get_parent().move_child(self, _player.get_index())
 
 
 func _exit_tree() -> void:
@@ -85,6 +101,10 @@ func trail_target_for(follower_index: int) -> Vector2:
 	if follower_index < 0:
 		return _cell_to_world(_player_cell)
 	var history_index: int = mini((follower_index + 1) * _steps_per_place(), _cell_history.size() - 1)
+	if history_index == 0:
+		# Still on the hero's own cell (on arrival, before the party walks): stand on the hero,
+		# so the depth tie draws the hero on top (owner item 71).
+		return _player.global_position
 	return _cell_to_world(_cell_history[history_index])
 
 
