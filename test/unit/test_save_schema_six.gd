@@ -55,14 +55,15 @@ func _fixture(path: String) -> Dictionary:
 	return fixture
 
 
-func test_current_schema_is_eleven() -> void:
+func test_current_schema_is_twelve() -> void:
 	# Schema 7 = schema 6 + the FR-504a world_clock envelope.
 	# Schema 8 = the 2026-09-06 elemental rename (every Wheel id but `khor`).
 	# Schema 9 = the DRAMGID migration (docs/architecture-dramgid.md §2.1).
 	# Schema 10 = shared location ids for world-map journeys and discovery flags.
 	# Schema 11 = per-member equipment; the old flat rail belongs to the protagonist.
-	assert_int(SaveGameScript.SCHEMA_VERSION).is_equal(11)
-	assert_int(SaveMigrations.CURRENT_SCHEMA_VERSION).is_equal(11)
+	# Schema 12 = per-placement defeated flags; the shared bog-wight flag splits (owner item 64 c).
+	assert_int(SaveGameScript.SCHEMA_VERSION).is_equal(12)
+	assert_int(SaveMigrations.CURRENT_SCHEMA_VERSION).is_equal(12)
 
 
 func test_the_schema_five_fixture_still_loads_and_gains_a_tactical_section() -> void:
