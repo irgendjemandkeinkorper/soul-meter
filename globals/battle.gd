@@ -1543,7 +1543,22 @@ func _apply_ambient_defeat(result: BattleResult) -> void:
 	var stake := _ambient_defeat_stake()
 	if not stake.is_empty():
 		Reputation.record("player", stake["faction"], stake["delta"], stake["cause"], "field")
-	result.wake_hub_id = GameState.nearest_discovered_hub(_session_location_id())
+	result.wake_hub_id = wake_for(_session_location_id())
+
+
+## The trial hall's location id (`data/generated/location_index.json`).
+const TRIAL_HALL_LOCATION_ID: StringName = &"lower_trial_hall_interior"
+
+
+## Where a lost ambient fight at `location_id` wakes the party: the nearest discovered hub,
+## except in the Lower Trial Hall before the opening gauntlet is complete (owner item 67 (a)).
+static func wake_for(location_id: StringName) -> StringName:
+	if (
+		location_id == TRIAL_HALL_LOCATION_ID
+		and not GameState.flag_is_true(GameState.OPENING_GAUNTLET_COMPLETE_FLAG)
+	):
+		return BattleResult.TRIAL_HALL_WAKE
+	return GameState.nearest_discovered_hub(location_id)
 
 
 func _ambient_defeat_stake() -> Dictionary:

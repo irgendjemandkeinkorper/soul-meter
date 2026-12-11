@@ -1163,19 +1163,31 @@ func _on_defeat_wake_battle_ended(result: BattleResult) -> void:
 ## SR7 (owner, 2026-11-08): the party comes to at the nearest discovered hub. The trip is free:
 ## it is the consequence, not a purchase, so it goes through `travel()`, not `fast_travel()`.
 func _wake_at_hub(hub_id: StringName) -> bool:
-	var hub := FastTravelRegistry.by_id(hub_id)
-	if hub.is_empty():
+	var destination := wake_destination(hub_id)
+	if destination.is_empty():
 		_pending_defeat_wake = &""
 		SaveGame.request_checkpoint(SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, WAKE_CHECKPOINT_DETAIL)
 		return false
 	if get_tree().paused:
 		send_event("resume")
-	if not travel(str(hub["scene_path"])):
+	if not travel(str(destination["scene_path"]), StringName(destination["spawn"])):
 		_pending_defeat_wake = &""
 		SaveGame.request_checkpoint(SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, WAKE_CHECKPOINT_DETAIL)
 		return false
 	_wake_checkpoint_pending = true
 	return true
+
+
+## Where a defeat wake travels: `{scene_path, spawn}` for a discovered hub's scene, or the Lower
+## Trial Hall's entry for `BattleResult.TRIAL_HALL_WAKE` (owner item 67 (a)); {} for an id
+## that names neither.
+static func wake_destination(hub_id: StringName) -> Dictionary:
+	if hub_id == BattleResult.TRIAL_HALL_WAKE:
+		return {"scene_path": TRIAL_SCENE, "spawn": &"entry"}
+	var hub := FastTravelRegistry.by_id(hub_id)
+	if hub.is_empty():
+		return {}
+	return {"scene_path": str(hub["scene_path"]), "spawn": &"default"}
 
 
 func _on_chapter_complete_entered() -> void:
