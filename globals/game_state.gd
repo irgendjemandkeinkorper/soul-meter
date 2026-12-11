@@ -5,7 +5,7 @@ extends Node
 const VendorData := preload("res://globals/vendor_registry.gd")
 
 signal soul_meter_changed(value: float)
-signal soul_traced(entry: Dictionary)
+signal soul_logged(entry: Dictionary)
 signal husked_state_changed(husked: bool)
 signal hollowing_state_changed(active: bool)
 signal gp_changed(value: int)
@@ -77,7 +77,6 @@ const HUSKED_RECOVERY_CEILING_FLAG := "soul_husked_recovery_ceiling"
 ## that shape and has had no balance sweep. The tactical amendment §1.1 records
 ## what happens when a magnitude is treated as settled without one.
 const HUSKED_CEILING_RATIO := 0.5
-const SOUL_TRACE_LIMIT := 512
 
 var flags: Dictionary = {}
 ## Per-save deterministic world seed. New games draw it explicitly; legacy
@@ -88,9 +87,11 @@ var soul_meter: float = 50.0:
 ## The lowest the Gauge has been this run. Chapter One's ledger reads it back beside the
 ## final value, so a chapter that went to the edge and came back says so.
 var soul_lowest: float = 50.0
-## Developer diagnostics only; deliberately absent from the save payload.
-var soul_trace: Array[Dictionary] = []
-var _soul_trace_index: int = 0
+## P2.4 (#597): the append-only Soul log. One row per Gauge write that changed it or was
+## clamped, in order, with its cause; saved and restored whole. Only `set_soul_meter` appends,
+## a load replaces it with the saved rows and a new game clears it. See SoulLog.
+var soul_log: Array[Dictionary] = []
+var _soul_log_index: int = 0
 var _pending_soul_cause: String = ""
 var gp: int = DEFAULT_GP:
 	set = set_gp
@@ -284,10 +285,10 @@ func set_soul_meter(value: float) -> void:
 			_enter_husked_state(pre_zero_value)
 	elif is_husked():
 		_exit_husked_state()
-	if after != pre_zero_value or value != after:
-		_soul_trace_index += 1
+	if (after != pre_zero_value or value != after) and not SoulLog.is_restore_cause(cause):
+		_soul_log_index += 1
 		var entry: Dictionary = {
-			"index": _soul_trace_index,
+			"index": _soul_log_index,
 			"cause": cause,
 			"requested": value,
 			"before": pre_zero_value,
@@ -299,20 +300,20 @@ func set_soul_meter(value: float) -> void:
 			"husked_after": is_husked(),
 			"band_id": soul_band_id_for(after),
 		}
-		soul_trace.append(entry)
-		if soul_trace.size() > SOUL_TRACE_LIMIT:
-			soul_trace.pop_front()
-		print_verbose("Soul trace: %s" % JSON.stringify(entry))
-		soul_traced.emit(entry.duplicate(true))
+		soul_log.append(entry)
+		print_verbose("Soul log: %s" % JSON.stringify(entry))
+		soul_logged.emit(entry.duplicate(true))
 
 
-func soul_trace_entries() -> Array[Dictionary]:
-	return soul_trace.duplicate(true)
+## A copy of the log, oldest first; reading it cannot change it.
+func soul_log_entries() -> Array[Dictionary]:
+	return soul_log.duplicate(true)
 
 
-func clear_soul_trace() -> void:
-	soul_trace.clear()
-	_soul_trace_index = 0
+## A new game starts an empty log. Nothing else removes rows.
+func clear_soul_log() -> void:
+	soul_log.clear()
+	_soul_log_index = 0
 	_pending_soul_cause = ""
 
 
@@ -662,7 +663,15 @@ func remove_items(item_id: String, amount: int) -> bool:
 	if item_count(item_id) < amount:
 		return false
 	var remaining := amount
+	var spare: Array[InventoryItem] = []
+	var worn: Array[InventoryItem] = []
 	for item in inventory.get_items_with_prototype_id(item_id):
+		if equipment_owner(item) == null:
+			spare.append(item)
+		else:
+			worn.append(item)
+	# A worn copy goes only when no spare covers the amount (P1.4: worn gear is the wearer's).
+	for item: InventoryItem in spare + worn:
 		var stack_size: int = item.get_stack_size()
 		var taken := mini(stack_size, remaining)
 		if taken == stack_size:
@@ -872,6 +881,9 @@ func get_setting(section: String, key: String, default: Variant) -> Variant:
 
 func _load_settings() -> void:
 	_settings.load(settings_path)
+	Juicee.accessibility.reduced_motion = bool(
+		_settings.get_value("accessibility", "reduced_motion", false)
+	)
 	apply_fullscreen(_settings.get_value("display", "fullscreen", false))
 	apply_locale(str(_settings.get_value("display", "locale", DEFAULT_LOCALE)))
 	for bus: StringName in AUDIO_BUSES:
@@ -1266,6 +1278,15 @@ func has_selected_companions() -> bool:
 	return protagonist() != null and companions().size() == REQUIRED_COMPANIONS
 
 
+## The party's own record of `member`, or `member` when they aren't seated. The roster's
+## candidates are fresh templates; a seated companion's progress lives only on the party's copy.
+func seated_or(member: PartyMember) -> PartyMember:
+	for seated: PartyMember in party:
+		if not member.id.is_empty() and seated.id == member.id:
+			return seated
+	return member
+
+
 func set_companions(members: Array[PartyMember]) -> bool:
 	if members.size() != REQUIRED_COMPANIONS:
 		return false
@@ -1287,7 +1308,7 @@ func set_companions(members: Array[PartyMember]) -> bool:
 	var lead := protagonist()
 	if lead == null:
 		lead = _make_vex()
-	party = [lead, members[0], members[1]]
+	party = [lead, seated_or(members[0]), seated_or(members[1])]
 	set_flag("chapter_party_formed", true)
 	party_changed.emit()
 	SaveGame.request_checkpoint(SaveGame.Checkpoint.PARTY_FORMED)
@@ -1339,6 +1360,7 @@ func to_dict() -> Dictionary:
 		"world_seed": world_seed,
 		"soul_meter": soul_meter,
 		"soul_lowest": soul_lowest,
+		"soul_log": soul_log.duplicate(true),
 		"gp": gp,
 		"party": party_rows,
 		"custom_recruits": custom_recruit_rows,
@@ -1383,6 +1405,9 @@ func from_dict(data: Dictionary) -> bool:
 	set_soul_meter_with_cause(float(data.get("soul_meter", 50.0)), "save:from_dict")
 	# Additive key: a save from before the ledger read it back starts from the loaded value.
 	soul_lowest = minf(float(data.get("soul_lowest", soul_meter)), soul_meter)
+	# Additive key (P2.4): a save from before the Soul log starts an empty one at the loaded value.
+	soul_log = SoulLog.rows_from_save(data.get("soul_log", []))
+	_soul_log_index = int(soul_log.back()["index"]) if not soul_log.is_empty() else 0
 	gp = maxi(0, int(data.get("gp", DEFAULT_GP)))
 	vendor_stock = data.get("vendor_stock", {}).duplicate(true)
 	vendor_restock_cycles = data.get("vendor_restock_cycles", {}).duplicate(true)

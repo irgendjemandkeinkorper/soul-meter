@@ -1,5 +1,9 @@
 extends GdUnitTestSuite
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const BattleScript := preload("res://globals/battle.gd")
 
 ## Wave R: catalog boards are 7x5+ now and deploy melee at range. This suite
@@ -528,3 +532,12 @@ func test_serious_injuries_persist_past_every_finish_and_minor_ones_do_not() -> 
 
 static func _serious(injury_id: String, location: String) -> Dictionary:
 	return {"injury_id": injury_id, "location_id": location, "severity": "serious", "effects": {}, "recovery": "untreated"}
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

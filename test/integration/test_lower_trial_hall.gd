@@ -151,6 +151,26 @@ func test_only_a_blasting_charge_opens_the_blast_door_after_its_fuse() -> void:
 	assert_bool((hall.get_node("BlastDoor/CollisionShape2D") as CollisionShape2D).disabled).is_true()
 
 
+## DROP destroys an item and only a charge opens this door, so a lost one is issued again.
+func test_the_charge_returns_only_while_it_is_lost_and_still_needed() -> void:
+	var packed := load(SCENE_PATH) as PackedScene
+	GameState.set_flag("trial_charge_taken", true)
+	var lost: Node = auto_free(packed.instantiate())
+	add_child(lost)
+	assert_bool(lost.get_node("BlastingCharge").is_queued_for_deletion()).is_false()
+
+	GameState.inventory.create_and_add_item(CHARGE)
+	var held: Node = auto_free(packed.instantiate())
+	add_child(held)
+	assert_bool(held.get_node("BlastingCharge").is_queued_for_deletion()).is_true()
+
+	GameState.remove_items(CHARGE, 1)
+	GameState.set_flag("trial_blast_charge_set", true)
+	var spent: Node = auto_free(packed.instantiate())
+	add_child(spent)
+	assert_bool(spent.get_node("BlastingCharge").is_queued_for_deletion()).is_true()
+
+
 func test_a_charge_set_before_a_load_has_gone_off() -> void:
 	GameState.set_flag("trial_blast_charge_set", true)
 	var hall: Node = auto_free((load(SCENE_PATH) as PackedScene).instantiate())
@@ -247,6 +267,9 @@ func test_warden_trigger_starts_once_and_victory_opens_the_next_beat() -> void:
 	assert_str(Battle.encounter_id).is_equal("trial-warden")
 	Battle._finish(BattleResult.State.VICTORY, &"slain")
 	assert_bool(GameState.flag_is_true("tutorial_warden_cleared")).is_true()
+	assert_bool((hall.find_child("WardenInstruction", true, false) as Label).visible).override_failure_message(
+		"the hall still says the beaten Warden will engage"
+	).is_false()
 
 
 ## D8 / #652 gap 2: a set-piece fought on the map runs charge time, like every ambient session.

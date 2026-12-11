@@ -43,6 +43,25 @@ func test_check_math_tooltip_shows_required_numbers_and_toggles_off() -> void:
 	assert_str(check_label.tooltip_text).is_empty()
 
 
+## #668: charge-time snapshots carry max_ap 0, so the breakdown has no AP row to show.
+func test_the_ap_column_hides_when_the_fight_has_no_action_points() -> void:
+	var runner := scene_runner("res://ui/hud/regions/tactical_data/tactical_data_region.tscn")
+	var margin := runner.find_child("Margin", true, false) as MarginContainer
+	var hud := margin.get_parent() as TacticalDataRegion
+	var column := runner.find_child("APColumn", true, false) as Control
+	hud.consume_event(_complete_event())
+	await runner.simulate_frames(1)
+	assert_bool(column.visible).is_true()
+
+	var event := _complete_event()
+	for row: Dictionary in event.data["snapshot"]["allies"]:
+		row["ap"] = 0
+		row["max_ap"] = 0
+	hud.consume_event(event)
+	await runner.simulate_frames(1)
+	assert_bool(column.visible).is_false()
+
+
 func test_hud_sources_have_no_domain_reads_or_per_node_theme_overrides() -> void:
 	var hud_paths := [
 		"res://ui/hud/regions/tactical_data/tactical_data_region.gd",

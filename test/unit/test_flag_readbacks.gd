@@ -4,11 +4,18 @@ extends GdUnitTestSuite
 ## until 2026-10-19; `tools/quest_audit.gd` lists them under orphaned_flags
 ## again the day one of these routes is removed.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const COUNCIL_ELDER := "res://dialogue/council_elder.dialogue"
 const TOMA := "res://dialogue/toma_reedhand.dialogue"
 const MARSHAL := "res://dialogue/marshal_coiljaw.dialogue"
 const IRIS := "res://dialogue/iris_illepah.dialogue"
 
+const FAME := "res://dialogue/dom_fame_reactions.dialogue"
+
+const HADRIK := "res://dialogue/hadrik_vale.dialogue"
 var _flags_before: Dictionary
 
 
@@ -107,6 +114,52 @@ func test_iris_reads_the_loamroot_resolution_back() -> void:
 		).contains(expected[resolution])
 
 
+## Reputation and Renown append on every write, so a choice that pays is offered once.
+func test_a_choice_that_writes_a_ledger_is_offered_once() -> void:
+	var reputation_before := Reputation.to_dict()
+	var renown_before := Renown.to_dict()
+	var soul_before := GameState.soul_meter
+	GameState.soul_meter = 50.0
+	for paid: Array in [
+		[IRIS, "hub", "The Bloom isn't finished"],
+		[IRIS, "hub", "This grove is unregistered"],
+		[IRIS, "hub", "Show me what the Loam remembers"],
+		[TOMA, "hub", "What does the shrine remember?"],
+		[FAME, "dom_edda_broadmark_known", "Post it."],
+	]:
+		var resource := load(paid[0]) as DialogueResource
+		await _line_after(resource, paid[1], paid[2])
+		assert_object(await _allowed_response(resource, paid[1], paid[2])).override_failure_message(
+			"'%s' pays again" % paid[2]
+		).is_null()
+	GameState.soul_meter = soul_before
+	Reputation.from_dict(reputation_before)
+	Renown.from_dict(renown_before)
+
+
+## Ruling 2: the Hollow responses belong to the Marshal's conversation, not one reward menu.
+func test_the_marshal_answers_a_hollow_player_in_the_hub() -> void:
+	GameState.set_flag(GameState.HUSKED_FLAG, true)
+	assert_object(
+		await _allowed_response(load(MARSHAL) as DialogueResource, "hub", "Strike me off.")
+	).is_not_null()
+
+
+## Rainbound is one of the Agreement's ways back from Hollow, so being Hollow can't hide it.
+func test_hollow_business_with_hadrik_reaches_the_rainbound_register() -> void:
+	GameState.set_flag(GameState.HUSKED_FLAG, true)
+	var resource := load(HADRIK) as DialogueResource
+	var line := await _line_after(resource, "hollowed", "I still have business here.")
+	while line != null and line.responses.is_empty():
+		line = await DialogueManager.get_next_dialogue_line(resource, line.next_id)
+	assert_object(line).is_not_null()
+	if line != null:
+		assert_bool(line.responses.any(
+			func(r: DialogueResponse) -> bool:
+				return r.is_allowed and r.text.contains("Reconstruct the rainbound register.")
+		)).is_true()
+
+
 func _line_after(resource: DialogueResource, title: String, response_text: String) -> DialogueLine:
 	var response := await _allowed_response(resource, title, response_text)
 	assert_object(response).override_failure_message(
@@ -129,3 +182,12 @@ func _allowed_response(
 		if response.is_allowed and response.text.contains(response_text):
 			return response
 	return null
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

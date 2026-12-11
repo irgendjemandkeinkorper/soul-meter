@@ -41,6 +41,16 @@ func _build() -> void:
 	side_ledger.theme_type_variation = "QuoteLabel"
 	vbox.add_child(side_ledger)
 
+	# P2.4 (#597), SR4: the chapter's whole Soul log is read here and nowhere else in play.
+	vbox.add_child(_section("Soul log"))
+	var soul_log := TextEdit.new()
+	soul_log.name = "SoulLog"
+	soul_log.text = soul_log_text()
+	soul_log.editable = false
+	soul_log.custom_minimum_size = Vector2(0, 150)
+	soul_log.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	vbox.add_child(soul_log)
+
 	vbox.add_child(_section("Playtest handoff"))
 	_summary = _playtest_summary()
 	var summary_box := TextEdit.new()
@@ -107,7 +117,7 @@ func _ledger_text() -> String:
 	for companion in GameState.companions():
 		companion_names.append(companion.display_name)
 	return (
-		"COMPANY  Vex + %s\n" % " + ".join(companion_names)
+		"COMPANY  %s + %s\n" % [_lead_short_name(), " + ".join(companion_names)]
 		+ "BLOODBELLOW  %s\n" % _outcome_label()
 		+ "RULING  %s\n" % _ruling_label()
 		+ (
@@ -124,6 +134,14 @@ func _ledger_text() -> String:
 		+ "STYLE POINTS  %d\n" % int(NGPlus.normalize(SaveGame.ng_plus)["style_points"])
 		+ "ELAPSED  %s" % _format_time(SaveGame.elapsed_seconds())
 	)
+
+
+## Every Soul-log row this chapter, oldest first, one per line (SoulLog.chapter_lines).
+static func soul_log_text() -> String:
+	var lines := SoulLog.chapter_lines(GameState.soul_log_entries())
+	if lines.is_empty():
+		return "No Soul change was recorded this chapter."
+	return "\n".join(lines)
 
 
 func _verdict_text() -> String:
@@ -172,10 +190,13 @@ func _outcome_label() -> String:
 func _outcome_sentence() -> String:
 	match str(GameState.get_flag("dorthkor_muster_outcome", "slain")):
 		"named":
-			return "Vex spoke the stolen muster-name and broke the binding."
+			return "%s spoke the stolen muster-name and broke the binding." % _lead_short_name()
 		"released":
-			return "Vex held the field at equilibrium long enough to release the bound soldier."
-	return "Vex ended the Mustered Bloodbellow by force."
+			return (
+				"%s held the field at equilibrium long enough to release the bound soldier."
+				% _lead_short_name()
+			)
+	return "%s ended the Mustered Bloodbellow by force." % _lead_short_name()
 
 
 func _ruling_label() -> String:
@@ -190,14 +211,12 @@ func _ruling_label() -> String:
 
 
 func _ruling_sentence() -> String:
-	match str(GameState.get_flag("chapter_one_resolution", "")):
-		"demons-first":
-			return "Coiljaw turns Dom's shield toward the Breach first."
-		"dead-first":
-			return "The Ironbrand Sentinels take the deeper investigation."
-		"hold-both":
-			return "Dom accepts the cost of holding both fronts."
-	return ""
+	# The journal prints the same line as the quest's outcome; the registry holds it once.
+	return str(
+		QuestRegistry.BROKEN_MUSTER_RULING_LINES.get(
+			str(GameState.get_flag("chapter_one_resolution", "")), ""
+		)
+	)
 
 
 func _playtest_summary() -> String:
@@ -214,10 +233,19 @@ func _playtest_summary() -> String:
 
 
 func _ledger_company() -> String:
-	var names: PackedStringArray = [GameState.PROTAGONIST_NAME]
+	var names: PackedStringArray = [_lead_name()]
 	for companion in GameState.companions():
 		names.append(companion.display_name)
 	return ", ".join(names)
+
+
+func _lead_name() -> String:
+	var lead := GameState.protagonist()
+	return lead.display_name if lead != null else GameState.PROTAGONIST_NAME
+
+
+func _lead_short_name() -> String:
+	return _lead_name().get_slice(" ", 0)
 
 
 func _format_time(seconds: int) -> String:

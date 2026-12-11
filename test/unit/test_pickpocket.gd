@@ -64,6 +64,41 @@ func _certain_failure() -> Array[int]:
 	return rolls
 
 
+## The steal key follows the E key's rule: the highlighted townsperson, and only a live pocket.
+func test_the_steal_key_robs_only_the_focused_pocket() -> void:
+	var beside := await _press_steal_between(Vector2(10, 0), Vector2(80, 0), "beside")
+	assert_bool(beside.pocket_is_live()).override_failure_message(
+		"a pocketless neighbour swallowed the key"
+	).is_false()
+	var behind := await _press_steal_between(Vector2(80, 0), Vector2(10, 0), "behind")
+	assert_bool(behind.pocket_is_live()).override_failure_message(
+		"the key robbed someone who was not highlighted"
+	).is_true()
+
+
+func _press_steal_between(pocket_at: Vector2, plain_at: Vector2, id: String) -> NPC:
+	var thief: Node2D = auto_free(Node2D.new())
+	add_child(thief)
+	var pocketed := _npc_with_pocket("focus-" + id)
+	var plain := _npc_with_pocket("")
+	# The pocketless one is later in the tree, so it sees the key first.
+	for pair: Array in [[pocketed, pocket_at], [plain, plain_at]]:
+		var npc: NPC = pair[0]
+		add_child(npc)
+		npc.global_position = pair[1]
+		npc.set("_player_in_range", true)
+		InteractionFocus.set_in_range(npc, thief, true, InteractionFocus.Tier.WORLD)
+	var press := InputEventAction.new()
+	press.action = "steal"
+	press.pressed = true
+	get_viewport().push_input(press)
+	await get_tree().process_frame
+	for npc: NPC in [pocketed, plain]:
+		npc.set("_player_in_range", false)
+		InteractionFocus.set_in_range(npc, thief, false, InteractionFocus.Tier.WORLD)
+	return pocketed
+
+
 func test_an_npc_without_a_pocket_id_cannot_be_robbed() -> void:
 	var npc := _npc_with_pocket("")
 	assert_bool(npc.has_pocket()).is_false()

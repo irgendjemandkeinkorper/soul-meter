@@ -4,7 +4,9 @@ extends Screen
 const FieldHUDScript := preload("res://ui/hud/field_hud.gd")
 
 func _build() -> void:
+	_add_opaque_backdrop()
 	var vbox := _make_shell_window("Settings")
+	_center_column(vbox)
 
 	vbox.add_child(_section("Display"))
 	var fs := CheckButton.new()
