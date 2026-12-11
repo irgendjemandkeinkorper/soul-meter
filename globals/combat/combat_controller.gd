@@ -6273,6 +6273,116 @@ func _sever_note(actor: BattleActor, note: Dictionary) -> bool:
 	return removed
 
 
+## Owner item 65 (2026-12-11): what an object or working card can be aimed at right now. Sever,
+## Hold Note and Anchor aim at what the fight creates (Firebreaks, held Notes, light fields,
+## Aftertones); Reclaim, Rot the Brace and the object half of Kindle and Douse aim at material the
+## map placed. Each row is {options, cells, actor_id, label}; `options` is what
+## `query_action_for()` and `submit_action()` take. Only targets the card could take now are listed.
+func object_targets(actor: BattleActor, action: CombatAction) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if actor == null or action == null:
+		return rows
+	for row: Dictionary in _object_target_candidates(action):
+		if bool(query_action_for(actor, action, null, row["options"]).get("allowed", false)):
+			rows.append(row)
+	return rows
+
+
+## The working or object under a press on `cell` (or on the creature `actor_id` that carries an
+## Aftertone): one the card can take now if there is one, else the first there, so the
+## forecast can say why not (out of reach, not owned). Empty when nothing there is a target.
+func object_target_at(
+	actor: BattleActor, action: CombatAction, cell: Vector2i, actor_id: StringName = &""
+) -> Dictionary:
+	if actor == null or action == null:
+		return {}
+	var first: Dictionary = {}
+	for row: Dictionary in _object_target_candidates(action):
+		var here := (row["cells"] as Array).has(cell) or (
+			actor_id != &"" and StringName(str(row.get("actor_id", ""))) == actor_id
+		)
+		if not here:
+			continue
+		if bool(query_action_for(actor, action, null, row["options"]).get("allowed", false)):
+			return row
+		if first.is_empty():
+			first = row
+	return first
+
+
+## True when the card works on objects or workings at all (wholly, or as Kindle's and Douse's
+## second half).
+static func aims_at_objects(action: CombatAction) -> bool:
+	return action != null and (
+		_OBJECT_ONLY_EFFECTS.has(action.effect_id)
+		or (action.effect_id in [EFFECT_BURNING_STRIKE, EFFECT_DOUSE] and action.targets_any_side())
+	)
+
+
+## True when the card only ever addresses an object or a working, never a creature or a cell.
+static func object_only(action: CombatAction) -> bool:
+	return action != null and _OBJECT_ONLY_EFFECTS.has(action.effect_id)
+
+
+## True when the card's only targets are material objects the map places (Reclaim, Rot the
+## Brace), so a battlefield with none has nothing it could ever be aimed at.
+static func needs_material(action: CombatAction) -> bool:
+	return action != null and action.effect_id in [EFFECT_RECLAIM, EFFECT_ROT_THE_BRACE]
+
+
+func _object_target_candidates(action: CombatAction) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var effect := action.effect_id
+	if effect in [EFFECT_SEVER, EFFECT_HOLD_NOTE]:
+		for line: Dictionary in fire.lines:
+			rows.append({
+				"options": {"line_id": int(line.get("id", 0))},
+				"cells": FireField.cells_from_data(line.get("cells", [])),
+				"label": "Firebreak",
+			})
+	if effect == EFFECT_HOLD_NOTE:
+		for field: Dictionary in light.fields:
+			var center: Variant = field.get("center")
+			rows.append({
+				"options": {"field_id": int(field.get("id", 0))},
+				"cells": [center] if center is Vector2i else [],
+				"label": "Shroud" if LightField.is_shroud(field) else "Witness Light",
+			})
+	if effect == EFFECT_SEVER:
+		for holder_id: String in _holds:
+			var hold: Dictionary = _holds[holder_id]
+			if String(hold.get("kind", "")) != "field":
+				continue
+			var row := light.field_by_id(int(hold.get("field_id", 0)))
+			var center: Variant = row.get("center")
+			rows.append({
+				"options": {"hold_of": holder_id},
+				"cells": [center] if center is Vector2i else [],
+				"label": "Held %s" % ("Shroud" if LightField.is_shroud(row) else "Witness Light"),
+			})
+	if effect in [EFFECT_SEVER, EFFECT_HOLD_NOTE, EFFECT_ANCHOR]:
+		for carrier: BattleActor in allies + enemies:
+			if not carrier.is_alive():
+				continue
+			var at: Variant = _actor_cell(carrier)
+			for index: int in carrier.aftertones.size():
+				rows.append({
+					"options": {"aftertone": {"target_id": String(carrier.combat_id), "index": index}},
+					"cells": [at] if at is Vector2i else [],
+					"actor_id": carrier.combat_id,
+					"label": "Aftertone on %s" % carrier.display_name,
+				})
+	if effect in [EFFECT_RECLAIM, EFFECT_ROT_THE_BRACE, EFFECT_BURNING_STRIKE, EFFECT_DOUSE]:
+		for object_id: String in material.objects:
+			var row := material.object(object_id)
+			rows.append({
+				"options": {"object_id": object_id},
+				"cells": [row.get("cell", Vector2i.ZERO)],
+				"label": str(row.get("label", object_id)),
+			})
+	return rows
+
+
 func _query_object_action(actor: BattleActor, action: CombatAction, options: Dictionary) -> Dictionary:
 	if action.effect_id in [EFFECT_HOLD_NOTE, EFFECT_ANCHOR] or (action.effect_id == EFFECT_SEVER and (options.has("aftertone") or options.has("hold_of"))):
 		return _query_note_action(actor, action, options)

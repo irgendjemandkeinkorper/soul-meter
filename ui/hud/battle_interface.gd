@@ -459,6 +459,14 @@ func _on_tile_hovered(tile: Dictionary) -> void:
 		_hover_cell_working(action, cell)
 		return
 	var target := _target_for(action, stage._actor_at(cell))
+	if target == null and CombatController.aims_at_objects(action):
+		var aimed := _controller.object_target_at(_controller.active_actor(), action, cell, stage._actor_at(cell))
+		if not aimed.is_empty():
+			# Owner item 65: name the working or object a press here would take, with the quote.
+			var payload := _controller.forecast_action(action, null, aimed["options"])
+			act_target_panel.show_action_forecast(payload, payload.get("context", {}))
+			cursor_readout.text = "%s · %s" % [str(aimed.get("label", "")).to_upper(), cursor_readout.text]
+			return
 	if target != null:
 		_aim_target = target
 		_refresh_aim_options(action, target)
@@ -578,6 +586,8 @@ func _on_pointer_pressed(tile: Dictionary, actor_id: StringName) -> void:
 	if action != null and action.targets_cells():
 		_press_cell_working(action, cell, actor_id)
 		return
+	if _press_object_target(action, cell, actor_id):
+		return
 	var target := _target_for(action, actor_id)
 	if target != null:
 		var options := _action_options(action)
@@ -672,6 +682,30 @@ func _press_cell_working(action: CombatAction, cell: Vector2i, actor_id: StringN
 	else:
 		_refuse(str(payload.get("message", "Action blocked.")))
 	_clear_pending()
+
+
+## Owner item 65 (2026-12-11): a working or object card fires at the Firebreak, light field,
+## Aftertone carrier or placed object under the press. Kindle and Douse take this path only for a
+## press on an object with no creature on it; everything else is theirs as before. Returns true
+## when the press was this card's to answer.
+func _press_object_target(action: CombatAction, cell: Vector2i, actor_id: StringName) -> bool:
+	if not CombatController.aims_at_objects(action):
+		return false
+	var only := CombatController.object_only(action)
+	if not only and _target_for(action, actor_id) != null:
+		return false
+	var aimed := _controller.object_target_at(_controller.active_actor(), action, cell, actor_id)
+	if aimed.is_empty():
+		if only:
+			_refuse(str(_controller.forecast_action(action, null, {}).get("message", "Nothing here to work on.")))
+		return only
+	var options: Dictionary = aimed["options"]
+	var payload := _controller.forecast_action(action, null, options)
+	if bool(payload.get("allowed", false)):
+		_controller.submit_action(_selected_action_id, null, options)
+	else:
+		_refuse(str(payload.get("message", "Action blocked.")))
+	return true
 
 
 ## Hovering the cell that would complete the shape quotes the working before it is committed.

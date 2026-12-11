@@ -175,6 +175,47 @@ func test_blocked_los_enemy_click_does_not_submit() -> void:
 	)
 
 
+## Owner item 65 (2026-12-11): with an object card armed, a click on the placed object fires the
+## card at it; a click on bare ground refuses and spends nothing.
+func test_an_armed_object_card_fires_at_the_clicked_object() -> void:
+	var runner := scene_runner("res://ui/hud/battle_interface.tscn")
+	var interface := runner.scene() as BattleInterface
+	var model := _grid_model(5, 1)
+	var fixture := _bind_controller(interface, model)
+	var controller := fixture["controller"] as CombatController
+	var ally := fixture["ally"] as BattleActor
+	ally.breath = 60
+	var member := PartyMember.new()
+	member.id = "pointer-ally"
+	member.patron = "Kero"
+	member.breath_max = 60
+	ally.source_member = member
+	assert_bool(controller.place_material("brace", Vector2i(2, 0), MaterialField.KIND_TIMBER, "Brace")["allowed"]).is_true()
+	interface.select_pointer_action(&"rot-the-brace")
+	await runner.simulate_frames(3)
+	_silence_root_controls(interface)
+	# The ally's own resolutions only: once the card resolves, the enemy takes its turn.
+	var casts := {"count": 0}
+	controller.event_emitted.connect(
+		func(event: CombatEvent) -> void:
+			if event.type == &"action_resolved" and event.actor_id == ally.combat_id:
+				casts["count"] = int(casts["count"]) + 1
+	)
+
+	var bare := interface.stage.global_position + interface.stage.cell_center(Vector2i(3, 0))
+	_push_click(interface, bare)
+	await runner.simulate_frames(1)
+	assert_int(int(casts["count"])).override_failure_message("bare ground took the card").is_equal(0)
+
+	var integrity_before := int(controller.material_object("brace")["integrity"])
+	var brace := interface.stage.global_position + interface.stage.cell_center(Vector2i(2, 0))
+	_push_click(interface, brace)
+	await runner.simulate_frames(1)
+	assert_int(int(casts["count"])).override_failure_message("the click on the brace fired nothing").is_equal(1)
+	# A fizzle spends the card without touching the brace; a landed Rot takes its integrity.
+	assert_int(int(controller.material_object("brace")["integrity"])).is_less_equal(integrity_before)
+
+
 ## Gate Wave P finding 2: region D once recomputed its number through a
 ## Resolution context that carries no cover term, so cover changed only the
 ## "COVER +n" copy — never the forecast NUMBER. The number shown must be the

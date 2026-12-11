@@ -187,6 +187,71 @@ func test_sever_is_refused_out_of_reach() -> void:
 	assert_str(String(far["blocked_by"])).is_equal("blocked_by_range")
 
 
+## Owner item 65 (2026-12-11): Sever is aimed at the Firebreak a fight created. Nothing is listed
+## before the line exists; after, the line is listed and a press on any of its cells finds it.
+func test_sever_lists_the_firebreak_and_finds_it_under_its_cells() -> void:
+	var battle := _battle()
+	var controller: CombatController = battle["controller"]
+	var caster: BattleActor = battle["caster"]
+	var sever := controller.action_by_id(&"sever")
+	assert_array(controller.object_targets(caster, sever)).is_empty()
+	var line := controller.submit_action(&"firebreak", null, _with_cells([[2, 0], [2, 1], [2, 2]], NO_FIZZLE))
+	if bool(line["fizzled"]):
+		return
+	caster.action_points = 8
+	var line_id := int((line["line"] as Dictionary)["id"])
+	var targets := controller.object_targets(caster, sever)
+	assert_int(targets.size()).is_equal(1)
+	assert_int(int((targets[0]["options"] as Dictionary)["line_id"])).is_equal(line_id)
+	assert_int(int(controller.object_target_at(caster, sever, Vector2i(2, 2))["options"]["line_id"])).is_equal(line_id)
+	assert_dict(controller.object_target_at(caster, sever, Vector2i(5, 5))).is_empty()
+	var options: Dictionary = (targets[0]["options"] as Dictionary).duplicate()
+	options.merge(NO_FIZZLE)
+	assert_bool(controller.submit_action(&"sever", null, options)["allowed"]).is_true()
+
+
+## Owner item 65: Rot the Brace and Reclaim are aimed at the material the map placed, and only at
+## what they can take: Rot lists the timber and not the stone; a press on the stone still finds
+## it, so the quote can say why not.
+func test_material_cards_list_only_the_objects_they_can_take() -> void:
+	var battle := _battle()
+	var controller: CombatController = battle["controller"]
+	var caster: BattleActor = battle["caster"]
+	var rot := controller.action_by_id(&"rot-the-brace")
+	var listed: Array[String] = []
+	for row: Dictionary in controller.object_targets(caster, rot):
+		listed.append(String(row["options"]["object_id"]))
+	assert_array(listed).contains_exactly(["timber"])
+	var stone := controller.object_target_at(caster, rot, Vector2i(3, 0))
+	assert_str(String(stone["options"]["object_id"])).is_equal("stone")
+	assert_bool(controller.query_action_for(caster, rot, null, stone["options"])["allowed"]).is_false()
+	assert_bool(CombatController.needs_material(rot)).is_true()
+	assert_bool(CombatController.needs_material(controller.action_by_id(&"sever"))).is_false()
+
+
+## Owner item 65: Kindle's and Douse's object half shows only where the map placed objects, and
+## Reclaim and Rot the Brace are offered only there.
+func test_object_promises_show_only_where_objects_stand() -> void:
+	var kindle := CombatActionCatalog.by_id(&"kindle")
+	assert_str(kindle.effect_text()).not_contains("object")
+	assert_str(kindle.effect_text(true)).contains("Or an object within 4")
+	assert_str(CombatActionCatalog.by_id(&"douse").effect_text(true)).contains("quenched")
+
+	var battle := _battle()
+	var with_objects: CombatController = battle["controller"]
+	var bare := _battle()["controller"] as CombatController
+	bare.material.reset()
+	var controller_before: CombatController = Battle.controller
+	Battle.controller = bare
+	var offered := Battle.available_actions().map(func(action: CombatAction) -> StringName: return action.id)
+	Battle.controller = with_objects
+	var offered_with := Battle.available_actions().map(func(action: CombatAction) -> StringName: return action.id)
+	Battle.controller = controller_before
+	assert_bool(offered.has(&"reclaim") or offered.has(&"rot-the-brace")).is_false()
+	assert_bool(offered.has(&"sever")).is_true()
+	assert_bool(offered_with.has(&"rot-the-brace")).is_true()
+
+
 func test_reclaim_rejects_burning_material_and_takes_ruined_material_once() -> void:
 	var battle := _battle()
 	var controller: CombatController = battle["controller"]

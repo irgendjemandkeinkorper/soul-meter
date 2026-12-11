@@ -19,4 +19,5 @@ effect_id = &"burning_strike"
 effect_payload = {"range": 4, "object_damage": 3}
 spell = true
 breath_cost = 3
-description = "Khash Note. A creature within 4 cells takes 9 fire and starts Burning; or an object within 4 takes 3 integrity and ignites if it can."
+description = "Khash Note. A creature within 4 cells takes 9 fire and starts Burning."
+object_text = "Or an object within 4 takes 3 integrity and ignites if it can."

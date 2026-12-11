@@ -1137,7 +1137,7 @@ func _card_for(
 		"title": action.display_name,
 		"stats": "  ·  ".join(stats),
 		"reach": "  ·  ".join(reach),
-		"effect": action.effect_text(),
+		"effect": action.effect_text(Battle.objects_present()),
 		"lock": reason,
 		"hint": "" if hint.is_empty() else tr("%s Click a foe on the field.") % hint,
 	}

@@ -20,4 +20,5 @@ effect_payload = {"range": 4}
 spell = true
 breath_cost = 3
 no_damage = true
-description = "Luth Note. A creature within 4 cells stops Burning and is Soaked for two checkpoints; or an object within 4 is quenched and Wet for two checkpoints."
+description = "Luth Note. A creature within 4 cells stops Burning and is Soaked for two checkpoints."
+object_text = "Or an object within 4 is quenched and Wet for two checkpoints."
