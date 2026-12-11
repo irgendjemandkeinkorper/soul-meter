@@ -1,0 +1,757 @@
+{
+    "benchmark_id": "FR-904",
+    "environment": {
+        "display_server": "Windows",
+        "godot": {
+            "build": "official",
+            "hash": "a13da4feb8d8aefc283c3763d33a2f170a18d541",
+            "hex": 263937,
+            "major": 4,
+            "minor": 7,
+            "patch": 1,
+            "status": "stable",
+            "string": "4.7.1-stable (official)",
+            "timestamp": 0
+        },
+        "headless": false,
+        "os": "Windows",
+        "os_version": "10.0.26300",
+        "processor": "13th Gen Intel(R) Core(TM) i5-13400F",
+        "processor_count": 16,
+        "renderer": "gl_compatibility",
+        "video_adapter": "Radeon RX 580 Series"
+    },
+    "errors": [
+        "Admitted 99 of 100 requested hostiles."
+    ],
+    "frame_time_ms": {
+        "monitor": "Performance.TIME_PROCESS",
+        "p50": 14.883,
+        "p95": 17.321,
+        "p99": 17.321,
+        "sample_count": 600,
+        "unit": "ms",
+        "window": "idle_field_no_session"
+    },
+    "measurement": {
+        "frame_boundary": "one Performance.TIME_PROCESS reading after each process_frame",
+        "idle_settle_gate": {
+            "actual_duration_ms": 2000.011,
+            "discarded_frames": 1404,
+            "method": "fixed_post_setup_warmup",
+            "starts_after": "synthesis_complete",
+            "target_duration_ms": 2000
+        },
+        "sample_count": 600,
+        "settle_gate": {
+            "actual_duration_ms": 2000.921,
+            "discarded_frames": 610,
+            "method": "fixed_post_setup_warmup",
+            "starts_after": "all_hostiles_admitted",
+            "target_duration_ms": 2000
+        },
+        "warmup_frames": 120
+    },
+    "monitors": {
+        "draw_calls": {
+            "monitor": "Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME",
+            "p50": 144.0,
+            "p95": 144.0,
+            "p99": 144.0,
+            "sample_count": 600
+        },
+        "frame_interval_ms": {
+            "monitor": "Time.get_ticks_usec between process_frame",
+            "p50": 0.637,
+            "p95": 8.543,
+            "p99": 9.984,
+            "sample_count": 600,
+            "unit": "ms"
+        },
+        "node_count": {
+            "monitor": "Performance.OBJECT_NODE_COUNT",
+            "p50": 938.0,
+            "p95": 938.0,
+            "p99": 938.0,
+            "sample_count": 600
+        },
+        "physics_time_ms": {
+            "monitor": "Performance.TIME_PHYSICS_PROCESS",
+            "p50": 0.213,
+            "p95": 0.245,
+            "p99": 0.245,
+            "sample_count": 600,
+            "unit": "ms"
+        }
+    },
+    "scenario": {
+        "acceptance_evidence": false,
+        "ally_count": 3,
+        "ally_turn_cap": 60,
+        "authored_hostile_count": 4,
+        "battle_hud_visible": true,
+        "decision_target_default": 100,
+        "enemy_count": 100,
+        "enemy_turn_budget_ms": 8.0,
+        "evidence_class": "provisional",
+        "field_hostile_count": 104,
+        "fixture_ally_hp": 1000000,
+        "fixture_unit_id": "bog-wight",
+        "hostile_budget": 100,
+        "id": "populated-field",
+        "party_size": 3,
+        "placement": {
+            "cells": [
+                {
+                    "x": 1,
+                    "y": -1
+                },
+                {
+                    "x": -1,
+                    "y": 1
+                },
+                {
+                    "x": 1,
+                    "y": 1
+                },
+                {
+                    "x": -5,
+                    "y": 3
+                },
+                {
+                    "x": -3,
+                    "y": 3
+                },
+                {
+                    "x": -1,
+                    "y": 3
+                },
+                {
+                    "x": 1,
+                    "y": 3
+                },
+                {
+                    "x": -7,
+                    "y": 5
+                },
+                {
+                    "x": -5,
+                    "y": 5
+                },
+                {
+                    "x": -3,
+                    "y": 5
+                },
+                {
+                    "x": -1,
+                    "y": 5
+                },
+                {
+                    "x": 1,
+                    "y": 5
+                },
+                {
+                    "x": 3,
+                    "y": 5
+                },
+                {
+                    "x": -9,
+                    "y": 7
+                },
+                {
+                    "x": -7,
+                    "y": 7
+                },
+                {
+                    "x": -5,
+                    "y": 7
+                },
+                {
+                    "x": -3,
+                    "y": 7
+                },
+                {
+                    "x": -1,
+                    "y": 7
+                },
+                {
+                    "x": 1,
+                    "y": 7
+                },
+                {
+                    "x": 3,
+                    "y": 7
+                },
+                {
+                    "x": -13,
+                    "y": 9
+                },
+                {
+                    "x": -11,
+                    "y": 9
+                },
+                {
+                    "x": -9,
+                    "y": 9
+                },
+                {
+                    "x": -7,
+                    "y": 9
+                },
+                {
+                    "x": -5,
+                    "y": 9
+                },
+                {
+                    "x": -3,
+                    "y": 9
+                },
+                {
+                    "x": -1,
+                    "y": 9
+                },
+                {
+                    "x": 1,
+                    "y": 9
+                },
+                {
+                    "x": 3,
+                    "y": 9
+                },
+                {
+                    "x": -15,
+                    "y": 11
+                },
+                {
+                    "x": -13,
+                    "y": 11
+                },
+                {
+                    "x": -11,
+                    "y": 11
+                },
+                {
+                    "x": -9,
+                    "y": 11
+                },
+                {
+                    "x": -7,
+                    "y": 11
+                },
+                {
+                    "x": -5,
+                    "y": 11
+                },
+                {
+                    "x": -3,
+                    "y": 11
+                },
+                {
+                    "x": -1,
+                    "y": 11
+                },
+                {
+                    "x": 1,
+                    "y": 11
+                },
+                {
+                    "x": 3,
+                    "y": 11
+                },
+                {
+                    "x": 5,
+                    "y": 11
+                },
+                {
+                    "x": -19,
+                    "y": 13
+                },
+                {
+                    "x": -17,
+                    "y": 13
+                },
+                {
+                    "x": -15,
+                    "y": 13
+                },
+                {
+                    "x": -13,
+                    "y": 13
+                },
+                {
+                    "x": -11,
+                    "y": 13
+                },
+                {
+                    "x": -9,
+                    "y": 13
+                },
+                {
+                    "x": -7,
+                    "y": 13
+                },
+                {
+                    "x": -5,
+                    "y": 13
+                },
+                {
+                    "x": -3,
+                    "y": 13
+                },
+                {
+                    "x": -1,
+                    "y": 13
+                },
+                {
+                    "x": 1,
+                    "y": 13
+                },
+                {
+                    "x": 3,
+                    "y": 13
+                },
+                {
+                    "x": 5,
+                    "y": 13
+                },
+                {
+                    "x": -21,
+                    "y": 15
+                },
+                {
+                    "x": -19,
+                    "y": 15
+                },
+                {
+                    "x": -17,
+                    "y": 15
+                },
+                {
+                    "x": -15,
+                    "y": 15
+                },
+                {
+                    "x": -13,
+                    "y": 15
+                },
+                {
+                    "x": -11,
+                    "y": 15
+                },
+                {
+                    "x": -9,
+                    "y": 15
+                },
+                {
+                    "x": -7,
+                    "y": 15
+                },
+                {
+                    "x": -5,
+                    "y": 15
+                },
+                {
+                    "x": -3,
+                    "y": 15
+                },
+                {
+                    "x": -1,
+                    "y": 15
+                },
+                {
+                    "x": 1,
+                    "y": 15
+                },
+                {
+                    "x": 3,
+                    "y": 15
+                },
+                {
+                    "x": 5,
+                    "y": 15
+                },
+                {
+                    "x": -23,
+                    "y": 17
+                },
+                {
+                    "x": -21,
+                    "y": 17
+                },
+                {
+                    "x": -19,
+                    "y": 17
+                },
+                {
+                    "x": -17,
+                    "y": 17
+                },
+                {
+                    "x": -15,
+                    "y": 17
+                },
+                {
+                    "x": -13,
+                    "y": 17
+                },
+                {
+                    "x": -11,
+                    "y": 17
+                },
+                {
+                    "x": -9,
+                    "y": 17
+                },
+                {
+                    "x": -7,
+                    "y": 17
+                },
+                {
+                    "x": -5,
+                    "y": 17
+                },
+                {
+                    "x": -3,
+                    "y": 17
+                },
+                {
+                    "x": -1,
+                    "y": 17
+                },
+                {
+                    "x": 1,
+                    "y": 17
+                },
+                {
+                    "x": 3,
+                    "y": 17
+                },
+                {
+                    "x": 5,
+                    "y": 17
+                },
+                {
+                    "x": 7,
+                    "y": 17
+                },
+                {
+                    "x": -27,
+                    "y": 19
+                },
+                {
+                    "x": -25,
+                    "y": 19
+                },
+                {
+                    "x": -23,
+                    "y": 19
+                },
+                {
+                    "x": -21,
+                    "y": 19
+                },
+                {
+                    "x": -19,
+                    "y": 19
+                },
+                {
+                    "x": -17,
+                    "y": 19
+                },
+                {
+                    "x": -15,
+                    "y": 19
+                },
+                {
+                    "x": -13,
+                    "y": 19
+                },
+                {
+                    "x": -11,
+                    "y": 19
+                },
+                {
+                    "x": -9,
+                    "y": 19
+                },
+                {
+                    "x": -7,
+                    "y": 19
+                },
+                {
+                    "x": -5,
+                    "y": 19
+                },
+                {
+                    "x": -3,
+                    "y": 19
+                },
+                {
+                    "x": -1,
+                    "y": 19
+                },
+                {
+                    "x": 1,
+                    "y": 19
+                },
+                {
+                    "x": 3,
+                    "y": 19
+                },
+                {
+                    "x": 5,
+                    "y": 19
+                }
+            ],
+            "clear_margin_px": 64.0,
+            "method": "row_major_used_rect",
+            "off_plan_count": 0,
+            "off_plan_examples": [],
+            "stride": {
+                "x": 2,
+                "y": 2
+            }
+        },
+        "runtime_nodes_after_synthesis": 939,
+        "runtime_nodes_before_synthesis": 339,
+        "session_active": true,
+        "session_size_requested": 100,
+        "synthesis_ms": 131.835,
+        "synthesized_hostile_count": 100
+    },
+    "scene_baseline": {
+        "authored_nodes": -1,
+        "authored_sprite_2d_nodes": -1
+    },
+    "schema_version": "1.0",
+    "session": {
+        "admission": {
+            "admitted": 99,
+            "path": "Hostile.request_alert -> FieldMap.hostile_alerted -> Battle.admit",
+            "per_hostile_ms": {
+                "max": 1.476,
+                "mean": 1.05307070707071,
+                "p50": 1.039,
+                "p95": 1.2,
+                "p99": 1.476,
+                "sample_count": 99,
+                "unit": "ms"
+            },
+            "refusals": [
+                {
+                    "alert_accepted": true,
+                    "blocked_by": "position",
+                    "hostile": "BenchHostile010",
+                    "message": "That cell is occupied.",
+                    "state": 0
+                }
+            ],
+            "refused": 1,
+            "total_ms": 104.524
+        },
+        "ai_decisions": {
+            "ally_turns": 9,
+            "d9_budget_ms": 2.0,
+            "d9_budget_source": "docs/architecture-same-map-combat.md D9",
+            "decision_count": 104,
+            "decision_target": 100,
+            "mean_ms": 6.90459615384615,
+            "mean_within_d9_budget": false,
+            "method": "Wall-clock between consecutive enemy action_resolved/action_refused events after an ally yield or guard; when enemy turns are paced over frames (#175) the first in a frame is timed from the moment the benchmark yields that frame. Includes event emission, snapshot and synchronous listeners. Silent forced passes fold into the next decision.",
+            "per_decision_ms": {
+                "max": 10.886,
+                "mean": 6.90459615384615,
+                "p50": 6.844,
+                "p95": 8.22,
+                "p99": 9.32,
+                "sample_count": 104,
+                "unit": "ms"
+            },
+            "per_turn": [
+                {
+                    "ally_action": "yield",
+                    "decisions": 0,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 0.0,
+                    "phase_frames": 0,
+                    "phase_ms": 25.415,
+                    "ticks_elapsed": 0,
+                    "total_ms": 25.407
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 0,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 0.0,
+                    "phase_frames": 0,
+                    "phase_ms": 18.23,
+                    "ticks_elapsed": 0,
+                    "total_ms": 18.22
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 1,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 7.856,
+                    "phase_frames": 2,
+                    "phase_ms": 881.718,
+                    "ticks_elapsed": 10,
+                    "total_ms": 12.569
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 0,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 0.0,
+                    "phase_frames": 0,
+                    "phase_ms": 7.695,
+                    "ticks_elapsed": 0,
+                    "total_ms": 7.687
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 0,
+                    "living_enemies": 99,
+                    "mean_ms_per_decision": 0.0,
+                    "phase_frames": 0,
+                    "phase_ms": 7.385,
+                    "ticks_elapsed": 0,
+                    "total_ms": 7.379
+                },
+                {
+                    "ally_action": "yield",
+                    "decisions": 2,
+                    "living_enemies": 100,
+                    "mean_ms_per_decision": 8.771,
+                    "phase_frames": 3,
+                    "phase_ms": 926.663,
+                    "ticks_elapsed": 10,
+                    "total_ms": 16.249
+                },
+                {
+                    "ally_action": "guard",
+                    "decisions": 0,
+                    "living_enemies": 100,
+                    "mean_ms_per_decision": 0.0,
+                    "phase_frames": 0,
+                    "phase_ms": 12.227,
+                    "ticks_elapsed": 0,
+                    "total_ms": 12.212
+                },
+                {
+                    "ally_action": "guard",
+                    "decisions": 0,
+                    "living_enemies": 100,
+                    "mean_ms_per_decision": 0.0,
+                    "phase_frames": 0,
+                    "phase_ms": 11.309,
+                    "ticks_elapsed": 0,
+                    "total_ms": 11.297
+                },
+                {
+                    "ally_action": "guard",
+                    "decisions": 101,
+                    "living_enemies": 100,
+                    "mean_ms_per_decision": 6.85821782178218,
+                    "phase_frames": 102,
+                    "phase_ms": 5162.552,
+                    "ticks_elapsed": 6,
+                    "total_ms": 12.173
+                }
+            ],
+            "reached_target": true,
+            "ticks_elapsed": 26,
+            "zero_decision_turn_ms": {
+                "max": 25.407,
+                "mean": 13.7003333333333,
+                "p50": 11.297,
+                "p95": 25.407,
+                "p99": 25.407,
+                "sample_count": 6,
+                "unit": "ms"
+            },
+            "zero_decision_turns": 6
+        },
+        "frame_time_ms": {
+            "monitor": "Performance.TIME_PROCESS",
+            "p50": 13.927,
+            "p95": 13.927,
+            "p99": 13.927,
+            "sample_count": 600,
+            "unit": "ms",
+            "window": "session_all_admitted_ally_turn_pending"
+        },
+        "monitors": {
+            "draw_calls": {
+                "monitor": "Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME",
+                "p50": 263.0,
+                "p95": 263.0,
+                "p99": 263.0,
+                "sample_count": 600
+            },
+            "frame_interval_ms": {
+                "monitor": "Time.get_ticks_usec between process_frame",
+                "p50": 2.016,
+                "p95": 7.421,
+                "p99": 8.765,
+                "sample_count": 600,
+                "unit": "ms"
+            },
+            "node_count": {
+                "monitor": "Performance.OBJECT_NODE_COUNT",
+                "p50": 1437.0,
+                "p95": 1437.0,
+                "p99": 1437.0,
+                "sample_count": 600
+            },
+            "physics_time_ms": {
+                "monitor": "Performance.TIME_PHYSICS_PROCESS",
+                "p50": 0.147,
+                "p95": 0.147,
+                "p99": 0.147,
+                "sample_count": 600,
+                "unit": "ms"
+            }
+        }
+    },
+    "setup_phase": {
+        "duration_ms": 406.991,
+        "frame_time_ms": {
+            "monitor": "Performance.TIME_PROCESS",
+            "p50": 24.046,
+            "p95": 592.294,
+            "p99": 592.294,
+            "sample_count": 610,
+            "unit": "ms"
+        },
+        "window": "first_alert_to_session_active"
+    },
+    "spans": {
+        "battle_entry": {
+            "battle_event_to_hud_interactive": 407.588,
+            "boundary": "first field alert to visible BattleInterface"
+        },
+        "travel_transition": {
+            "spans_ms": {
+                "loading_screen_visible_to_resource_ready": -1.0,
+                "npc_population_complete_to_first_interactive_frame": -1.0,
+                "resource_ready_to_scene_attached": -1.0,
+                "scene_attached_to_npc_population_complete": -1.0,
+                "travel_request_to_first_interactive_frame": -1.0,
+                "travel_request_to_loading_screen_visible": -1.0
+            }
+        }
+    },
+    "status": "error",
+    "target_scene": "res://world/test_room.tscn",
+    "town_npc_spawner": {
+        "applicable": false,
+        "idle_sprites": 0,
+        "observed_work_per_idle_sprite_per_frame": [],
+        "process_active": false,
+        "runtime_scene_nodes": -1,
+        "runtime_scene_sprite_2d_nodes": -1,
+        "spawned_npcs": 0,
+        "viewport_culling_present": false
+    }
+}

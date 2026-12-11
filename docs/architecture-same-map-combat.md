@@ -194,6 +194,13 @@ Hostile placement is authored in the scene (`Hostile` instances), not in JSON.
 - Per-tick budget: enemy AI decision ≤ 2 ms averaged over a round on the FR-904 hardware;
   `docs/performance-benchmark.md` gains a `populated_field` scenario mirroring
   `populated_grid_benchmark.gd`. #175 numbers are the gate.
+- Enemy turns are paced over frames (#175, 2026-12-06). The on-screen `BattleInterface` binds
+  the controller with `ENEMY_TURN_BUDGET_MS` (8 ms, PROVISIONAL). A drive stops right before an
+  enemy's turn once its call has spent the budget, and the HUD resumes it once a frame, so a
+  crowd's turns land a few a frame instead of freezing the field. Every event is the same, in
+  the same order; the party's turn starts only once every enemy turn before it has resolved,
+  and a paused game holds the phase. A controller no HUD binds (tests, tools, the lab) resolves
+  a whole phase in one call, as before.
 
 ### D10. What does not change
 `Resolution`, all damage/forecast math, `TurnScheduler` and both schedulers,

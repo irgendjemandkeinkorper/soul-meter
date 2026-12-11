@@ -208,6 +208,10 @@ func test_bog_wight_is_fought_on_the_field_and_the_proof_unlocks_after_victory()
 	for _step: int in 200:
 		if Battle.ended or Battle.controller == null:
 			break
+		if Battle.enemy_turns_pending():
+			# A paced enemy phase resolves over frames (#175).
+			await get_tree().process_frame
+			continue
 		if Battle.controller.state == CombatController.State.ALLY_TURN:
 			var result := Battle.controller.submit_action(&"strike", foe)
 			if bool(result.get("allowed", false)):
@@ -556,6 +560,8 @@ func test_ambient_ally_turn_offers_reachable_cells_under_charge_time() -> void:
 	var controller := Battle.controller
 	assert_bool(controller.rules.use_charge_time).is_true()
 	for _step: int in 20:
+		while controller.turns_pending():
+			await get_tree().process_frame
 		if controller.state == CombatController.State.ALLY_TURN:
 			break
 		controller.end_turn()
