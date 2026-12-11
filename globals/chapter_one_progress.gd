@@ -99,6 +99,13 @@ static func get_definition() -> Resource:
 	follow_stages.append(deep_trial_return)
 	follow_stages.append(deep_trial_complete_done)
 	follow_stages.append(deep_trial_complete_res)
+	# The Deep Trial has no recap to review, so once it is ruled on free roam has the last word.
+	# Two stages, for the same OR as above.
+	for trial_over: Resource in [dt_done, dt_res]:
+		follow_stages.append(_create_stage(
+			"FREE_ROAM", free_roam.title, free_roam.objective, [trial_over, free_roam_req],
+			null, free_roam.destination_hint, free_roam.action_hint
+		))
 	def.follow_up_stages = follow_stages
 
 	_definition = def
@@ -142,8 +149,19 @@ static func dorthkor_unlocked() -> bool:
 	)
 
 
-static func loamroot_unlocked() -> bool:
+## The recap and free roam are facts of their own. `current_stage()` can't answer either one:
+## with the follow-up content on, a Deep Trial stage outranks both COMPLETE and FREE_ROAM.
+static func awaiting_recap() -> bool:
+	var ruling := str(GameState.get_flag("chapter_one_resolution", ""))
+	return not ruling.is_empty() and not in_free_roam()
+
+
+static func in_free_roam() -> bool:
 	return GameState.flag_is_true("chapter_one_free_roam")
+
+
+static func loamroot_unlocked() -> bool:
+	return in_free_roam()
 
 
 static func _create_stage(

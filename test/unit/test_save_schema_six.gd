@@ -4,6 +4,10 @@ extends GdUnitTestSuite
 ## Schema 5 -> 6 adds a top-level `tactical` block (units / unit_jobs /
 ## unit_attunement / unit_loadout) derived from the party already in the save.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const SaveGameScript := preload("res://globals/save_game.gd")
 const SCHEMA_FIVE_FIXTURE_PATH := "res://test/fixtures/save_game_schema_5.json"
 const SCHEMA_SIX_FIXTURE_PATH := "res://test/fixtures/save_game_schema_6.json"
@@ -159,3 +163,12 @@ func test_new_game_resets_the_roster_to_the_seeded_party() -> void:
 	saves.new_game()
 	assert_bool(saves.unit_roster.units.has("stale-unit")).is_false()
 	assert_int(saves.unit_roster.units.size()).is_equal(GameState.party.size())
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

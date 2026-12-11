@@ -5,6 +5,10 @@ extends GdUnitTestSuite
 ## code. Nothing here writes `res://`, starts a process, or touches the network: the PR flow's
 ## runner is replaced by a recorder that fails the test if it is called.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const CliScript := preload("res://addons/weftlumin/tools/cli.gd")
 const PrScript := preload("res://addons/weftlumin/tools/pr.gd")
 const AdapterScript := preload("res://addons/weftlumin/shell/soul_meter_adapter.gd")
@@ -618,3 +622,12 @@ static func _remove_tree(path: String) -> void:
 	for file: String in DirAccess.get_files_at(path):
 		DirAccess.remove_absolute(path.path_join(file))
 	DirAccess.remove_absolute(path)
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"cinder-ink"
+display_name = "Cinder-Ink"
+kind = 5
+verb = 5
+ap_cost = 0
+ct_cost = 0
+target_profile = &"self"
+target_side = "enemy"
+player_available = true
+ancestry_signature = &"cinder_ink"
+description = "Ash-Bound Kes'reth Signature, once a battle. Ready it for 0 AP: the next time an enemy would strip your Guard, an Aftertone or Tempo, it fails, and you pay 10% of your maximum HP (at least 3)."

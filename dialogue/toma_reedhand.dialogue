@@ -3,7 +3,7 @@ Toma Reedhand: The river is two streets below us, but the shrine still gets wet 
 => hub
 
 ~ hub
-- "What does the shrine remember?" [if not GameState.get_flag("dom_shrine_visited") /]
+- "What does the shrine remember?" [if not GameState.get_flag("dom_shrine_visited") and not GameState.get_flag("dom_shrine_asked") /]
 	do GameState.set_flag("dom_shrine_asked", true)
 	do Renown.gain_reputation("player", 1.0, "Asked after the river shrine's memory", "dom")
 	Toma Reedhand: Every promise carried downstream, and every name spoken over still water. If you visit, leave something honest behind. A word is enough.

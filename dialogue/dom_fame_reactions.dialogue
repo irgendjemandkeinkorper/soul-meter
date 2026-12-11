@@ -32,7 +32,8 @@ Dorran Rask: Leave them with me a night and I will sole them for the Trial Roads
 ~ dom_edda_broadmark_known
 Edda Broadmark: You. No, I know you do not know me. That is the point. I read the Companies' standing before I read a volunteer's scars, and your name reached the barracks before your standing did.
 Edda Broadmark: The Companies keep a contract board for names the town already says. Yours would go on it. It obliges you to nothing. It obliges the Companies to hear you first when you come to this door.
-- "Post it." [#tag=IRON-COMPANIES] [#consequence=Iron Companies +3]
+- "Post it." [#tag=IRON-COMPANIES] [#consequence=Iron Companies +3] [if not GameState.get_flag("dom_edda_board_posted") /]
+	do GameState.set_flag("dom_edda_board_posted", true)
 	do Reputation.record("player", "iron-companies", 3.0, "Let the Companies post a known name on the contract board", "dom")
 	Edda Broadmark: Posted. It is in the book, and the book outlives the both of us.
 	=> END

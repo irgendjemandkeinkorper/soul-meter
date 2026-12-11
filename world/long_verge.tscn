@@ -717,7 +717,7 @@ position = Vector2(200, 900)
 position = Vector2(900, 1190)
 
 [node name="SpawnSlotGraveMound" type="Marker2D" parent="."]
-position = Vector2(1500, 1620)
+position = Vector2(1555, 1646)
 
 [node name="RoadToDom" parent="." instance=ExtResource("24_weftlumin")]
 position = Vector2(2940, 900)
@@ -800,3 +800,12 @@ lock_skill = "vantage"
 lock_id = "long-verge-formation-plan"
 locked_message = "Read the formation."
 lock_failed_message = "You cannot assess the formation."
+
+; The prop beside it is the thing to read; the template square stays off, as on Dom's doors.
+[node name="Marker" parent="FormationPlan"]
+visible = false
+
+[node name="Accent" parent="FormationPlan"]
+visible = false
+
+[editable path="FormationPlan"]

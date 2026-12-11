@@ -5,6 +5,8 @@ extends Resource
 @export_group("Protagonist — ChargenBuild choices")
 @export var display_name: String = "DEV"
 @export var ancestry_id: String = "vael"
+## Empty takes the people's first culture (`ChargenData.CULTURES`).
+@export var culture_id: String = ""
 @export var discipline_id: String = "chordblade"
 @export var class_id: String = "mirrorblade"
 @export var background_id: String = "dom-storm-coast"
@@ -32,6 +34,8 @@ extends Resource
 func character_build() -> ChargenBuild:
 	var build := ChargenBuild.new()
 	build.select_ancestry(ancestry_id)
+	if not culture_id.is_empty():
+		build.select_culture(culture_id)
 	build.select_discipline(discipline_id)
 	build.select_class(class_id)
 	build.select_background(background_id)
@@ -50,6 +54,8 @@ func validation_error() -> String:
 			or ClassCatalog.by_id(class_id).is_empty() \
 			or ChargenData.background_by_id(background_id).is_empty():
 		return "Unknown character choice."
+	if not culture_id.is_empty() and not culture_id in ChargenData.culture_ids_for(ancestry_id):
+		return "Culture '%s' is not one of the %s cultures." % [culture_id, ancestry_id]
 	if not ChargenData.is_valid_point_buy(attributes):
 		return "Attributes must use the normal chargen point budget and bounds."
 	if not character_build().is_complete():
