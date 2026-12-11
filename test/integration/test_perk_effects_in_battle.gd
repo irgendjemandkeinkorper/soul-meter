@@ -4,10 +4,14 @@ extends GdUnitTestSuite
 
 var _controllers: Array[CombatController] = []
 var _soul_before: float
+var _soul_lowest_before: float
+var _flags_before: Dictionary
 
 
 func before_test() -> void:
 	_soul_before = GameState.soul_meter
+	_soul_lowest_before = GameState.soul_lowest
+	_flags_before = GameState.flags.duplicate(true)
 	GameState.set_soul_meter(50.0)
 
 
@@ -16,7 +20,11 @@ func after_test() -> void:
 		for actor: BattleActor in controller.allies + controller.enemies:
 			actor.class_resource.host = null
 	_controllers.clear()
+	# A test that drives Soul to zero husks the party, which writes a permanent recovery ceiling
+	# into the flags. Restore the flags first, or the ceiling clamps every later suite's Soul.
+	GameState.flags = _flags_before
 	GameState.soul_meter = _soul_before
+	GameState.soul_lowest = _soul_lowest_before
 
 
 func test_the_controller_attaches_the_members_perks() -> void:
@@ -278,6 +286,29 @@ func test_pocketed_gear_makes_the_next_jam_free_in_a_live_battle() -> void:
 	assert_float(GameState.soul_meter).override_failure_message("and nothing was refunded").is_less_equal(after_paid)
 
 
+## The bar asks `Battle.action_refusal`, which used to check the printed price before the waiver.
+func test_the_bar_allows_a_banked_free_jam_at_zero_soul() -> void:
+	var controller := _battle([_member_actor("Fickah", ["locksmirk-pocketed-gear"])])
+	var owner := controller.allies[0]
+	var enemy := controller.enemies[0]
+	(owner.class_resource as FickahRuleBreaker).free_jam_banked = true
+	controller.enqueue_deferred({
+		"source_id": String(enemy.combat_id), "delay_rounds": 5,
+		"effect": {"writes": [{"kind": "hp", "target_id": String(owner.combat_id), "amount": 4}]},
+	})
+	GameState.set_soul_meter(0.0)
+	var battle: Node = auto_free((load("res://globals/battle.gd") as GDScript).new())
+	battle.controller = controller
+	battle.allies.assign(controller.allies)
+	battle.enemies.assign(controller.enemies)
+	battle.active_ally_index = 0
+	battle.ended = false
+
+	var answer: Dictionary = battle.action_refusal(controller.action_by_id(&"jam-the-gears"), enemy)
+	assert_bool(bool(answer.get("allowed", false))).override_failure_message(str(answer)).is_true()
+	battle.controller = null
+
+
 func test_named_storm_keeps_the_higher_draw_and_grounded_lifts_the_lowest() -> void:
 	var plain := _spell_battle("Ofshutje")
 	var storm := _spell_battle("Ofshutje")
@@ -317,6 +348,28 @@ func _advance_to(controller: CombatController, actor: BattleActor) -> void:
 				and bool(controller.query_action(controller.action_by_id(&"jam-the-gears"), controller.enemies[0]).get("allowed", false)):
 			return
 		controller.submit_action(&"guard")
+
+
+## The bar judged an ally card against the first other ally alone.
+func test_an_ally_command_stays_available_while_any_ally_can_take_it() -> void:
+	var controller := _battle([_member_actor("Haeren", []), _member_actor("", []), _member_actor("", [])])
+	var ledger := controller.allies[0].class_resource as HaerenNameLedger
+	ledger.on_command(&"record_name", controller.allies[1].combat_id)
+	var battle := _battle_over(controller)
+
+	var answer: Dictionary = battle.action_lock(controller.action_by_id(&"record-name"))
+	assert_bool(bool(answer.get("allowed", false))).override_failure_message(str(answer)).is_true()
+	battle.controller = null
+
+
+func _battle_over(controller: CombatController) -> Node:
+	var battle: Node = auto_free((load("res://globals/battle.gd") as GDScript).new())
+	battle.controller = controller
+	battle.allies.assign(controller.allies)
+	battle.enemies.assign(controller.enemies)
+	battle.active_ally_index = 0
+	battle.ended = false
+	return battle
 
 
 func _battle(party: Array[BattleActor], use_charge_time: bool = false) -> CombatController:

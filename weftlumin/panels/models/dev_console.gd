@@ -147,9 +147,9 @@ func _command_flags(args: PackedStringArray) -> bool:
 
 
 func _command_soul(args: PackedStringArray) -> bool:
-	if args.size() == 2 and args[1].to_lower() == "trace":
-		var entries := GameState.soul_trace_entries()
-		_append_line("Soul trace (%d):" % entries.size())
+	if args.size() == 2 and args[1].to_lower() in ["trace", "log"]:
+		var entries := GameState.soul_log_entries()
+		_append_line("Soul log (%d):" % entries.size())
 		for entry: Dictionary in entries:
 			_append_line(JSON.stringify(entry))
 		return true

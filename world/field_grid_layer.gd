@@ -36,16 +36,67 @@ var _chunks: Dictionary = {}  ## Vector2i chunk -> _Chunk
 var _mask := ShaderMaterial.new()
 
 
+## The grid's line width in pixels. It scales with the camera, as `draw_multiline` at this width did.
+const LINE_WIDTH := 1.0
+
+
 ## One chunk's lines, drawn once; the renderer culls it while it is off screen.
+## #663: the lines are baked once into a triangle array, a quad per segment: the geometry
+## `draw_multiline` draws at LINE_WIDTH, and the same pixels. A width-1 multiline records each
+## segment as its own primitive every frame, ~4.5 ms of render CPU a frame in a 100-hostile fight.
 class _Chunk extends Node2D:
 	var segments := PackedVector2Array()
+	var _points := PackedVector2Array()
+	var _indices := PackedInt32Array()
 
 	func _init() -> void:
 		use_parent_material = true
 
+	func baked_point_count() -> int:
+		return _points.size()
+
 	func _draw() -> void:
-		if segments.size() >= 2:
-			draw_multiline(segments, DS.PARCHMENT, 1.0)
+		if segments.size() < 2:
+			return
+		if _points.size() != segments.size() * 2:
+			var quads := FieldGridLayer.line_quads(segments, FieldGridLayer.LINE_WIDTH)
+			_points = quads[0]
+			_indices = quads[1]
+		RenderingServer.canvas_item_add_triangle_array(
+			get_canvas_item(), _indices, _points, PackedColorArray([DS.PARCHMENT])
+		)
+
+
+## A quad per segment pair in `segments`, `width` wide, as [points, triangle indices]. It is the
+## geometry a thick `draw_multiline` draws: each segment widened by half the width on each side,
+## with square ends at its points.
+static func line_quads(segments: PackedVector2Array, width: float) -> Array:
+	var points := PackedVector2Array()
+	var indices := PackedInt32Array()
+	points.resize(segments.size() * 2)
+	indices.resize(segments.size() * 3)
+	for pair: int in segments.size() / 2:
+		var from := segments[pair * 2]
+		var to := segments[pair * 2 + 1]
+		var side := (to - from).orthogonal().normalized() * width * 0.5
+		var base := pair * 4
+		points[base] = from + side
+		points[base + 1] = to + side
+		points[base + 2] = to - side
+		points[base + 3] = from - side
+		var at := pair * 6
+		indices[at] = base
+		indices[at + 1] = base + 1
+		indices[at + 2] = base + 2
+		indices[at + 3] = base
+		indices[at + 4] = base + 2
+		indices[at + 5] = base + 3
+	return [points, indices]
+
+
+## An empty chunk (tests build one directly).
+static func new_chunk() -> Node2D:
+	return _Chunk.new()
 
 
 func _init(field: FieldMap = null) -> void:

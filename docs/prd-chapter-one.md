@@ -174,7 +174,7 @@ Format: `FR-xxx (Pn) — requirement. ⚑ = touches open canon; needs human rati
 
 ### 6.7 Ancestries (FR-700s)
 
-- **FR-701 (P0)** 4–5 playable ancestries from vault `peoples/` (fully custom races — no D&D stand-ins in *presentation*, even where lore names overlap legacy archetypes). Each: 1 mechanical inheritance (combat- or check-relevant), 1 dialogue-reactivity package (NPCs notice), 1 Wheel affinity nudge (never a hard lock). ⚑ Which 4–5 of the vault's peoples are playable is a canon-adjacent pick — propose, ratify.
+- **FR-701 (P0)** 4–5 playable ancestries from vault `peoples/` (fully custom races — no D&D stand-ins in *presentation*, even where lore names overlap legacy archetypes). Each: 1 mechanical inheritance (combat- or check-relevant), 1 dialogue-reactivity package (NPCs notice), 1 Wheel affinity nudge (never a hard lock). ⚑ Which 4–5 of the vault's peoples are playable is a canon-adjacent pick — propose, ratify. **Owner amendment, 2026-12-02 (item 53):** the single mechanical inheritance becomes an **Inheritance kit**: one once-per-battle Signature action plus three passives — Blood (one skill starts Trained), Pattern (a −5 fizzle attunement, which is the Wheel nudge, plus one body quirk) and Kin (the reactivity package plus one ±10 faction prior or field rule). Vael and Kes'reth pick a culture that swaps one part. Every canon racial trait is kept. Spec: [`design/ancestry-inheritances-2026-12-01.md`](design/ancestry-inheritances-2026-12-01.md).
 - **FR-702 (P1)** Ancestry × faction reputation priors (e.g. starting band offsets) where the vault supports them.
 
 ### 6.8 New Game Plus (FR-800s)

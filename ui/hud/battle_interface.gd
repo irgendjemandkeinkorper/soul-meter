@@ -1,6 +1,8 @@
 class_name BattleInterface
 extends Control
 
+## Turning Tide's two halves, in its card's own terms.
+const TIDE_MODES := {&"A": "A · BREATH", &"B": "B · QUENCH"}
 const InjuryNoticeScript := preload("res://ui/hud/injury_notice.gd")
 ## The breakdown popover is one compact, scrolling panel; it never docks or grows past this.
 const POPOVER_HEIGHT := 560.0
@@ -46,6 +48,8 @@ var _pending_target: BattleActor = null
 ## not a per-target choice: the next enemy press submits with it, and the controller
 ## refuses (without cost) when that target cannot take the location.
 var _aim_location: StringName = &""
+## Turning Tide's half, chosen before its cell lands; empty for every other card.
+var _commit_mode: StringName = &""
 var _aim_target: BattleActor = null
 var _inspected_unit_id := ""
 var _inspected_location := ""
@@ -94,6 +98,8 @@ func consume_event(event: CombatEvent) -> void:
 	tactical_data.consume_event(event)
 	if event.type in [&"action_resolved", &"turn_started", &"battle_finished"]:
 		_clear_target_preview()
+	if event.type in [&"turn_started", &"battle_finished"]:
+		cursor_readout.text = ""
 	if _controller != null and _aim_target != null:
 		if _controller.state != CombatController.State.ALLY_TURN or not _aim_target.is_alive():
 			act_target_panel.clear_aim_options()
@@ -304,6 +310,11 @@ func select_pointer_action(action_id: StringName, ability_id: String = "") -> vo
 	_clear_target_preview()
 	act_target_panel.clear_aim_options()
 	_clear_pending()
+	_commit_mode = &""
+	var action := _controller.action_by_id(action_id) if _controller != null else null
+	if _chooses_mode(action):
+		_commit_mode = StringName(str(action.effect_payload.get("mode", "A")).to_upper())
+		act_target_panel.show_mode_options(TIDE_MODES, _commit_mode)
 	_sync_reach()
 	pointer_action_selected.emit(action_id)
 
@@ -322,6 +333,11 @@ func selected_pointer_action() -> StringName:
 ## Arms (or with an empty location, cancels) an anatomical aim for the selected action.
 func select_aim(location: StringName) -> void:
 	var action := _controller.action_by_id(_selected_action_id) if _controller != null else null
+	if _chooses_mode(action):
+		if TIDE_MODES.has(location):
+			_commit_mode = location
+			act_target_panel.mark_aim_selected(location)
+		return
 	if action == null or (not location.is_empty() and not action.aim_profiles.has(location)):
 		return
 	_aim_location = location
@@ -339,7 +355,10 @@ func aim_location() -> StringName:
 func _action_options(action: CombatAction) -> Dictionary:
 	var options: Dictionary = {}
 	if action != null and action.kind == CombatAction.Kind.CAST:
-		options["ability_id"] = _selected_ability_id
+		var ability_id := _selected_ability_id
+		if ability_id.is_empty() and _controller != null:
+			ability_id = _controller.default_ability_id(_controller.active_actor())
+		options["ability_id"] = ability_id
 	if not _aim_location.is_empty():
 		options["aim_location"] = String(_aim_location)
 	return options
@@ -424,7 +443,8 @@ func _on_tile_hovered(tile: Dictionary) -> void:
 		_clear_target_preview()
 		var move_quote := stage.hovered_move_quote()
 		if not move_quote.is_empty():
-			cursor_readout.text += " · MOVE " + move_quote
+			# The cost leads: the column is narrow and trims the tail.
+			cursor_readout.text = "MOVE %s · %s" % [move_quote, cursor_readout.text]
 
 
 ## HP as the field presents it (#473): the presented snapshot's row, else the live actor.
@@ -586,7 +606,15 @@ func _cell_count(action: CombatAction) -> int:
 
 
 func _cell_options(cells: Array[Vector2i]) -> Dictionary:
-	return {"cells": FireField.cells_to_data(cells)}
+	var options := {"cells": FireField.cells_to_data(cells)}
+	if not _commit_mode.is_empty():
+		options["mode"] = String(_commit_mode)
+	return options
+
+
+## Only Turning Tide asks: Wash the Gears is always B, Great Confluence and Floodgate do both.
+func _chooses_mode(action: CombatAction) -> bool:
+	return action != null and action.effect_id == CombatController.EFFECT_TURNING_TIDE
 
 
 ## A press either binds the contract creature (cards with `contract_target`) or picks one
@@ -648,6 +676,9 @@ func _append_cast_forecast(action: CombatAction, payload: Dictionary) -> void:
 		int(payload.get("breath_cost", 0)),
 		int(payload.get("soul_cost", 0.0)),
 	]
+	var soul_stake := int(payload.get("soul_on_fizzle", 0))
+	if soul_stake > 0:
+		act_target_panel.forecast.text += tr(" (+%d ON FIZZLE)") % soul_stake
 	if action.kind != CombatAction.Kind.CAST:
 		# Loadout casts already carry the panel's own fizzle line; authored cards add theirs.
 		act_target_panel.forecast.text += " · FIZZLE %d%%" % int(payload.get("fizzle_percent", 0.0))

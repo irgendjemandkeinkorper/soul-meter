@@ -13,6 +13,9 @@ var _ground: TileMapLayer
 ## snapshot builds fresh ones). tile_at() hands out copies.
 var _tiles: Dictionary = {}
 var _tiles_source: Array = []  ## the payload array _tiles was read from; same array, same tiles
+## #663: marked-cell fills waiting to be drawn as one triangle array (see `_queue_tint()`).
+var _tint_points := PackedVector2Array()
+var _tint_colors := PackedColorArray()
 ## StringName -> the snapshot's actor row, by reference (read-only here; each snapshot builds
 ## fresh rows).
 var _actors: Dictionary = {}
@@ -99,6 +102,10 @@ var _suppressed: Dictionary = {}
 ## Player free scroll (their turn only): WASD / arrows nudge the offset inside the
 ## camera's own limits; the next actor's turn cue pans away from wherever they left it.
 var _free_scroll := false
+## The local rect the last draw covered (see CULL_MARGIN); empty until the first draw.
+var _drawn_view := Rect2()
+## Snapshot position tokens ("c:x,y") already parsed by `_actor_cell`, which runs per actor per draw.
+static var _parsed_cells: Dictionary = {}
 ## Move range (reachable cells) is drawn only while the player can act: it is what they
 ## need now, not a permanent stage tint.
 var _range_visible := false
@@ -139,6 +146,10 @@ const KO_TINT := Color(0.6, 0.6, 0.66, 0.8)
 ## Hex slice H3: a hex is about 23 px wide under a body about 40 px wide, so the acting unit's and
 ## the target's rims draw at twice a hex. The square diamond already spans the body.
 const HEX_RIM_SCALE := 2.0
+## FR-904: the overlay draws only what lies inside the view, grown by this margin (local pixels)
+## so a bar or chevron straddling the edge still draws. The view is checked once a frame and a
+## moved view redraws, so a pan never shows a missing bar.
+const CULL_MARGIN := 96.0
 ## Hex slice H3: without a field (tests binding only a grid) a body walks onto its first cell at
 ## FieldMap's pace.
 const SEAT_WALK_SPEED := FieldMap.SEAT_WALK_SPEED
@@ -155,7 +166,6 @@ const FACING_STEPS := {
 
 func _ready() -> void:
 	GameState.setting_changed.connect(_on_setting_changed)
-	set_process(_free_scroll)
 
 
 func set_preview_target(actor_id: StringName) -> void:
@@ -267,7 +277,6 @@ func is_framed(id: StringName) -> bool:
 ## The player may scroll with the move keys while it is their turn to act.
 func set_free_scroll(enabled: bool) -> void:
 	_free_scroll = enabled
-	set_process(enabled)
 
 
 func free_scroll_enabled() -> bool:
@@ -306,6 +315,8 @@ func pans_suppressed_for(actor_id: StringName) -> bool:
 
 
 func _process(delta: float) -> void:
+	if not _drawn_view.encloses(_visible_rect()):
+		queue_redraw()
 	if not _free_scroll or not is_instance_valid(_camera) or not is_instance_valid(_camera_anchor):
 		return
 	var direction := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
@@ -351,8 +362,13 @@ func _exit_tree() -> void:
 	_end_hold()
 	_settle_motion()
 	for node: Variant in _original_colors:
-		if is_instance_valid(node):
-			node.modulate = _original_colors[node]
+		if not is_instance_valid(node):
+			continue
+		# `mark_downed()` owns a corpse's tint (see `Hostile._refresh_lock()`): leaving on
+		# CONTINUE must not stand a slain or released mob back up in full colour (#652).
+		if node is Hostile and (node as Hostile).state == Hostile.State.DOWNED:
+			continue
+		node.modulate = _original_colors[node]
 	_release_camera(false)
 
 
@@ -725,7 +741,11 @@ func _sync_actors(event: CombatEvent) -> void:
 						sprite.flip_h = flip
 					else:
 						CombatPosesScript.turn(turning["tween"], turning["sprite"], turning["base"], flip)
-		if int(actor.get("hp", 1)) <= 0:
+		# A hostile the field already downed is down, whatever HP this beat's snapshot holds: a
+		# context resolution (the Bloodbellow released) ends its group without a killing blow,
+		# so the beat that presents it still reports the body at full HP (#652).
+		var field_downed := node is Hostile and (node as Hostile).state == Hostile.State.DOWNED
+		if int(actor.get("hp", 1)) <= 0 or field_downed:
 			if not _pending_defeats.has(id):
 				_stop_flash(id)
 				_fall(id, node)
@@ -1089,11 +1109,15 @@ func _actor_cell(actor: Dictionary) -> Variant:
 	if value is Vector2:
 		return Vector2i(value)
 	var token := str(value)
+	if _parsed_cells.has(token):
+		return _parsed_cells[token]
+	var cell: Variant = null
 	if token.begins_with("c:"):
 		var parts := token.trim_prefix("c:").split(",")
 		if parts.size() >= 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
-			return Vector2i(parts[0].to_int(), parts[1].to_int())
-	return null
+			cell = Vector2i(parts[0].to_int(), parts[1].to_int())
+	_parsed_cells[token] = cell
+	return cell
 
 
 ## A cell's outline in this overlay's space: the iso diamond, or the hex (hex slice H3).
@@ -1165,9 +1189,17 @@ func _read_fields(snapshot: Dictionary) -> void:
 			_shroud_cells[cell] = true
 
 
+## The local rect the viewport shows. Before the overlay is in a viewport, an unbounded rect.
+func _visible_rect() -> Rect2:
+	if not is_inside_tree():
+		return Rect2(-1e9, -1e9, 2e9, 2e9)
+	return get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+
+
 func _draw() -> void:
 	if _grid == null or not is_instance_valid(_ground):
 		return
+	_drawn_view = _visible_rect().grow(CULL_MARGIN)
 	# Only cells something marks are visited: a hex field has tens of thousands of tiles.
 	var marked: Dictionary = {}
 	for layer: Dictionary in [
@@ -1181,34 +1213,37 @@ func _draw() -> void:
 		if pointer is Vector2i:
 			marked[pointer] = true
 	for cell: Vector2i in marked:
-		if not _tiles.has(cell):
+		if not _tiles.has(cell) or not _drawn_view.has_point(cell_center(cell)):
 			continue
 		var tile: Dictionary = _tiles[cell]
 		var diamond := _cell_shape(cell)
 		if _range_visible and _reachable.has(cell):
-			draw_colored_polygon(diamond, Color(DS.TILE_SELECT_RIM, 0.12))
+			_queue_tint(diamond, Color(DS.TILE_SELECT_RIM, 0.12))
 		if _shroud_cells.has(cell):
-			draw_colored_polygon(diamond, Color(0.22, 0.16, 0.36, 0.30))
+			_queue_tint(diamond, Color(0.22, 0.16, 0.36, 0.30))
 		if _light_cells.has(cell):
-			draw_colored_polygon(diamond, Color(1.0, 0.94, 0.70, 0.22))
+			_queue_tint(diamond, Color(1.0, 0.94, 0.70, 0.22))
 		if _fire_cells.has(cell):
-			draw_colored_polygon(diamond, Color(0.94, 0.42, 0.16, 0.34))
+			_queue_tint(diamond, Color(0.94, 0.42, 0.16, 0.34))
 		elif _mark_cells.has(cell):
-			draw_colored_polygon(diamond, Color(0.94, 0.42, 0.16, 0.14))
+			_queue_tint(diamond, Color(0.94, 0.42, 0.16, 0.14))
 		var charge := int(tile.get("charge_level", 0))
 		if charge > 0:
 			var element_color := Color(str(tile.get("element_color", DS.MOTE_3.to_html())))
-			draw_colored_polygon(diamond, DS.charge_tint(element_color, charge))
+			_queue_tint(diamond, DS.charge_tint(element_color, charge))
 		if _approach_path.has(cell):
 			var walk_tint := DS.TILE_SELECT_RIM if _approach_affordable else DS.CINDER_3
-			draw_colored_polygon(diamond, Color(walk_tint, 0.26))
+			_queue_tint(diamond, Color(walk_tint, 0.26))
 			if cell == _approach_path.back():
 				var rim := diamond.duplicate()
 				rim.append(rim[0])
+				_flush_tints()
 				draw_polyline(rim, walk_tint, 2.0)
 		if cell == _selected or cell == _hovered:
 			diamond.append(diamond[0])
+			_flush_tints()
 			draw_polyline(diamond, DS.TILE_SELECT_RIM, 2.0)
+	_flush_tints()
 	_draw_reach_ring()
 	# #281 G2: everything attached to a combatant is drawn at its body, so it travels with a
 	# move slide or lunge instead of waiting at the destination cell.
@@ -1217,11 +1252,13 @@ func _draw() -> void:
 		var cell: Variant = _actor_cell(actor)
 		if cell == null:
 			continue
+		var anchor := _body_anchor(id, cell)
+		if not _drawn_view.has_point(anchor):
+			continue
 		var shown := float(_shown_hp.get(id, int(actor.get("hp", 0))))
 		var ghost := float(_ghost_hp.get(id, shown))
 		if shown <= 0.0 and ghost <= 0.0:
 			continue
-		var anchor := _body_anchor(id, cell)
 		_draw_hp(anchor, shown, ghost, maxi(1, int(actor.get("max_hp", int(actor.get("hp", 1))))))
 		if int(actor.get("hp", 0)) > 0:
 			_draw_facing(anchor, cell, str(actor.get("facing", "")))
@@ -1236,6 +1273,29 @@ func _draw() -> void:
 			for index: int in diamond.size():
 				diamond[index] += shift
 			draw_polyline(diamond, DS.BRONZE_3 if id == _active_id else DS.CINDER_3, 3.0)
+
+
+## #663: a marked cell's fill, queued as fan triangles; `_flush_tints()` draws everything queued as
+## one triangle array, in the order queued, so the pixels match one `draw_colored_polygon` per
+## cell. A polygon never batches: a reach range of 317 cells cost 317 draw calls on every frame.
+## Cell shapes are convex (diamonds and hexes), so a fan from the first corner covers each.
+func _queue_tint(shape: PackedVector2Array, color: Color) -> void:
+	for index: int in range(1, shape.size() - 1):
+		_tint_points.append_array([shape[0], shape[index], shape[index + 1]])
+		_tint_colors.append_array([color, color, color])
+
+
+## Draws the queued fills. Called before anything that must sit above them (a rim) and at the end.
+func _flush_tints() -> void:
+	if _tint_points.is_empty():
+		return
+	var indices := PackedInt32Array()
+	indices.resize(_tint_points.size())
+	for index: int in indices.size():
+		indices[index] = index
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, _tint_points, _tint_colors)
+	_tint_points = PackedVector2Array()
+	_tint_colors = PackedColorArray()
 
 
 ## Hex slice H3: the armed command's reach around the acting unit, on the player's turn.

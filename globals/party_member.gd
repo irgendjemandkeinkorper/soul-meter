@@ -21,6 +21,14 @@ const EQUIPMENT_DATA: JSON = preload("res://data/generated/gloot_prototree.json"
 ## members populate them.
 @export var discipline: String = ""
 @export var patron: String = ""
+## Ancestry Inheritances (owner item 53, `AncestryKits`): the vault people id ("kes-reth") and
+## its culture ("ash-bound"), which `race` above only spells for display. Chargen and the
+## authored recruits set them; a save from before them reads them back out of `race`.
+@export var ancestry_id: String = ""
+@export var culture_id: String = ""
+## Vaerin's The Fading (owner item 53): Shelved Years, the archive-life a Vaerin may spend in
+## place of Soul when a working overreaches. Zero for every other people.
+@export var shelved_years: int = 0
 ## Lore-vault entity id (dramgid-vault characters/<id>.md). Empty = no canon entry yet.
 ## An authored recruit must name one (`vault_id_refusal`); it is never generated or renamed.
 @export var vault_id: String = ""
@@ -95,6 +103,9 @@ func to_dict() -> Dictionary:
 		"display_name": display_name,
 		"epithet": epithet,
 		"race": race,
+		"ancestry_id": ancestry_id,
+		"culture_id": culture_id,
+		"shelved_years": shelved_years,
 		"char_class": char_class,
 		"discipline": discipline,
 		"patron": patron,
@@ -193,6 +204,20 @@ static func from_dict(data: Dictionary) -> PartyMember:
 	var saved_anatomy: Variant = data.get("anatomy", null)
 	member.anatomy = (saved_anatomy as Dictionary).duplicate(true) if saved_anatomy is Dictionary \
 		else HUMANOID_ANATOMY.duplicate(true)
+	if data.has("ancestry_id"):
+		member.ancestry_id = str(data.get("ancestry_id", ""))
+		member.culture_id = str(data.get("culture_id", ""))
+	else:
+		# A member saved before the kits: read the people out of `race`, and give it the
+		# Blood skill its people now starts Trained (it never lowers a held tier).
+		var inferred := AncestryKits.infer_from_race(member.race)
+		member.ancestry_id = str(inferred["ancestry_id"])
+		member.culture_id = str(inferred["culture_id"])
+		AncestryKits.apply_blood(member)
+	if data.has("shelved_years"):
+		member.shelved_years = maxi(int(data.get("shelved_years", 0)), 0)
+	else:
+		AncestryKits.apply_pattern_start(member)
 	return member
 
 

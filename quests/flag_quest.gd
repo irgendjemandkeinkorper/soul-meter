@@ -31,3 +31,13 @@ func current_objective() -> String:
 	if objectives.is_empty():
 		return quest_objective
 	return objectives[mini(current_stage, objectives.size() - 1)]
+
+
+## Saves carry progress only; authored fields stay the resource's (as DomSideQuest does).
+func serialize() -> Dictionary:
+	return {"objective_completed": objective_completed, "current_stage": current_stage}
+
+
+func deserialize(data: Dictionary) -> void:
+	objective_completed = bool(data.get("objective_completed", false))
+	current_stage = clampi(int(data.get("current_stage", 0)), 0, required_flags.size())

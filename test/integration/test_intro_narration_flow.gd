@@ -82,6 +82,24 @@ func test_save_load_destination_bypasses_intro() -> void:
 	assert_str(GameFlow._target_scene).is_equal(GameFlow.TOWN_SCENE)
 
 
+## #670: Load Game stacks over the title, so leaving the title has to close it. The test takes
+## the screen's own success path, the one a pressed slot runs.
+func test_loading_from_the_title_closes_the_load_game_window() -> void:
+	assert_bool(_state_is_active(TITLE_STATE_PATH)).is_true()
+	var load_screen := UIManager.open(load("res://ui/screens/load_game.tscn") as PackedScene)
+	await get_tree().process_frame
+	assert_bool(UIManager.is_open()).is_true()
+
+	SaveGame.load_requested.emit(LoadDestination.new(&"dom", &"default"))
+	load_screen.call("_start_loaded_game", true)
+	await get_tree().process_frame
+
+	assert_bool(_state_is_active(LOADING_STATE_PATH)).is_true()
+	assert_bool(UIManager.is_open()).override_failure_message(
+		"Load Game is still stacked over the game it loaded"
+	).is_false()
+
+
 func _find_intro_screen() -> Control:
 	for child: Node in UIManager.get_children():
 		if child.scene_file_path == "res://ui/screens/intro_narration.tscn":
@@ -122,3 +140,17 @@ func _return_to_title() -> void:
 	if _state_is_active(PAUSED_STATE_PATH):
 		GameFlow.send_event("to_main_menu")
 		await get_tree().process_frame
+	# #657: in some CI suite orders an earlier suite leaves the chart in a state this helper does
+	# not step out of. Name it, so the failure says which state leaked.
+	assert_bool(_state_is_active(TITLE_STATE_PATH)).override_failure_message(
+		"GameFlow is not on Title; active states: %s" % ", ".join(_active_states())
+	).is_true()
+
+
+func _active_states() -> PackedStringArray:
+	var root := GameFlow.get_node("StateChart/Root")
+	var active := PackedStringArray()
+	for node: Node in root.find_children("*", "", true, false):
+		if "active" in node and bool(node.get("active")):
+			active.append(String(root.get_path_to(node)))
+	return active

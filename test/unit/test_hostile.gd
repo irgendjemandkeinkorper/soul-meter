@@ -1,5 +1,9 @@
 extends GdUnitTestSuite
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const HOSTILE_SCENE := "res://actors/hostile/hostile.tscn"
 
 
@@ -204,3 +208,12 @@ func _spawn(root: Node, node_name: String) -> Node2D:
 	hostile.set("unit_id", &"bog-wight")
 	root.add_child(hostile)
 	return hostile
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

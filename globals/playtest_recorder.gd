@@ -7,6 +7,7 @@ const SCHEMA_VERSION := 1
 const DEFAULT_SESSION_ROOT := "user://playtest"
 const EVENTS_FILE_NAME := "events.jsonl"
 const EXPORT_FILE_NAME := "T_.md"
+const SOUL_LOG_FILE_NAME := "soul_log.json"
 # PROVISIONAL owner surfaces: F8/F9 may move after facilitator playtesting.
 const NOTE_HOTKEY := KEY_F8
 const EXPORT_HOTKEY := KEY_F9
@@ -113,9 +114,17 @@ func export_now() -> String:
 		push_warning("Playtest recorder could not export %s." % export_path)
 		return ""
 	var duration_msec := maxi(0, Time.get_ticks_msec() - _session_started_msec)
-	output.store_string(build_markdown(_events, _read_build_manifest(), duration_msec))
+	var soul_log := _soul_log_rows()
+	output.store_string(build_markdown(_events, _read_build_manifest(), duration_msec, soul_log))
 	output.flush()
 	output.close()
+	# P2.4 (#597), SR4: testers also get the Soul log as data, row for row with the record.
+	var soul_log_file := FileAccess.open(
+		_session_directory.path_join(SOUL_LOG_FILE_NAME), FileAccess.WRITE
+	)
+	if soul_log_file != null:
+		soul_log_file.store_string(SoulLog.export_json(soul_log))
+		soul_log_file.close()
 	append_event(&"exported", {"file": EXPORT_FILE_NAME})
 	return export_path
 
@@ -765,8 +774,19 @@ static func _has_tile_evidence(event: Dictionary) -> bool:
 	return false
 
 
+func _soul_log_rows() -> Array[Dictionary]:
+	var game_state := get_node_or_null("/root/GameState")
+	if game_state == null or not game_state.has_method("soul_log_entries"):
+		return []
+	var rows: Array[Dictionary] = game_state.call("soul_log_entries")
+	return rows
+
+
 static func build_markdown(
-	events: Array[Dictionary], manifest: Dictionary, duration_msec: int
+	events: Array[Dictionary],
+	manifest: Dictionary,
+	duration_msec: int,
+	soul_log: Array[Dictionary] = [],
 ) -> String:
 	var coverage := derive_subsystem_coverage(events)
 	var lines: Array[String] = []
@@ -856,6 +876,11 @@ static func build_markdown(
 	lines.append("| Time | Intervention | Control-only? | Session still valid? |")
 	lines.append("|---|---|---|---|")
 	lines.append("| | | yes / no | yes / no |")
+	lines.append("")
+	lines.append("### Soul log")
+	lines.append("")
+	for line: String in SoulLog.export_markdown(soul_log):
+		lines.append(line)
 	lines.append("")
 	return "\n".join(lines)
 
