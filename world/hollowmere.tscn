@@ -1045,7 +1045,7 @@ half_height_cells = 1
 position = Vector2(200, 900)
 
 [node name="SpawnSlotReedShallows" type="Marker2D" parent="."]
-position = Vector2(2150, 1420)
+position = Vector2(2098, 1431)
 
 [node name="SpawnSlotDrownedCamp" type="Marker2D" parent="."]
 position = Vector2(2550, 450)
@@ -1122,3 +1122,12 @@ lock_skill = "devotion"
 lock_id = "hollowmere-shrine-inscription"
 locked_message = "Interpret the devotional marks."
 lock_failed_message = "You cannot interpret the marks."
+
+; The prop beside it is the thing to read; the template square stays off, as on Dom's doors.
+[node name="Marker" parent="ShrineInscription"]
+visible = false
+
+[node name="Accent" parent="ShrineInscription"]
+visible = false
+
+[editable path="ShrineInscription"]

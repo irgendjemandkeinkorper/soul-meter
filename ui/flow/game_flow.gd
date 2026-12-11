@@ -94,6 +94,10 @@ var _recovering_from_failure := false
 ## Set by a failed scene load, read (and cleared) by the next screen that can
 ## report it to the player — currently the region map, the only fast-travel UI.
 var last_travel_error := ""
+## Hostiles alerted while an outcome was on screen, waiting for CONTINUE. Untyped: a scene
+## change can free one while it waits.
+var _held_alerts: Array = []
+
 ## Which scene Loading loads next — TOWN_SCENE on the initial new_game, or
 ## whatever travel() set it to on a re-entry.
 var _target_scene := TOWN_SCENE
@@ -108,6 +112,8 @@ var _pending_defeat_wake: StringName = &""
 ## SR7: the defeat's one checkpoint, requested once the wake hub's level is ready.
 var _wake_checkpoint_pending := false
 const WAKE_CHECKPOINT_DETAIL := "session-defeat"
+## Shown by the region map when a journey is refused because a fight is paused under it.
+const JOURNEY_FIGHT_REFUSAL := "FINISH THE FIGHT BEFORE TRAVELLING"
 var travel_plan: TravelPlan = null
 ## The runtime state from before the class demo, restored when the flow returns to the title.
 ## Non-empty exactly while the demo owns the sandbox.
@@ -167,6 +173,7 @@ func _ready() -> void:
 	_sync_battle_guard()
 
 	$StateChart/Root/Menus/Title.state_entered.connect(_on_title_entered)
+	$StateChart/Root/Menus/Title.state_exited.connect(_on_title_exited)
 	$StateChart/Root/Menus/DevRoom.state_entered.connect(_on_dev_room_entered)
 	$StateChart/Root/Menus/CharacterCreation.state_entered.connect(_on_character_creation_entered)
 	$StateChart/Root/Menus/CharacterCreation.state_exited.connect(_on_character_creation_exited)
@@ -277,7 +284,22 @@ func _on_paused_to_menus_taken() -> void:
 	chart.set_expression_property(&"resume_to_battle", false)
 
 
+## Why a journey may not start or move on right now, or empty when it may. The region map is
+## reachable from the pause menu during a fight too, and a journey's arrival or ambush would
+## leave that fight behind (#649).
+func journey_refusal() -> String:
+	var fight_paused: bool = (
+		$StateChart/Root/Playing/Paused.active
+		and bool(chart.get_expression_property(&"resume_to_battle", false))
+	)
+	if fight_paused or $StateChart/Root/Playing/Battle.active:
+		return JOURNEY_FIGHT_REFUSAL
+	return ""
+
+
 func start_journey(origin_id: StringName, destination_id: StringName) -> bool:
+	if not journey_refusal().is_empty():
+		return false
 	var route := WorldMapRegistry.route_between(origin_id, destination_id)
 	if route.is_empty():
 		return false
@@ -297,6 +319,9 @@ func start_journey(origin_id: StringName, destination_id: StringName) -> bool:
 func advance_journey(steps: int = 1) -> Dictionary:
 	if travel_plan == null or travel_plan.state != TravelPlan.State.EN_ROUTE:
 		return {}
+	var refusal := journey_refusal()
+	if not refusal.is_empty():
+		return {"event": "refused", "message": refusal}
 	# A multi-step advance can never carry the party past an unresolved
 	# encounter boundary (or the destination): clamp to the first unresolved
 	# slot's at_step so every scheduled interruption fires at its own step.
@@ -347,6 +372,10 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 	var slot_index := _next_reached_slot_index()
 	if slot_index < 0:
 		return {}
+	var refusal := journey_refusal()
+	if not refusal.is_empty():
+		# An ambush opened now would replace the paused fight's session.
+		return {"event": "refused", "message": refusal}
 	var route := _journey_route()
 	if avoid:
 		var chance := EncounterDirector.avoidance_chance(route, GameState.party)
@@ -367,7 +396,15 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 	# A journey ambush is a set-piece fought where the party stands, with no deployment: an
 	# ambush gives no time to deploy (F0 D3 as read 2026-10-02; the Trial Hall keeps its slate).
 	var opened: Dictionary = Battle.start_set_piece(Battle._current_field_map(), encounter_id)
-	if bool(opened.get("allowed", false)) and not Battle.ended:
+	if not bool(opened.get("allowed", false)):
+		# No ground to seat both sides, or no living enemy: no fight exists, so the plan must
+		# not stay IN_BATTLE (#649). The prompt comes back and CANCEL works, as for the
+		# can_fight_here() refusal above. A battle_ended that already resolved the slot wins.
+		if travel_plan != null and travel_plan.state == TravelPlan.State.IN_BATTLE:
+			travel_plan.state = TravelPlan.State.AVOID_PROMPT
+			_persist_travel_plan()
+		return {"event": "battle_refused", "refusal": opened}
+	if not Battle.ended:
 		send_event("enter_battle")
 	return {"event": "battle_started"}
 
@@ -434,6 +471,7 @@ func _on_load_requested(destination: LoadDestination) -> void:
 
 func _on_save_loaded() -> void:
 	_skip_next_breath_refill = true
+	UIManager.reset_reward_reveals()
 
 
 ## Loading/ToActive is the only chart edge that means a gameplay scene was entered;
@@ -491,7 +529,7 @@ func _on_journey_battle_ended(result: BattleResult) -> void:
 ## from game code (see the header note above).
 func travel(scene_path: String, spawn_id: StringName = &"default") -> bool:
 	# Ask the authored guard before staging any destination or clock/save mutation.
-	if not ($StateChart/Root/Playing/Active/ToLoading as Transition).evaluate_guard():
+	if not _travel_guard_open():
 		return false
 	var location := LocationRegistry.by_scene(scene_path)
 	if location == null:
@@ -515,6 +553,15 @@ func travel(scene_path: String, spawn_id: StringName = &"default") -> bool:
 		return false
 	WorldClock.advance("travel:%s" % scene_path)
 	return true
+
+
+## Asks the guard of the Loading edge the chart would take from where it stands. A region-map
+## journey runs under the pause menu, so Paused has its own edge (#649), which a fight paused
+## under the menu or an open editor closes. Every other state asks Active's edge, as before.
+func _travel_guard_open() -> bool:
+	if $StateChart/Root/Playing/Paused.active:
+		return ($StateChart/Root/Playing/Paused/ToLoading as Transition).evaluate_guard()
+	return ($StateChart/Root/Playing/Active/ToLoading as Transition).evaluate_guard()
 
 
 func _travel_to_gameplay_scene(scene_path: String, spawn_id: StringName) -> bool:
@@ -658,7 +705,7 @@ func fast_travel(hub_id: StringName, current_scene_path: String = "") -> Diction
 ## Resolves a stable destination into GameFlow-owned scene state and asks the
 ## chart to enter its existing loading transition.
 func load_destination(destination: LoadDestination) -> bool:
-	if not ($StateChart/Root/Playing/Active/ToLoading as Transition).evaluate_guard():
+	if not _travel_guard_open():
 		return false
 	if not destination.scene_path.is_empty():
 		if not LocationRegistry.is_gameplay_scene(destination.scene_path):
@@ -749,6 +796,15 @@ func _end_class_demo() -> void:
 	SaveGame.end_runtime_sandbox()
 
 
+## A conversation started from a menu (FR-505, the Register's Talk). The balloon draws under
+## UIManager's layer, so the menus leave first: through the chart when Pause owns them.
+func leave_menus_for_conversation() -> void:
+	if ($StateChart/Root/Playing/Paused as StateChartState).active:
+		send_event("resume")
+	else:
+		UIManager.close_all()
+
+
 func notify_dialogue_opened() -> void:
 	_open_conversations += 1
 
@@ -784,7 +840,7 @@ func _run_after_conversation(actions: Array[Callable]) -> void:
 
 
 func _check_chapter_complete() -> void:
-	if ChapterOneProgress.current_stage() == ChapterOneProgress.Stage.COMPLETE:
+	if ChapterOneProgress.awaiting_recap():
 		send_event.call_deferred("chapter_complete")
 
 
@@ -805,6 +861,12 @@ func _on_title_entered() -> void:
 	var cur := get_tree().current_scene
 	if cur == null or cur.scene_file_path != MAIN_MENU_SCENE:
 		SceneLoader.load_scene(MAIN_MENU_SCENE)
+
+
+## #670: a screen stacked over the title (Load Game) must not outlive it. The next state's entry
+## runs after this and opens its own screen where it has one.
+func _on_title_exited() -> void:
+	UIManager.close_all()
 
 
 func _on_dev_room_entered() -> void:
@@ -837,6 +899,8 @@ func _on_character_creation_exited() -> void:
 func _on_intro_narration_entered() -> void:
 	_target_scene = TRIAL_SCENE
 	_target_spawn_id = &"entry"
+	# New Game left Dom's marker pending; the hall is where the chapter opens.
+	SaveGame.pending_spawn_id = &"entry"
 	UIManager.open(INTRO_NARRATION_SCREEN, false, true)
 
 
@@ -849,7 +913,11 @@ func _on_loading_entered() -> void:
 	if current != null and current.scene_file_path != LOADING_SCREEN:
 		_loading_fallback_scene = current.scene_file_path
 	_waiting_for_level = true
-	SceneLoader.load_scene(_target_scene)
+	if Engine.is_in_physics_frame():
+		# A walk-over exit gets here from body_entered, where bodies cannot leave the tree.
+		SceneLoader.load_scene.call_deferred(_target_scene)
+	else:
+		SceneLoader.load_scene(_target_scene)
 
 
 func _on_scene_loaded() -> void:
@@ -904,6 +972,8 @@ func _complete_scene_load() -> void:
 	_pending_fast_travel_cost = 0
 	_fast_travel_in_progress = false
 	last_travel_error = ""
+	# Read before the edge below consumes it.
+	var arrived_by_load := _skip_next_breath_refill
 	send_event("level_ready")
 	MusicDirector.play_context("field")
 	watch_field_hostiles()
@@ -914,6 +984,11 @@ func _complete_scene_load() -> void:
 	if _wake_checkpoint_pending:
 		_wake_checkpoint_pending = false
 		SaveGame.request_checkpoint(SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, WAKE_CHECKPOINT_DETAIL)
+	# FR-905: every map arrival saves, except a load, which would only rewrite what it read.
+	if not arrived_by_load and not SaveGame.has_pending_autosave():
+		SaveGame.request_checkpoint(
+			SaveGame.Checkpoint.LOCATION_ARRIVAL, _target_scene.get_file().get_basename()
+		)
 	SaveGame.flush_pending_autosave.call_deferred()
 	_check_chapter_complete()
 
@@ -939,11 +1014,41 @@ func _on_field_hostile_alerted(hostile: Hostile) -> void:
 		# open a second fight while the outcome is on screen.
 		hostile.refuse_alert()
 		return
+	if _outcome_on_screen():
+		# A win can unlock the next group around the party. `enter_battle` has no transition
+		# from Battle, so a session opened now would lose its HUD at CONTINUE.
+		_held_alerts.append(hostile)
+		return
 	var field: FieldMap = Battle._current_field_map()
 	var opened: Dictionary = Battle.start_session(field, hostile)
 	if not bool(opened.get("allowed", false)):
 		return
 	send_event("enter_battle")
+
+
+## The chart still holds a fight (or the pause menu over one) that has no live session.
+func _outcome_on_screen() -> bool:
+	return _battle_paused or ($StateChart/Root/Playing/Battle as StateChartState).active
+
+
+## Called once the outcome is dismissed: the first held alert opens the next fight and the rest
+## join it, as simultaneous alerts do. Anywhere but the field, they stand down.
+func _release_held_alerts() -> void:
+	var held := _held_alerts.duplicate()
+	_held_alerts.clear()
+	var on_field: bool = ($StateChart/Root/Playing/Active as StateChartState).active
+	for entry: Variant in held:
+		if not is_instance_valid(entry):
+			continue
+		var hostile := entry as Hostile
+		if hostile.state != Hostile.State.ALERTED:
+			continue
+		if Battle.session_active:
+			Battle.admit(hostile)
+		elif on_field:
+			_on_field_hostile_alerted(hostile)
+		else:
+			hostile.refuse_alert()
 
 
 func _handle_scene_load_failure() -> void:
@@ -1032,9 +1137,16 @@ func _on_battle_exited() -> void:
 		# SR7: the session's checkpoint stays staged and flushes on `level_ready` at the hub,
 		# so a reload never puts the beaten party back on the field it lost.
 		# The latch stays set until the hub loads, so the field's standing foes stay refused.
+		for entry: Variant in _held_alerts:
+			if is_instance_valid(entry):
+				(entry as Hostile).refuse_alert()
+		_held_alerts.clear()
 		_wake_at_hub.call_deferred(_pending_defeat_wake)
 		return
 	SaveGame.flush_pending_autosave.call_deferred()
+	if not _held_alerts.is_empty():
+		# After the flush above, so the won fight is saved before the next one blocks saving.
+		_release_held_alerts.call_deferred()
 
 
 ## Latched only while the chart is in Battle: the wake runs when that state exits, so a

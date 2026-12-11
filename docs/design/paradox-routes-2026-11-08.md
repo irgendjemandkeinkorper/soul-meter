@@ -1,5 +1,7 @@
 # Paradox routes: drafts for owner review (#594, P2.1)
 
+**Superseded 2026-12-06:** item 42 re-ruled the shape (Paradox or Definition per quest, as temptations). The route prose is redrafted in `docs/design/paradox-definition-routes-2026-12-06.md`; §3–§5 here still stand.
+
 **Status:** PROPOSAL, 2026-11-08. Every line below is a draft for your edit. None is authored, and
 nothing is built until you approve a route. All costs are PROVISIONAL (owner item 5).
 

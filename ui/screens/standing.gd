@@ -202,6 +202,9 @@ static func format_faction_name(faction: String) -> String:
 static func format_scene(scene: String) -> String:
 	var place := scene.strip_edges()
 	if place.begins_with("res://"):
+		var area := LocationRegistry.area_name(place)
+		if not area.is_empty():
+			return area
 		place = place.get_file().get_basename()
 	place = place.replace("-", " ").replace("_", " ").strip_edges()
 	return "an unentered place" if place.is_empty() else place.capitalize()

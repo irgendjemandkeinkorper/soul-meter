@@ -76,6 +76,10 @@ func test_hover_quote_click_move_and_snapshot_refresh_use_controller_events() ->
 		"MOVE %d AP" % int(quote.get("ap_cost", -1))
 	)
 	assert_int(stage.cover_marker_count()).is_equal(1)
+	assert_str(interface.cursor_readout.text).override_failure_message(
+		"the cost trails the cell, where the narrow column cuts it off"
+	).starts_with("MOVE ")
+	assert_int(interface.cursor_readout.max_lines_visible).is_equal(2)
 
 	var ap_before := ally.action_points
 	var position_before := model.position_of(ally)

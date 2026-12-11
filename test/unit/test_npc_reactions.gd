@@ -147,6 +147,27 @@ func test_reaction_revived_npc_lands_in_the_same_place_however_it_got_there() ->
 		.is_equal(fresh_position)
 
 
+## Audit L2: a Zhavar rise sets no flag below tolling, and fame never does.
+func test_a_rising_zhavar_reaches_whoever_is_already_standing_there() -> void:
+	var zhavar := SaveGame.zhavar.duplicate(true)
+	SaveGame.zhavar = {}
+	var npc := _make_hub_npc("kessa-nightrail", "res://dialogue/sella_varn.dialogue", "start")
+	SaveGame.raise_zhavar("wilds")
+	var heard := npc.dialogue_start
+	SaveGame.zhavar = zhavar
+	assert_str(heard).is_equal("dom_kessa_nightrail_rising")
+
+
+func test_fame_reaches_whoever_is_already_standing_there() -> void:
+	var renown := Renown.to_dict()
+	Renown.from_dict({})
+	var npc := _make_hub_npc("orrik-cinderjaw", "res://dialogue/sella_varn.dialogue", "start")
+	Renown.gain_reputation("player", 500.0, "test", "test")
+	var heard := npc.dialogue_start
+	Renown.from_dict(renown)
+	assert_str(heard).is_equal("dom_orrik_cinderjaw_whispered")
+
+
 func _make_hub_npc(id: String, path: String, title: String) -> HubNpc:
 	var npc := auto_free(HubNpc.new()) as HubNpc
 	npc.npc_id = id

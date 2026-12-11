@@ -1,3 +1,5 @@
+import "res://dialogue/dom_side_quests.dialogue" as side
+
 ~ start
 Hadrik Vale: The Registry Archive has three doors, two locks, and one clerk on duty. The third door is for things that have not happened yet.
 => hub
@@ -12,7 +14,10 @@ Hadrik Vale: The Registry does not have a word for what you are. It has a margin
 	Hadrik Vale: Present. Answering. Not volunteering. Signed by a clerk who would rather have written something else.
 	Hadrik Vale: Come back when there is more to file. I will keep the page open.
 	=> END
-- "I still have business here." [if GameState.is_hollowing() /]
+## Until the register is closed his business is the register, as it is for anyone not hollowed.
+- "I still have business here." [if GameState.is_hollowing() and not QuestRegistry.is_done(QuestRegistry.RAINBOUND_REGISTER) /]
+	=> side/dom_side_rainbound_register
+- "I still have business here." [if GameState.is_hollowing() and QuestRegistry.is_done(QuestRegistry.RAINBOUND_REGISTER) /]
 	=> hub
 
 ~ hub

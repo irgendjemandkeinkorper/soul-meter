@@ -126,6 +126,21 @@ func show_aim_options(
 	_update_details_visibility()
 
 
+## A card with a choice at commit puts it on the same row, under the same signal.
+func show_mode_options(modes: Dictionary, selected: StringName) -> void:
+	clear_aim_options()
+	for mode: StringName in modes:
+		var button := Button.new()
+		button.name = "Mode%s" % mode
+		button.text = tr(str(modes[mode]))
+		button.set_meta("aim_label", button.text)
+		button.set_meta("aim_location", str(mode))
+		button.pressed.connect(func() -> void: aim_selected.emit(mode))
+		aim_row.add_child(button)
+	aim_row.visible = true
+	mark_aim_selected(selected)
+
+
 ## Keep focus on the existing button when keyboard/controller users change aim.
 func mark_aim_selected(selected: StringName) -> void:
 	for child: Node in aim_row.get_children():
@@ -294,6 +309,9 @@ func _recompute() -> void:
 			chance += " (RESONANCE %.0f%% → −%.0f)" % [
 				float(result.get("fizzle_resonance", 0.0)), tone_relief
 			]
+		var hush_tax := float(result.get("hush_fizzle_tax", 0.0))
+		if hush_tax > 0.0:
+			chance += " (HUSHED +%.0f)" % hush_tax
 	# Hidden draws remain masked even when the upcoming committed action will miss.
 	var hidden: Dictionary = landed.get("hidden_draw", {})
 	var shown_text := str(shown)

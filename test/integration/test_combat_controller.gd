@@ -912,6 +912,23 @@ func test_failed_defining_check_still_consumes_extra_ap() -> void:
 	assert_bool(enemy.defining_effects.is_empty()).is_true()
 
 
+## "One reroll per scene" (phase 0 ratification): a fight is the scene. The key was stable
+## across fights and saved, so an Expert got one reroll for the whole playthrough.
+func test_each_fight_gives_the_expert_reroll_back() -> void:
+	var weakness_id := &"loam-maddened-boar/knee"
+	var member := _skilled_member()
+	member.skill_tiers["recall"] = "expert"
+	ally.source_member = member
+	enemy.archetype_id = &"loam-maddened-boar"
+	enemy.discovered_weakness_ids = [weakness_id]
+	var options := {"weakness_id": weakness_id, "forced_rolls": [100, 100]}
+	for fight in 2:
+		controller.start([ally], [enemy])
+		var result := controller.submit_action(&"definition", enemy, options)
+		assert_bool(result["allowed"]).is_true()
+		assert_bool(result["check"]["rerolled"]).override_failure_message("fight %d" % fight).is_true()
+
+
 func test_successful_defining_check_can_be_resisted_without_second_roll() -> void:
 	var weakness_id := &"gnaal-rift-scavenger/disarm"
 	var weakness := CombatIdentityCatalog.weakness(&"gnaal-rift-scavenger", weakness_id)
@@ -935,6 +952,11 @@ func test_all_six_verbs_declare_positive_ap_costs_in_data() -> void:
 	var verbs: Dictionary = {}
 	for action in CombatActionCatalog.all():
 		verbs[action.verb] = true
+		if not action.ancestry_signature.is_empty():
+			# Owner item 53 (ratified 2026-12-02): a Signature costs 1 AP, or 0 AP as a reaction.
+			# Each is once a battle, so a free one cannot repeat.
+			assert_int(action.ap_cost).is_between(0, 1)
+			continue
 		assert_int(action.ap_cost).is_greater(0)
 	for verb in CombatAction.Verb.values():
 		assert_bool(verbs.has(verb)).is_true()
@@ -1324,6 +1346,40 @@ func test_snapshot_exposes_move_range_and_path_costs_additively() -> void:
 	assert_bool(first.has("path")).is_true()
 
 
+## A field click submits straight to the controller, so the Soul price has to live here too.
+## Paradox was free from the field, even at an empty Gauge.
+func test_the_controller_gates_and_charges_an_actions_soul_price() -> void:
+	var local_controller := _grid_controller(false)
+	var foe := local_controller.enemies[0]
+	GameState.set_soul_meter(2.0)
+	var refused := local_controller.submit_action(&"paradox", foe)
+	assert_bool(refused.get("allowed", false)).is_false()
+	assert_str(str(refused.get("blocked_by", ""))).is_equal("soul")
+	assert_float(GameState.soul_meter).is_equal(2.0)
+
+	GameState.set_soul_meter(10.0)
+	assert_bool(local_controller.submit_action(&"paradox", foe).get("allowed", false)).is_true()
+	assert_float(GameState.soul_meter).is_equal(7.0)
+
+
+## FR-105a: an action turns its user to the target. Enemies and AUTO did; a manual order didn't,
+## so the player's party showed the same back for the whole fight.
+func test_a_manual_order_turns_the_actor_to_its_target() -> void:
+	var local_controller := _grid_controller(false)
+	var grid := local_controller.battlefield as GridBattlefieldModel
+	var actor := local_controller.allies[0]
+	var foe := local_controller.enemies[0]
+	var toward := GridBattlefieldModel.facing_for_delta(
+		(grid.describe_position(grid.position_of(foe))["cell"] as Vector2i)
+		- (grid.describe_position(grid.position_of(actor))["cell"] as Vector2i)
+	)
+	var away := GridBattlefieldModel.opposite_facing(toward)
+	assert_bool(grid.set_facing(actor, away).get("allowed", false)).is_true()
+
+	assert_bool(local_controller.submit_action(&"strike", foe).get("allowed", false)).is_true()
+	assert_str(String(grid.facing_of(actor))).is_equal(String(toward))
+
+
 func test_enemy_prefers_cover_over_an_equal_distance_open_cell() -> void:
 	var local_controller := _enemy_position_controller(&"e")
 	var grid := local_controller.battlefield as GridBattlefieldModel
@@ -1371,6 +1427,49 @@ func test_enemy_position_choice_is_deterministic_across_identical_runs() -> void
 
 	assert_str(String(first_choice)).is_equal(String(second_choice))
 	assert_str(String(first_choice)).is_equal("c:4,2,0")
+
+
+## The planner may spend turns on height, rear and cover on the way in, never instead of going in.
+## With the cell behind the target taken it hopped between far rear stands for the whole fight.
+func test_an_enemy_with_the_rear_cell_taken_still_gets_to_strike() -> void:
+	for charge_time: bool in [false, true]:
+		var local_rules := _positional_rules()
+		local_rules.use_charge_time = charge_time
+		var grid := GridBattlefieldModel.new()
+		grid.configure(local_rules)
+		grid.build_grid(_sized_grid_ground(9, 9))
+		var target := _actor("Shuttle Target", 2000, 1, 0)
+		var follower := _actor("Shuttle Follower", 2000, 1, 0)
+		var foe := _actor("Shuttle Enemy", 2000, 1, 0)
+		var local_events: Array[CombatEvent] = []
+		var local_controller := CombatController.new()
+		local_controller.event_emitted.connect(
+			func(event: CombatEvent) -> void: local_events.append(event)
+		)
+		local_controller.configure(CombatActionCatalog.all(), grid, local_rules)
+		local_controller.start([target, follower], [foe], &"enemy-shuttle-test")
+		assert_bool(grid.move(target, &"c:4,4,0").get("allowed", false)).is_true()
+		assert_bool(grid.move(follower, &"c:3,4,0").get("allowed", false)).is_true()
+		assert_bool(grid.move(foe, &"c:3,6,0").get("allowed", false)).is_true()
+		assert_bool(grid.set_facing(target, &"e").get("allowed", false)).is_true()
+
+		var struck := false
+		for _turn: int in 24:
+			local_controller.end_turn()
+			struck = local_events.any(
+				func(event: CombatEvent) -> bool:
+					return (
+						event.actor_id == foe.combat_id
+						and event.type == &"action_resolved"
+						and StringName(event.data.get("action_id", &"")) != &"__enemy_grid_move__"
+					)
+			)
+			if struck:
+				break
+		assert_bool(struck).override_failure_message(
+			"the enemy never struck (charge time %s); it ended at %s"
+			% [charge_time, grid.position_of(foe)]
+		).is_true()
 
 
 func test_melee_enemy_routes_around_an_occupied_elevated_line() -> void:

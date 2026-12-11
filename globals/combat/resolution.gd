@@ -26,6 +26,11 @@ const PROVISIONAL_TO_HIT := {
 	# owner 2026-08-24: + (attacker Edge - defender Edge) x 2%. The stat kept the
 	# ruling's magnitude and lost its name: DRAMGID calls it Alacrity (#283).
 	"alacrity_mod_per_point": 2,
+	# F3c §4.1 (docs/architecture-chargen-dramgid.md), built in calling and measures S3: a weapon
+	# attack adds (ARMS % − 40) / 2, rounded down. 40 is the implicit baseline every fight played
+	# at before, so a unit without a Kit skill (enemies, authored companions) adds nothing.
+	"arms_baseline_percent": 40,
+	"arms_percent_per_point": 2,
 	"clamp_lo": 5,
 	"clamp_hi": 95,
 	# PROVISIONAL physical visibility terms (called-shots design, 2026-09-19). Applied only when
@@ -59,6 +64,14 @@ static func critical_damage(mitigated: int, critical: bool) -> int:
 
 ## Data-only explanation of the existing curve. Values are percentage points,
 ## not damage multipliers; constructing this record never rolls or mutates state.
+## The weapon-skill term of a weapon attack's hit chance (F3c §4.1): 0 at the 40% baseline.
+static func arms_bonus(arms_percent: float) -> int:
+	return floori(
+		(arms_percent - float(PROVISIONAL_TO_HIT["arms_baseline_percent"]))
+		/ float(PROVISIONAL_TO_HIT["arms_percent_per_point"])
+	)
+
+
 static func accuracy_breakdown(context: Dictionary) -> Dictionary:
 	var enabled := bool(context.get("to_hit_enabled", false))
 	var unit := _dictionary(context.get("unit", {}))
@@ -78,6 +91,10 @@ static func accuracy_breakdown(context: Dictionary) -> Dictionary:
 			{"id": "height", "label": "Height", "percentage_points":
 				int(context.get("height_advantage_steps", 0)) * int(PROVISIONAL_TO_HIT["height_mod_per_step"])},
 		]
+		# The Kit's ARMS skill, on weapon attacks only; a unit without one carries no key.
+		if unit.has("arms_percent") and not bool(_dictionary(context.get("ability", {})).get("is_spell", false)):
+			modifiers.append({"id": "arms", "label": str(unit.get("arms_label", "Arms")),
+				"percentage_points": arms_bonus(float(unit["arms_percent"]))})
 		var visibility := _dictionary(context.get("visibility", {}))
 		var level := StringName(str(visibility.get("level", "clear")))
 		if bool(visibility.get("applies", false)) and level != &"clear":
@@ -87,11 +104,21 @@ static func accuracy_breakdown(context: Dictionary) -> Dictionary:
 		if not aim.is_empty() and bool(aim.get("allowed", false)):
 			modifiers.append({"id": "aim", "label": "Aim: %s" % str(aim.get("display_name", "")),
 				"percentage_points": -int(aim.get("accuracy_penalty", 0))})
+		# Discipline footing (S4, DisciplineProfile): the controller lists it only for this height.
+		for footing_term: Variant in context.get("discipline_accuracy_modifiers", []):
+			if footing_term is Dictionary:
+				modifiers.append((footing_term as Dictionary).duplicate())
 		# Attacker injuries: action-specific terms the controller lists only for eligible attacks.
 		for injury_term: Variant in context.get("attacker_injury_modifiers", []):
 			if injury_term is Dictionary:
 				modifiers.append({"id": "injury", "label": str((injury_term as Dictionary).get("label", "Injury")),
 					"percentage_points": int((injury_term as Dictionary).get("percentage_points", 0))})
+		# Ancestry Signature terms the controller lists (Greed for Truth, owner item 53).
+		for signature_term: Variant in context.get("signature_modifiers", []):
+			if signature_term is Dictionary:
+				var term := signature_term as Dictionary
+				modifiers.append({"id": str(term.get("id", "signature")), "label": str(term.get("label", "Signature")),
+					"percentage_points": int(term.get("percentage_points", 0))})
 	var raw := base
 	for modifier: Dictionary in modifiers:
 		raw += int(modifier["percentage_points"])
@@ -174,11 +201,17 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var fizzle_overridden := false
 	var fizzle_tone_relief := 0.0
 	var fizzle_resonance := 0.0
+	# Owner item 51 (d): a caster standing in a Hushwarden's field pays its tax — more fizzle, and
+	# more Soul on a cast that already costs Soul. The controller names the tax per caster cell.
+	var hush_tax: Dictionary = _dictionary(context.get("hush_tax", {}))
+	var hush_fizzle_tax := maxf(float(hush_tax.get("fizzle_pp", 0.0)), 0.0) if is_spell else 0.0
+	var hush_soul_tax := maxi(int(hush_tax.get("soul", 0)), 0) if is_spell else 0
 	if is_spell:
 		fizzle_percent = _fizzle_percent(context, composition, magnitude)
 		fizzle_tone_relief = maxf(
 			_fizzle_percent(context, composition, magnitude, false) - fizzle_percent, 0.0
 		)
+		fizzle_percent = clampf(fizzle_percent + hush_fizzle_tax, 0.0, 100.0)
 		# §4.3: the forecast names the held Tone as "Resonance N%". An Untrained Tone reads
 		# intuition × 8; the learned part (tone_bonus) sits on top of it.
 		var fizzle_inputs: Dictionary = _dictionary(context.get("fizzle", {}))
@@ -191,8 +224,18 @@ static func resolve(context: Dictionary) -> Dictionary:
 			fizzle_percent = clampf(float(context.get("fizzle_percent_override", fizzle_percent)), 0.0, 100.0)
 			fizzle_overridden = true
 			fizzle_tone_relief = 0.0
+			hush_fizzle_tax = 0.0
 		fizzle_roll = _deterministic_fizzle_roll(context, ability_id, unit, target)
 		fizzled = fizzle_roll <= fizzle_percent
+	# Nole's Tense (owner item 53): a readied Vael rolls one failed roll again and keeps the new
+	# one. The fizzle comes first; a working that no longer fizzles can still reroll nothing else.
+	var rerolled: Dictionary = {}
+	var reroll_failure := bool(context.get("reroll_failure", false))
+	if fizzled and reroll_failure and not fizzle_overridden:
+		var first_fizzle := fizzle_roll
+		fizzle_roll = _deterministic_reroll(context, "fizzle", ability_id, unit, target)
+		fizzled = fizzle_roll <= fizzle_percent
+		rerolled = {"roll": "fizzle", "first": first_fizzle, "second": fizzle_roll}
 	# Second Casting (#285 slice 4): the resource offers to turn THIS fizzle into a success after
 	# the fact. Same context at forecast and commit, so both read the conversion.
 	var second_cast := false
@@ -204,15 +247,20 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var breath_before := maxi(int(unit.get("breath", 0)), 0)
 	var breath_spent := mini(breath_cost, breath_before) if is_spell else 0
 	var soul_overreach := maxi(breath_cost - breath_spent, 0) if is_spell else 0
+	# Vaerin's The Fading (owner item 53): a Shelved Year pays the overreach in place of Soul.
+	var fading_year := soul_overreach > 0 and bool(context.get("fading_year", false))
+	if fading_year:
+		soul_overreach = 0
 	var soul_before := maxf(float(context.get("soul_meter", 0.0)), 0.0)
-	if is_spell and soul_before < float(soul_overreach):
+	var soul_required := soul_overreach + (hush_soul_tax if soul_overreach > 0 else 0)
+	if is_spell and soul_before < float(soul_required):
 		return _blocked(
 			&"soul",
-			"Requires %d Soul after Breath." % soul_overreach,
+			"Requires %d Soul after Breath." % soul_required,
 			{
 				"type": &"soul",
-				"minimum": soul_overreach,
-				"delta": float(soul_overreach) - soul_before,
+				"minimum": soul_required,
+				"delta": float(soul_required) - soul_before,
 			}
 		)
 
@@ -252,6 +300,11 @@ static func resolve(context: Dictionary) -> Dictionary:
 		else:
 			hit_roll = _deterministic_hit_roll(context, ability_id, unit, target)
 			hit = hit_roll <= hit_chance
+			if not hit and reroll_failure and rerolled.is_empty():
+				var first_hit := hit_roll
+				hit_roll = _deterministic_reroll(context, "hit", ability_id, unit, target)
+				hit = hit_roll <= hit_chance
+				rerolled = {"roll": "hit", "first": first_hit, "second": hit_roll}
 	var critical := (
 		to_hit_enabled and hit and not fizzled and hit_roll > 0
 		and hit_roll <= critical_threshold(hit_chance)
@@ -424,7 +477,15 @@ static func resolve(context: Dictionary) -> Dictionary:
 		paid_bonus = int(context.get("bonus_damage", 0))
 		if paid_bonus != 0:
 			breakdown.append(_step("bonus_damage", "Debt of Arms", float(paid_bonus), "add"))
-	var damage := maxi(roundi(scaled_damage) + detonation_bonus + draw_bonus + paid_bonus, 0)
+	# Owner item 51 (e): Decorum's Consonance adds flat power to a landed spell (PROVISIONAL).
+	var consonance_bonus := 0
+	if is_spell and not fizzled and hit and direct_damage_enabled:
+		consonance_bonus = maxi(int(ability.get("consonance_bonus", 0)), 0)
+		if consonance_bonus != 0:
+			breakdown.append(_step("consonance", "Consonance (Decorum)", float(consonance_bonus), "add"))
+	var damage := maxi(
+		roundi(scaled_damage) + detonation_bonus + draw_bonus + paid_bonus + consonance_bonus, 0
+	)
 	if fizzled:
 		hit = false
 		critical = false
@@ -548,7 +609,8 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var soul_failure_cost := (
 		ElementMatrix.soul_on_failure(element_id, target_element) if fizzled else 0
 	)
-	var total_soul_cost := float(soul_overreach + soul_failure_cost)
+	var hush_soul_paid := hush_soul_tax if soul_overreach + soul_failure_cost > 0 else 0
+	var total_soul_cost := float(soul_overreach + soul_failure_cost + hush_soul_paid)
 	if is_spell and total_soul_cost > 0.0:
 		var soul_after := maxf(soul_before - total_soul_cost, 0.0)
 		writes.append({
@@ -577,6 +639,9 @@ static func resolve(context: Dictionary) -> Dictionary:
 		"fizzle_percent": fizzle_percent,
 		# SR9: how much the caster's held Tone took off the applied chance (0 off-tone).
 		"fizzle_tone_relief": fizzle_tone_relief,
+		# Owner item 51 (d): the Hushwarden field's share of the chance and of the Soul paid.
+		"hush_fizzle_tax": hush_fizzle_tax,
+		"hush_soul_tax": hush_soul_paid,
 		"fizzle_resonance": fizzle_resonance,
 		"fizzle_roll": fizzle_roll,
 		"hit": hit,
@@ -598,6 +663,8 @@ static func resolve(context: Dictionary) -> Dictionary:
 		"casting_gate": casting_gate.duplicate(true),
 		"writes": writes,
 		"fizzle_overridden": fizzle_overridden,
+		"rerolled": rerolled,
+		"fading_year": fading_year,
 		"hidden_draw": draw_result,
 		"second_cast": second_cast,
 		"reveal": bool(context.get("reveal", false)),
@@ -739,6 +806,25 @@ static func _deterministic_injury_roll(
 	return rng.randi_range(1, 100)
 
 
+## Nole's Tense: the second roll of a failed `roll` ("hit" or "fizzle"), keyed apart from the
+## first so forecast and commit agree on it.
+static func _deterministic_reroll(
+	context: Dictionary, roll: String, ability_id: String, unit: Dictionary, target: Dictionary
+) -> int:
+	var key := "nole|%s|%d|%d|%s|%s|%s|%s" % [
+		roll,
+		int(context.get("seed", 0)),
+		int(context.get("tick", 0)),
+		str(context.get("battle_id", "")),
+		ability_id,
+		str(unit.get("id", "")),
+		str(target.get("id", "")),
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(_fight_key(context, key))
+	return rng.randi_range(1, 100)
+
+
 static func _deterministic_fizzle_roll(
 	context: Dictionary, ability_id: String, unit: Dictionary, target: Dictionary
 ) -> int:
@@ -828,6 +914,7 @@ static func _fizzle_percent(
 		bool(inputs.get("mastery", false)),
 		str(inputs.get("patron", "")),
 		float(inputs.get("tone_bonus", 0.0)) if with_tone else 0.0,
+		float(inputs.get("ancestry_relief", 0.0)),
 	)
 	service.free()
 	return percent

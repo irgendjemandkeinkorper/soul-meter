@@ -74,8 +74,14 @@ func action_points_for(actor: BattleActor) -> int:
 ## Charge gained per tick. Deterministic — no RNG anywhere in the CT path, which is what makes
 ## replay and the forecast the same code path.
 func charge_speed_for(actor: BattleActor) -> int:
+	return charge_speed_at(actor.attribute_value(charge_speed_attribute))
+
+
+## Charge gained per tick at `value` of `charge_speed_attribute` — chargen and the sheet read the
+## number through here, so the readout and a fight cannot disagree.
+func charge_speed_at(value: int) -> int:
 	var divisor := maxi(1, attribute_points_per_speed)
-	var derived := base_charge_speed + actor.attribute_value(charge_speed_attribute) / divisor
+	var derived := base_charge_speed + value / divisor
 	return clampi(derived, maximum_of(minimum_charge_speed, 1), maximum_charge_speed)
 
 
@@ -89,6 +95,24 @@ func charge_cost_for(action: CombatAction) -> int:
 		return move_ct_cost
 	var converted := action.ap_cost * maxi(1, ct_per_ap)
 	return clampi(converted, minimum_action_ct_cost, maximum_action_ct_cost)
+
+
+const DEFAULT_RULES_PATH := "res://data/combat/combat_rules.tres"
+static var _default_rules: CombatRules = null
+
+
+## The shipped ruleset, loaded once, for prices shown outside a fight (chargen, summaries).
+static func default_rules() -> CombatRules:
+	if _default_rules == null:
+		_default_rules = load(DEFAULT_RULES_PATH) as CombatRules
+	return _default_rules
+
+
+## #668: an action's cost outside a fight, as charge time prices it ("30 CT"). Every Chapter One
+## fight runs charge time since #655.
+static func default_ct_text(action: CombatAction) -> String:
+	var rules := default_rules()
+	return "%d CT" % (rules.charge_cost_for(action) if rules != null else 0)
 
 
 static func maximum_of(value: int, floor_value: int) -> int:

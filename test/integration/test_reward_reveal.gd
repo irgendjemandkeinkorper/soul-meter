@@ -43,6 +43,18 @@ func test_reward_reveal_places_every_changed_reward_front_and_center() -> void:
 	assert_int(faction_amount.get_theme_font_size("font_size")).is_equal(DS.FS_600)
 
 
+func test_loading_a_save_drops_the_abandoned_runs_rewards() -> void:
+	var skip_refill: bool = GameFlow._skip_next_breath_refill
+	UIManager._on_quest_rewards_granted(_full_reward_summary())
+	UIManager._on_quest_rewards_granted(_full_reward_summary())
+	GameFlow._on_save_loaded()
+	GameFlow._skip_next_breath_refill = skip_refill
+	assert_bool(UIManager._reward_reveal.visible).override_failure_message(
+		"the abandoned run's reward covered the loaded game"
+	).is_false()
+	assert_array(UIManager._reward_queue).is_empty()
+
+
 func test_reduced_motion_keeps_information_and_focus_without_animation() -> void:
 	var reveal: Node = auto_free((load(REVEAL_PATH) as PackedScene).instantiate())
 	add_child(reveal)
