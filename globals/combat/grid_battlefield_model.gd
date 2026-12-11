@@ -626,7 +626,7 @@ func target_query(actor: BattleActor, target: BattleActor, profile: StringName) 
 				&"position", "Move adjacent to make a melee attack.", {"type": &"adjacency"}
 			)
 		var height_difference := absi(elevation_delta(actor, target))
-		var jump := maxi(actor.attribute_value(&"jump"), 0)
+		var jump := actor.jump()
 		if height_difference > jump:
 			return _blocked(
 				&"blocked_by_elevation",

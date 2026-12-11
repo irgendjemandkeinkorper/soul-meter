@@ -101,6 +101,20 @@ func test_veil_hides_an_ally_and_is_refused_over_exposed() -> void:
 	assert_str(str((refused["veiled"] as Dictionary)["reason"])).is_equal("exposed")
 
 
+## Owner item 63 (a), 2026-12-11: a no-damage card on its own side lands without a roll; the
+## same kind of card on a foe still rolls.
+func test_a_no_damage_card_on_an_ally_lands_without_a_roll() -> void:
+	var battle := _battle({"ally": Vector2i(0, 1), "enemy": Vector2i(3, 1)})
+	var controller: CombatController = battle["controller"]
+	var ally: BattleActor = battle["ally"]
+	var enemy: BattleActor = battle["enemy"]
+	var veil := controller.action_by_id(&"veil")
+	assert_bool(veil.no_damage).is_true()
+
+	assert_bool(bool(controller.forecast_context(ally, ally, veil).get("to_hit_enabled", true))).is_false()
+	assert_bool(bool(controller.forecast_context(ally, enemy, veil).get("to_hit_enabled", false))).is_true()
+
+
 func test_witness_light_exposes_occupants_only_while_inside() -> void:
 	var battle := _battle({"ally": Vector2i(0, 1), "enemy": Vector2i(3, 1)})
 	var controller: CombatController = battle["controller"]

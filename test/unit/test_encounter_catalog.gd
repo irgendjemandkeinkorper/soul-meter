@@ -138,6 +138,19 @@ func test_a_built_enemy_carries_every_dramgid_attribute() -> void:
 	assert_int(actor.attribute_value(&"decorum")).is_equal(1)
 
 
+## Owner item 58, 2026-12-11: the trial enemies' generated blocks are all zero, which is a
+## placeholder, so they keep their authored numbers instead of the curve's 2 HP / 1 attack.
+func test_an_all_zero_attribute_block_keeps_the_authored_numbers() -> void:
+	var warden: BattleActor = EncounterCatalog.make_actors(&"trial-warden")[0]
+	var keeper: BattleActor = EncounterCatalog.make_actors(&"trial-keeper")[0]
+
+	assert_array([warden.max_hp, warden.hp, warden.attack, warden.defense]).is_equal([18, 18, 4, 1])
+	assert_array([keeper.max_hp, keeper.hp, keeper.attack, keeper.defense]).is_equal([22, 22, 5, 2])
+	# A real block still takes the curve.
+	var wight := EncounterCatalog.make_actor(&"bog-wight")
+	assert_int(wight.max_hp).is_equal(EnemyDerived.max_hp(2, 2))
+
+
 ## The two archetypes have to differ, or the block is being defaulted rather than read.
 func test_two_archetypes_carry_different_attribute_blocks() -> void:
 	var wight := EncounterCatalog.make_actor(&"bog-wight")

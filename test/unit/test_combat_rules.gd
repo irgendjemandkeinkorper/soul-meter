@@ -59,3 +59,24 @@ func test_admission_delay_is_authored_below_the_ready_threshold() -> void:
 	assert_int(rules.admission_delay).is_equal(40)
 	assert_int(rules.admission_delay).is_greater(0)
 	assert_int(rules.admission_delay).is_less(TurnScheduler.READY_AT)
+
+
+## Owner item 62 (a), 2026-12-11: the thirteen class commands authored at 1-2 CT (chaining almost
+## free under charge time) take the AP-derived price, inside FR-102a's 30-60 band.
+func test_class_commands_take_the_ap_derived_charge_price() -> void:
+	var rules := load("res://data/combat/combat_rules.tres") as CombatRules
+	var commands: Array[StringName] = [
+		&"record-name", &"spend-scars", &"spend-clarity", &"spend-token", &"file-sentence",
+		&"jam-the-gears", &"bind-hostility", &"reflection", &"debt-of-arms",
+		&"sequenced-verdict", &"cash-in", &"bind-cast", &"sacred-clarity",
+	]
+	var by_id: Dictionary = {}
+	for action: CombatAction in CombatActionCatalog.all():
+		by_id[action.id] = action
+	for command_id: StringName in commands:
+		assert_bool(by_id.has(command_id)).override_failure_message("missing %s" % command_id).is_true()
+		var action := by_id[command_id] as CombatAction
+		assert_int(action.ct_cost).override_failure_message("%s authors a CT price" % command_id).is_equal(-1)
+		assert_int(rules.charge_cost_for(action)).is_between(
+			rules.minimum_action_ct_cost, rules.maximum_action_ct_cost
+		)

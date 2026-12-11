@@ -518,6 +518,12 @@ func _show_target_forecast(action: CombatAction, target: BattleActor) -> void:
 func approach_line(approach: Dictionary, action: CombatAction) -> String:
 	if not bool(approach.get("allowed", false)):
 		return str(approach.get("message", ""))
+	if approach.has("total_ct"):
+		# Owner item 59 (a): under charge time the order is priced in charge.
+		return tr("WALK IN · MOVE %d + %s %d = %d CT") % [
+			int(approach.get("move_ct", 0)), action.display_name.to_upper(),
+			int(approach.get("action_ct", 0)), int(approach.get("total_ct", 0)),
+		]
 	return tr("WALK IN · MOVE %d + %s %d = %d AP") % [
 		int(approach.get("move_ap", 0)), action.display_name.to_upper(),
 		int(approach.get("action_ap", 0)), int(approach.get("total_ap", 0)),

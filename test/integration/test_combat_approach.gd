@@ -143,8 +143,66 @@ func test_hovering_a_far_enemy_quotes_the_walk_and_clicking_it_walks_in_and_stri
 	assert_array(resolved).contains_exactly([&"move", &"strike"])
 
 
-func _battle(width: int) -> Dictionary:
-	var controller := _controller(_grid_model(width))
+## Owner item 59 (a), 2026-12-11: under charge time the walk-in order is one order when the
+## banked charge covers walk plus action. A flat cell costs 20 charge and Strike 30; a ready
+## actor has 100 banked. Enemy (3,0): walk 40 + strike 30 = 70.
+func test_charge_time_walks_in_and_strikes_when_the_bank_covers_both() -> void:
+	var fixture := _battle(4, true)
+	var controller := fixture["controller"] as CombatController
+	var ally := fixture["ally"] as BattleActor
+	var enemy := fixture["enemy"] as BattleActor
+	var strike := controller.action_by_id(&"strike")
+	assert_object(controller.active_actor()).is_same(ally)
+	var banked := int(controller.scheduler.call("charge_of", ally))
+	var strike_ct := controller.rules.charge_cost_for(strike)
+
+	var plan := controller.approach_query(strike, enemy)
+	assert_bool(bool(plan.get("allowed", false))).override_failure_message(str(plan)).is_true()
+	assert_int(int(plan["move_ct"])).is_equal(40)
+	assert_int(int(plan["action_ct"])).is_equal(strike_ct)
+	assert_int(int(plan["remaining_ct"])).is_equal(banked - 40 - strike_ct)
+
+	var resolved: Array[StringName] = []
+	var charge_after_strike: Array[int] = []
+	controller.event_emitted.connect(func(event: CombatEvent) -> void:
+		if event.type == &"action_resolved" and event.actor_id == ally.combat_id:
+			resolved.append(StringName(str(event.data.get("action_id", ""))))
+			if StringName(str(event.data.get("action_id", ""))) == &"strike":
+				charge_after_strike.append(int(controller.scheduler.call("charge_of", ally)))
+	)
+	var result := controller.submit_approach(&"strike", enemy)
+	assert_bool(bool(result.get("allowed", false))).override_failure_message(str(result)).is_true()
+	assert_that(controller.battlefield.cell_of(ally)).is_equal(Vector2i(2, 0))
+	assert_array(resolved).contains_exactly([&"move", &"strike"])
+	# The order spent both prices from the one bank.
+	assert_array(charge_after_strike).contains_exactly([banked - 40 - strike_ct])
+
+
+## The same order the bank cannot cover is refused naming both prices, and nobody moves.
+func test_charge_time_refuses_a_walk_in_the_bank_cannot_cover() -> void:
+	var fixture := _battle(6, true)  # enemy (5,0): walk 80 + strike 30 = 110
+	var controller := fixture["controller"] as CombatController
+	var ally := fixture["ally"] as BattleActor
+	var enemy := fixture["enemy"] as BattleActor
+	var strike := controller.action_by_id(&"strike")
+	var banked := int(controller.scheduler.call("charge_of", ally))
+	var strike_ct := controller.rules.charge_cost_for(strike)
+
+	var plan := controller.approach_query(strike, enemy)
+	assert_str(str(plan.get("blocked_by", ""))).is_equal("approach_ct")
+	assert_str(str(plan.get("message", ""))).is_equal(
+		"Move 80 + Strike %d = %d charge; %d banked." % [strike_ct, 80 + strike_ct, banked]
+	)
+
+	var result := controller.submit_approach(&"strike", enemy)
+	assert_bool(bool(result.get("allowed", true))).is_false()
+	assert_that(controller.battlefield.cell_of(ally)).is_equal(Vector2i(0, 0))
+	assert_int(int(controller.scheduler.call("charge_of", ally))).is_equal(banked)
+	assert_object(controller.active_actor()).is_same(ally)
+
+
+func _battle(width: int, charge_time: bool = false) -> Dictionary:
+	var controller := _controller(_grid_model(width), charge_time)
 	var ally := _actor("Approach Ally")
 	var enemy := _actor("Approach Enemy")
 	var allies: Array[BattleActor] = [ally]
@@ -153,8 +211,9 @@ func _battle(width: int) -> Dictionary:
 	return {"controller": controller, "ally": ally, "enemy": enemy}
 
 
-func _controller(model: GridBattlefieldModel) -> CombatController:
+func _controller(model: GridBattlefieldModel, charge_time: bool = false) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
+	rules.use_charge_time = charge_time
 	var controller := CombatController.new()
 	controller.configure(CombatActionCatalog.all(), model, rules)
 	return controller

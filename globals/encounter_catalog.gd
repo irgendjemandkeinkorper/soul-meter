@@ -177,7 +177,10 @@ static func _actor_from_row(row: Dictionary) -> BattleActor:
 	# A row without one (an authored campaign package) simply has no aimable locations.
 	actor.anatomy = (row.get("anatomy", {}) as Dictionary).duplicate(true)
 	var authored: Dictionary = row.get("attributes", {}) as Dictionary
-	if authored.is_empty():
+	# Owner item 58, 2026-12-11: an all-zero block is a generated placeholder, not an authored
+	# one (the Trial Warden and Keeper), so the row keeps its authored 18/4/1 and 22/5/2 instead
+	# of the curve's 2 HP. It counts as unauthored until the owner gives the attribute rows.
+	if authored.is_empty() or _all_zero(authored):
 		actor.attributes[&"alacrity"] = int(row.get("edge", 0))
 	else:
 		for attribute_id: String in DramgidSchema.ATTRIBUTES:
@@ -187,6 +190,13 @@ static func _actor_from_row(row: Dictionary) -> BattleActor:
 		# for edge-only campaign packages, which carry no attributes to derive from.
 		EnemyDerived.derive(actor)
 	return actor
+
+
+static func _all_zero(attributes: Dictionary) -> bool:
+	for value: Variant in attributes.values():
+		if int(value) != 0:
+			return false
+	return true
 
 
 static func make_actors(encounter_id: StringName) -> Array[BattleActor]:

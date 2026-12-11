@@ -1136,9 +1136,10 @@ func test_charged_source_tile_raises_the_forecast_and_matches_resolution_terms()
 	var baseline := Resolution.resolve(local_controller.forecast_context(actor, target, strike))
 	assert_bool(bool(baseline.get("allowed", false))).is_true()
 
-	# Charge the attacker's own tile with the strike's (fallback) element: the
-	# forecast must rise by the tile-charge multiplier, through the same context
-	# terms live resolution uses (source_tile from the actor's cell).
+	# Charge the attacker's own tile with the strike's (fallback) element. The context carries
+	# the same terms live resolution uses (source_tile from the actor's cell). A weapon strike
+	# ignores tile charge (owner item 74 (a), 2026-12-11); an elemental working still rises by
+	# the tile-charge multiplier through those same terms.
 	var actor_cell: Vector2i = (
 		local_controller.battlefield.describe_position(
 			local_controller.battlefield.position_of(actor)
@@ -1150,7 +1151,12 @@ func test_charged_source_tile_raises_the_forecast_and_matches_resolution_terms()
 	var context := local_controller.forecast_context(actor, target, strike)
 	assert_dict(context["source_tile"] as Dictionary).is_equal(source_tile.to_dict())
 	assert_dict(context["weather"] as Dictionary).is_equal(local_controller.weather.to_dict())
-	var charged := Resolution.resolve(context)
+	assert_bool(bool((context["ability"] as Dictionary).get("mundane", false))).is_true()
+	var weapon := Resolution.resolve(context)
+	assert_int(int(weapon["damage"])).is_equal(int(baseline["damage"]))
+	var elemental_context := context.duplicate(true)
+	(elemental_context["ability"] as Dictionary).erase("mundane")
+	var charged := Resolution.resolve(elemental_context)
 	assert_int(int(charged["damage"])).is_greater(int(baseline["damage"]))
 
 

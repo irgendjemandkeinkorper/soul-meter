@@ -209,6 +209,32 @@ func test_to_hit_roll_is_deterministic_and_a_miss_deals_zero_without_detonation(
 			assert_str(str(write.get("operation", ""))).is_not_equal("detonation")
 
 
+## Owner item 74 (a), 2026-12-11: a weapon attack carries the neutral fallback element, which
+## used to detonate a Clash charge on every hit without spending it. Weapon hits ignore tile
+## charge: no source multiplier, no detonation, no residue.
+func test_a_weapon_attack_ignores_tile_charge() -> void:
+	var context := _walkthrough_context()
+	context["ability"]["element_id"] = &"sul"
+	context["ability"]["elements"] = [&"sul"]
+	context["source_tile"]["charge_element_id"] = "sul"
+	context["target_tile"]["charge_element_id"] = "vekh"
+	context["target_tile"]["charge_level"] = 3
+	var elemental: Dictionary = ResolutionScript.resolve(context)
+	var elemental_steps: Array = elemental["breakdown"].map(func(step: Dictionary) -> String: return step["id"])
+	assert_array(elemental_steps).contains(["detonation"])
+
+	context["ability"]["mundane"] = true
+	var weapon: Dictionary = ResolutionScript.resolve(context)
+	var weapon_steps: Array = weapon["breakdown"].map(func(step: Dictionary) -> String: return step["id"])
+	assert_array(weapon_steps).not_contains(["detonation"])
+	for step: Dictionary in weapon["breakdown"]:
+		if step["id"] == "tile_charge":
+			assert_float(float(step["value"])).is_equal(1.0)
+	for write: Dictionary in weapon["writes"]:
+		assert_str(str(write.get("kind", ""))).is_not_equal("tile_state")
+	assert_int(weapon["damage"]).is_less(elemental["damage"])
+
+
 func test_cast_fizzle_is_deterministic_and_still_pays_cost_and_leaves_residue() -> void:
 	var context := _walkthrough_context()
 	context["ability"]["is_spell"] = true
