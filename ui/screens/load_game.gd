@@ -7,7 +7,9 @@ var _status: Label
 
 
 func _build() -> void:
+	_add_opaque_backdrop()
 	var vbox := _make_shell_window("Load Game")
+	_center_column(vbox)
 	var autosave_button := _menu_button(vbox, "Autosave — latest chapter save", _on_load_autosave)
 	autosave_button.name = "LoadAutosaveButton"
 	autosave_button.disabled = not SaveGame.has_save()
@@ -45,6 +47,10 @@ func _slot_label(slot: int) -> String:
 	if not bool(summary.get("exists", false)):
 		return "Slot %d (empty)" % slot
 	var location_id := str(summary.get("location_id", ""))
-	var place := location_id.replace("-", " ").capitalize() if not location_id.is_empty() else "Chapter save"
+	var place := (
+		LocationRegistry.place_name(StringName(location_id))
+		if not location_id.is_empty()
+		else "Chapter save"
+	)
 	var minutes := int(summary.get("elapsed_seconds", 0)) / 60
 	return "Slot %d — %s · %dm" % [slot, place, minutes]

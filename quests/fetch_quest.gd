@@ -27,3 +27,12 @@ func complete(args: Dictionary = {}) -> void:
 	if args.get("grant_default_reward", true) and not reward_faction.is_empty():
 		Reputation.record("player", reward_faction, reward_amount, reward_cause, "field")
 	super.complete(args)
+
+
+## Saves carry progress only; authored fields stay the resource's.
+func serialize() -> Dictionary:
+	return {"objective_completed": objective_completed}
+
+
+func deserialize(data: Dictionary) -> void:
+	objective_completed = bool(data.get("objective_completed", false))

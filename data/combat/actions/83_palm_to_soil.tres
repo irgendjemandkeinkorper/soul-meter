@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"palm-to-soil"
+display_name = "Palm to Soil"
+kind = 5
+verb = 5
+ap_cost = 1
+target_profile = &"self"
+target_side = "enemy"
+player_available = true
+ancestry_signature = &"palm_to_soil"
+description = "Weftkin Signature, once a battle. Every enemy within 6 has its Veil torn and its signature read. Until your next turn, allies within 6 cannot be flanked."

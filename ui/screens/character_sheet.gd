@@ -248,14 +248,31 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 				DramgidSchema.attribute_label(attribute_id),
 				member.attribute_value(StringName(attribute_id)),
 			]
-			cell.tooltip_text = ChargenData.attribute_hint(attribute_id)
+			var value := member.attribute_value(StringName(attribute_id))
+			cell.tooltip_text = "%s\n%s" % [
+				ChargenData.attribute_hint(attribute_id),
+				MeasureEffects.summary(attribute_id, value, member.class_id),
+			]
 			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			attribute_grid.add_child(cell)
 		main_column.add_child(attribute_grid)
+		# Calling and measures S2: the class's measure and what it buys, on the page, not a tooltip.
+		var measure := ClassCatalog.patron_measure(member.class_id)
+		var ladder := "" if measure.is_empty() else MeasureEffects.patron_ladder(
+			member.class_id, member.attribute_value(StringName(measure)))
+		if not ladder.is_empty():
+			var patron_measure := Label.new()
+			patron_measure.name = "PatronMeasure"
+			patron_measure.theme_type_variation = "MutedLabel"
+			patron_measure.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			patron_measure.text = "Patron measure  ·  %s" % ladder
+			main_column.add_child(patron_measure)
 
 	var calling_bits: Array[String] = []
+	var discipline := str(ChargenData.discipline_by_id(member.discipline).get("name", member.discipline))
+	var background := str(ChargenData.background_by_id(member.background).get("name", member.background))
 	for pair: Array in [
-		["Discipline", member.discipline], ["Background", member.background],
+		["Discipline", discipline], ["Background", background],
 		["Flaw", member.flaw], ["Mastery", member.starting_mastery],
 	]:
 		if not str(pair[1]).is_empty():
@@ -268,6 +285,7 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 		calling.theme_type_variation = "MutedLabel"
 		main_column.add_child(calling)
 
+	_render_inheritance(main_column, member)
 	_render_equipped(main_column, member)
 
 	if not member.bio.is_empty():
@@ -285,6 +303,10 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 	quest_button.visible = not QuestRegistry.companion_quest_dialogue_for(member.id).is_empty()
 	quest_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	quest_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if Battle.session_active:
+		quest_button.disabled = true
+		# DRAFT: owner review.
+		quest_button.tooltip_text = "Personal talk waits until the fight ends."
 	quest_button.pressed.connect(_on_quest_button_pressed)
 	main_column.add_child(quest_button)
 
@@ -309,6 +331,32 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 
 	# --- Perks (#285): picks at levels 2 / 4 / 6 ---
 	_render_perks(side_column, member)
+
+
+## Owner item 53: the people's kit (Signature, Blood, Pattern, Kin), and a Vaerin's Shelved
+## Years. Hidden for a member whose people has no ratified kit yet.
+func _render_inheritance(column: VBoxContainer, member: PartyMember) -> void:
+	var lines := AncestryKits.inheritance_lines(member.ancestry_id, member.culture_id)
+	if lines.is_empty():
+		return
+	column.add_child(_section("Inheritance"))
+	var box := VBoxContainer.new()
+	box.name = "Inheritance"
+	box.theme_type_variation = "LedgerColumn"
+	column.add_child(box)
+	for line: Dictionary in lines:
+		var row := Label.new()
+		row.name = "Inheritance_%s" % str(line["part"])
+		row.text = "%s: %s. %s" % [line["part"], line["name"], line["text"]]
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(row)
+	var cap := AncestryKits.year_cap(member)
+	if cap > 0:
+		var years := Label.new()
+		years.name = "ShelvedYears"
+		years.text = "Shelved Years: %d / %d" % [member.shelved_years, cap]
+		years.theme_type_variation = "MutedLabel"
+		box.add_child(years)
 
 
 ## HP and Breath as the field HUD shows them: a meter with its exact numbers beside it.
@@ -488,6 +536,7 @@ func _on_quest_button_pressed() -> void:
 	if dialogue == null:
 		push_error("Companion '%s' could not load dialogue '%s'." % [_selected_member.id, dialogue_path])
 		return
+	GameFlow.leave_menus_for_conversation()
 	DialogueManager.show_dialogue_balloon(dialogue, "start")
 
 

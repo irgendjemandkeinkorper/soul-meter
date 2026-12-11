@@ -85,6 +85,18 @@ func test_free_roam_objective_opens_loamroot() -> void:
 	assert_str(ChapterOneProgress.action_hint()).contains("Explore")
 
 
+## Deep Trial's recap line was the last word forever, though it has no recap screen: free roam's
+## objective and destination never showed again.
+func test_free_roam_returns_after_the_deep_trial() -> void:
+	QuestSystem.completed.add_quest(QuestRegistry.DORTHKOR_ROAD)
+	GameState.set_flag("chapter_one_resolution", "dead-first")
+	GameState.set_flag("chapter_one_free_roam", true)
+	GameState.set_flag("prototype_extended_content", true)
+	GameState.set_flag("deep_trial_resolution", "seal-the-ledge")
+	assert_int(ChapterOneProgress.current_stage()).is_equal(ChapterOneProgress.Stage.FREE_ROAM)
+	assert_str(ChapterOneProgress.destination()).contains("Loamroot Grove")
+
+
 ## New progression tests for the extracted chapter progression contract:
 ## fresh run, Bloodbellow outcomes, Dom rulings, save/load reconstruction, and dormant extended content.
 

@@ -217,6 +217,98 @@ func test_cast_command_is_visible_and_submits_selected_target_through_interface(
 	assert_int(target.hp).is_less(hp_before)
 
 
+## The bar arms Cast by action id alone; the click has to find the one ability it casts.
+func test_a_field_click_casts_the_sole_loadout_ability() -> void:
+	var cast := CombatActionCatalog.by_id(&"cast-seam")
+	assert_object(cast).is_not_null()
+	assert_bool(cast.player_available).is_true()
+	assert_bool(cast.requires_enemy_target()).is_true()
+
+	var rules := load("res://data/combat/combat_rules.tres") as CombatRules
+	var grid := GridBattlefieldModel.new()
+	grid.configure(rules)
+	grid.build_grid(_two_cell_ground())
+	var actor := _cast_actor("Caster", 30, 8)
+	actor.breath = 2
+	var target := _cast_actor("Target", 30, 1)
+	var ability := AbilityDefinition.new()
+	ability.id = "interface-cast"
+	ability.element_id = &"zhur"
+	ability.elements = [&"zhur"]
+	ability.power = 8
+	ability.breath_cost = 1
+	actor.source_member = PartyMember.new()
+	actor.source_member.id = "interface-caster"
+	var tables := TacticalTables.new()
+	tables.abilities[ability.id] = ability
+	var loadout := UnitLoadout.create(actor.source_member.id)
+	loadout.action_ability_ids = PackedStringArray([ability.id])
+	tables.loadouts[loadout.unit_id] = loadout
+	var controller := CombatController.new()
+	controller.configure([cast], grid, rules, null, [ability], tables)
+	controller.start([actor], [target], &"interface-cast")
+	var runner := scene_runner("res://ui/hud/battle_interface.tscn")
+	var interface := runner.scene() as BattleInterface
+	interface.bind_controller(controller)
+	interface.select_pointer_action(&"cast-seam")
+	var hp_before := target.hp
+
+	interface._on_pointer_pressed({"x": 1, "y": 0}, target.combat_id)
+
+	assert_int(target.hp).is_less(hp_before)
+
+
+## FR-102a: the forecast must never lie, and must not show the roll. Soul read 0 only when the
+## spell was going to land, so the number gave the fizzle away and hid the stake.
+func test_the_soul_forecast_is_the_same_whatever_the_fizzle_roll() -> void:
+	var rules := load("res://data/combat/combat_rules.tres") as CombatRules
+	var grid := GridBattlefieldModel.new()
+	grid.configure(rules)
+	grid.build_grid(_two_cell_ground())
+	var actor := _cast_actor("Caster", 30, 8)
+	actor.breath = 2
+	var target := _cast_actor("Target", 30, 1)
+	var stake := 0
+	for element: String in ["zhur", "khor", "khash", "luth", "vekh", "sul", "mozh", "zhem"]:
+		var risk := ElementMatrix.soul_on_failure(&"zhur", element)
+		if risk > stake:
+			stake = risk
+			target.element_id = StringName(element)
+	assert_int(stake).is_greater(0)
+	var ability := AbilityDefinition.new()
+	ability.id = "stake-cast"
+	ability.element_id = &"zhur"
+	ability.elements = [&"zhur"]
+	ability.power = 8
+	ability.breath_cost = 1
+	actor.source_member = PartyMember.new()
+	actor.source_member.id = "stake-caster"
+	var tables := TacticalTables.new()
+	tables.abilities[ability.id] = ability
+	var loadout := UnitLoadout.create(actor.source_member.id)
+	loadout.action_ability_ids = PackedStringArray([ability.id])
+	tables.loadouts[loadout.unit_id] = loadout
+	var cast := CombatActionCatalog.by_id(&"cast-seam")
+	var controller := CombatController.new()
+	controller.configure([cast], grid, rules, null, [ability], tables)
+	controller.start([actor], [target], &"soul-stake")
+	var costs := {}
+	var stakes := {}
+	var outcomes := {}
+	# A fresh fight sits at full accord, where nothing can fizzle.
+	var options := {"ability_id": ability.id, "fizzle": {"harmonic_accord": 40.0}}
+	for seed_value in 200:
+		controller.fight_seed = seed_value
+		var forecast := controller.forecast_action(cast, target, options)
+		costs[int(forecast.get("soul_cost", -1))] = true
+		stakes[int(forecast.get("soul_on_fizzle", -1))] = true
+		outcomes[bool(controller.query_action(cast, target, options).get("resolution", {}).get("fizzled", false))] = true
+
+	assert_int(outcomes.size()).override_failure_message("the sweep must see both rolls").is_equal(2)
+	assert_array(costs.keys()).is_equal([0])
+	assert_array(stakes.keys()).is_equal([stake])
+
+
 func test_aim_row_arms_a_location_and_submits_it_through_the_interface() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
 	rules.use_charge_time = false
@@ -399,6 +491,16 @@ func test_cursor_strip_omits_empty_fields_and_reads_at_heading_size() -> void:
 	interface._on_tile_selected(plain)
 	assert_str(interface.cursor_readout.text).is_equal("(33,47) · HEIGHT 0")
 	assert_str(String(interface.cursor_readout.theme_type_variation)).is_equal("HeadingLabel")
+
+
+func test_the_cursor_line_leaves_with_the_fight() -> void:
+	var runner := scene_runner("res://ui/hud/battle_interface.tscn")
+	var interface := runner.scene() as BattleInterface
+	interface._on_tile_selected({"x": 3, "y": 4, "height_delta": 0, "charge_element_id": "", "charge_level": 0, "note": ""})
+	var ended := CombatEvent.new()
+	ended.type = &"battle_finished"
+	interface.consume_event(ended)
+	assert_str(interface.cursor_readout.text).is_empty()
 
 
 func test_the_plate_keeps_tactical_data_behind_breakdown_and_the_cursor_line_starts_empty() -> void:
