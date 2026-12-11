@@ -9,7 +9,6 @@ display_name = "Jam the Gears"
 kind = 5
 verb = 3
 ap_cost = 2
-ct_cost = 2
 soul_cost = 1.0
 target_profile = &"ranged"
 player_available = true
