@@ -78,6 +78,10 @@ enum Verb { MOVE, ATTACK, CAST, ITEM, SPEECH, DEFEND }
 ## Delivery metadata (called-shots task 8): the action needs an intact voice. Element or
 ## spell classification alone never implies this; content authors it explicitly.
 @export var requires_voice: bool = false
+## Ancestry Inheritances (owner item 53): the kit Signature this command is (`AncestryKits`
+## signature id, e.g. &"settle"). Only a combatant of the people that owns it may use it, once
+## a battle; every other combatant's bar hides it. Empty for every other command.
+@export var ancestry_signature: StringName = &""
 
 
 static func make(
@@ -131,12 +135,17 @@ static func from_context_row(row: Dictionary) -> CombatAction:
 
 
 func summary() -> String:
-	var costs: Array[String] = ["%d AP" % ap_cost]
+	var costs: Array[String] = [CombatRules.default_ct_text(self)]
 	if breath_cost > 0:
 		costs.append("%d Breath" % breath_cost)
 	if not is_zero_approx(soul_cost):
 		costs.append("%d Soul" % int(soul_cost))
-	return "%s · %s · %s" % [target_text(), effect_text(), " + ".join(costs)]
+	var parts := PackedStringArray([target_text()])
+	var effect := effect_text()
+	if not effect.is_empty():
+		parts.append(effect)
+	parts.append(" + ".join(costs))
+	return " · ".join(parts)
 
 
 ## Who or what the command is aimed at, in the summary's words ("Enemy target", "Self").
@@ -154,6 +163,8 @@ func target_text() -> String:
 				target = "Encounter"
 	if not class_resource_action.is_empty():
 		target = class_resource_target.capitalize()
+	if not ancestry_signature.is_empty() and target_profile == &"self":
+		target = "Self"
 	if targets_cells():
 		target = GridMetric.step_word().capitalize()
 	elif target_side == "ally":
@@ -173,7 +184,7 @@ func effect_text() -> String:
 		Kind.GUARD:
 			return "Reduces the next hit"
 		Kind.STABILIZE:
-			return "Pulls Balance 30 toward Equilibrium"
+			return _pull_text()
 		Kind.RESOLUTION:
 			return "Ends the encounter"
 		Kind.PASS:
@@ -228,7 +239,11 @@ func balance_effect_summary() -> String:
 		return "+%d Order" % balance_shift
 	if balance_shift < 0:
 		return "%d Chaos" % balance_shift
-	return "Pulls Balance 10 toward Equilibrium"
+	return _pull_text()
+
+
+func _pull_text() -> String:
+	return "Pulls Balance %d toward Equilibrium" % center_pull if center_pull > 0 else ""
 
 
 func requires_enemy_target() -> bool:
@@ -236,6 +251,8 @@ func requires_enemy_target() -> bool:
 		return false
 	if class_resource_action.is_empty() and target_side == "ally":
 		return false
+	if not ancestry_signature.is_empty():
+		return target_side == "enemy" and target_profile != &"self"
 	return kind in [Kind.ATTACK, Kind.DEFINING_STRIKE, Kind.CAST] or (
 		not class_resource_action.is_empty() and class_resource_target == "enemy"
 	)

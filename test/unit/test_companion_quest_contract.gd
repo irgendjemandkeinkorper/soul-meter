@@ -2,6 +2,10 @@ extends GdUnitTestSuite
 ## Canon-review gate coverage for the companion-quest resolver contract.
 ## Dialogue chooses authored outcome data; QuestRegistry owns every mutation.
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 var _original_party: Array[PartyMember]
 var _original_flags: Dictionary
 var _original_renown: Dictionary
@@ -422,3 +426,12 @@ func _branch_cases() -> Array[Dictionary]:
 			"cause": "Told Maura to keep reputation in her judgment",
 		},
 	]
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

@@ -133,6 +133,10 @@ func _find_ground() -> TileMapLayer:
 	var search_root: Node = get_parent()
 	if search_root == null:
 		return null
+	# The trail runs on the grid a fight would use; rooms paint theirs as FieldGround.
+	var field := search_root.find_child("FieldMap", true, false) as FieldMap
+	if field != null:
+		return field.ground()
 	return search_root.find_child("IsometricGround", true, false) as TileMapLayer
 
 

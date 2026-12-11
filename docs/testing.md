@@ -269,6 +269,14 @@ through autoloads were found and closed on 2026-10-21; both are the shape to exp
   A suite that grants quest rewards now calls `UIManager.reset_reward_reveals()` in
   `after_test()`; an input-driven HUD suite calls `UIManager.close_all()` and
   `UIManager.reset_reward_reveals()` in `before_test()`.
+- **Signal connections between autoloads** (found 2026-11-26, #672). `test_interactive_props`
+  disconnected `QuestRegistry` from `GameState.flag_changed` and `inventory_changed` and never
+  reconnected them, so every later suite had a registry that ignored flag and inventory changes:
+  a quest's step never advanced. It went unnoticed from 2026-08-09 until #672's tests relied on
+  the live signal in a suite that runs after it. A suite that disconnects an autoload's
+  handler records whether it was connected and reconnects it in `after_test()`;
+  `test_the_registry_listens_to_flag_and_inventory_changes` fails, naming the cause, if the
+  registry's two connections are missing.
 
 `test_consequence_notices` and `test_field_room`, listed here in September, have not failed in
 recent whole-tree runs. When a suite fails only in the full run, do not relabel it flaky: the
@@ -276,6 +284,21 @@ command tool takes `-a` more than once, so pair each earlier suite of the run or
 in `reports/report_N/results.xml`) with the victim, eight pairs at a time, and the leaker names
 itself; a throwaway suite that prints `get_tree().root`'s children, `gui_get_focus_owner()` and
 the autoload state after the leaker shows what it left behind.
+
+### State-leak report (2026-12-09)
+
+Every gdUnit run prints a `TEST-STATE-LEAK` line for each suite that leaves the shared game state
+changed: GameState's Soul, flags and party ids, and the save dictionaries of Reputation, Renown,
+QuestRegistry and SaveGame's Zhavar ladder. The last line is a count. The hook is
+`test/helpers/state_leak_hook.gd`, registered in `project.godot` under
+`gdunit4/hooks/session_hooks`. It only reports: it never fails a run and never restores anything.
+Each suite is judged against the state it found, so a leak is named once, at the suite that made
+it. Dictionary key order is ignored.
+
+Read the lines after a full run, or after any run whose victim you are hunting; the leaker is
+named outright. The first all-unit run (219 suites, 2026-12-09) named 16 suites. Each value is
+captured as text, because a live dictionary kept for comparison changes along with the game's
+and blames the wrong suite.
 
 ## Manual tests
 

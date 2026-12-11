@@ -180,14 +180,17 @@ dialogue_path = "res://dialogue/iris_illepah.dialogue"
 [node name="LoamrootSprig1" parent="." instance=ExtResource("4_pickup")]
 position = Vector2(1230, 380)
 item_id = "materials/loamroot_sprig"
+completion_flag = "chapter_sprig_one_taken"
 
 [node name="LoamrootSprig2" parent="." instance=ExtResource("4_pickup")]
 position = Vector2(1480, 420)
 item_id = "materials/loamroot_sprig"
+completion_flag = "chapter_sprig_two_taken"
 
 [node name="LoamrootSprig3" parent="." instance=ExtResource("4_pickup")]
 position = Vector2(1350, 620)
 item_id = "materials/loamroot_sprig"
+completion_flag = "chapter_sprig_three_taken"
 
 [node name="BogWight" parent="." instance=ExtResource("12_hostile")]
 position = Vector2(650, 750)

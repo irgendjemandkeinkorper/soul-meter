@@ -68,6 +68,8 @@ func refresh() -> void:
 	for index: int in range(order.size(), markers_now.size()):
 		markers.remove_child(markers_now[index])
 		markers_now[index].queue_free()
+	# The CT forecast repeats a fighter once per coming turn: only the first is the one being taken.
+	var active_shown := false
 	for index: int in order.size():
 		var entry: Dictionary = order[index]
 		var actor := entry.get("actor") as BattleActor
@@ -100,7 +102,8 @@ func refresh() -> void:
 		var intent: Dictionary = entry.get("intent", {})
 		if not intent.is_empty():
 			status += "\n" + intent_line(intent)
-		var active := _entry_is_active(entry, actor)
+		var active := not active_shown and _entry_is_active(entry, actor)
+		active_shown = active_shown or active
 		marker.theme_type_variation = "HudTurnMarkerActive" if active else "HudTurnMarker"
 		var name_label := marker_name_label(index)
 		name_label.text = display_name

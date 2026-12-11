@@ -10,6 +10,8 @@ var _original_party: Array[PartyMember]
 var _original_flags: Dictionary
 var _original_custom_recruits: Array[PartyMember]
 var _original_skills: Dictionary
+## ACCEPT writes the hero's Kin priors (owner item 53) into the live ledger; restored after.
+var _original_reputation: Dictionary
 
 
 func before_test() -> void:
@@ -17,6 +19,7 @@ func before_test() -> void:
 	_original_flags = GameState.flags.duplicate(true)
 	_original_custom_recruits = GameState.custom_recruits.duplicate()
 	_original_skills = GameState.skills.duplicate(true)
+	_original_reputation = Reputation.to_dict()
 
 
 func after_test() -> void:
@@ -24,6 +27,7 @@ func after_test() -> void:
 	GameState.flags = _original_flags
 	GameState.custom_recruits = _original_custom_recruits
 	GameState.skills = _original_skills
+	Reputation.from_dict(_original_reputation)
 	UIManager.close_all()
 
 
@@ -145,6 +149,41 @@ func test_ability_tiles_come_from_the_kit_preview_and_show_their_card() -> void:
 	screen.queue_free()
 
 
+## The entry column's "In a fight" row (chargen plan, deferred until #556): the bar the
+## battle slots for this entry, following the class and keeping inside the column at 1080p.
+func test_the_entry_shows_the_fight_hotbar_and_it_follows_the_class() -> void:
+	var size_before := get_tree().root.size
+	get_tree().root.size = Vector2i(1920, 1080)
+	var runner := scene_runner("res://ui/screens/character_creation.tscn")
+	await runner.simulate_frames(2)
+	var screen := runner.scene() as CharacterCreationScreen
+	screen.select_discipline("thamshaper")
+	var frame := Rect2(Vector2.ZERO, Vector2(1920, 1080))
+	var seen: Dictionary = {}
+	for class_id: String in ["ironbrand", "lensbearer"]:
+		screen.select_class(class_id)
+		await runner.simulate_frames(2)
+		var expected: Array[StringName] = []
+		for action: CombatAction in KitPreview.hotbar(screen.build.scratch_member()):
+			expected.append(action.id)
+		var ids := screen.fight_hotbar_ids()
+		assert_array(ids).override_failure_message(class_id).is_equal(expected)
+		assert_int(ids.size()).is_equal(HotbarFill.SIZE)
+		assert_str(String(ids[0])).is_equal("strike")
+		seen[class_id] = ids
+		var row := screen.find_child("FightHotbar", true, false) as Control
+		var column := screen.find_child("EntryColumn", true, false) as Control
+		assert_bool(frame.encloses(row.get_global_rect())).override_failure_message("row off screen").is_true()
+		assert_float(row.get_global_rect().end.y).is_less_equal(column.get_global_rect().end.y)
+	assert_array(seen.values()[0]).is_not_equal(seen.values()[1])
+
+	var slot := screen.find_child("Slot_1", true, false) as Button
+	slot.mouse_entered.emit()
+	assert_str(str(screen.ability_card_text()["title"])).is_equal("Strike")
+	slot.mouse_exited.emit()
+	get_tree().root.size = size_before
+
+
 func test_every_class_fits_its_tiles_inside_the_1080p_tab_panel() -> void:
 	var size_before := get_tree().root.size
 	get_tree().root.size = Vector2i(1920, 1080)
@@ -166,6 +205,26 @@ func test_every_class_fits_its_tiles_inside_the_1080p_tab_panel() -> void:
 		var button := screen.find_child(name, true, false) as Control
 		assert_bool(frame.encloses(button.get_global_rect())).override_failure_message(name).is_true()
 	get_tree().root.size = size_before
+
+
+func test_measures_show_live_numbers_and_the_class_names_its_measure() -> void:
+	var screen := await _open_screen()
+	screen.select_class("lensbearer")
+	_reset_measures(screen)
+	screen.set_attribute("grit", 3)
+	screen.set_attribute("reason", 4)
+	var grit_now := screen.find_child("Effects_grit", true, false).get_node("Now") as Label
+	var grit_next := screen.find_child("Effects_grit", true, false).get_node("Next") as Label
+	assert_str(grit_now.text).contains("HP %d" % DramgidDerived.max_hp(3))
+	assert_str(grit_next.text).contains("HP %d" % DramgidDerived.max_hp(4))
+	var reason_now := screen.find_child("Effects_reason", true, false).get_node("Now") as Label
+	assert_str(reason_now.text).contains("Lensbearer: 4 Clarity each battle")
+	assert_str((screen.find_child("PatronMeasureHeading", true, false) as Label).text).contains("REASON")
+	assert_str((screen.find_child("PatronMeasure", true, false) as Label).text).contains("Reason 4 now: 4 Clarity")
+	screen.set_attribute("reason", 5)
+	assert_str((screen.find_child("PatronMeasure", true, false) as Label).text).contains("Reason 5 now: 5 Clarity")
+	assert_str(screen._vitals_lbl.text).contains("SPEED %d" % MeasureEffects.turn_speed(5))
+	screen.queue_free()
 
 
 func test_player_chargen_boots_from_main_menu_and_writes_every_field() -> void:
@@ -349,6 +408,46 @@ func test_randomize_during_an_attribute_animation_keeps_the_rolled_readout() -> 
 		assert_float(bar.value).is_equal(float(screen.build.attributes[attribute_id]))
 
 
+func test_a_vael_or_kes_reth_picks_a_culture_and_the_plate_shows_its_inheritance() -> void:
+	var screen := await _open_screen()
+	screen.go_to_tab(&"origin")
+	var row := screen.find_child("CultureRow", true, false) as Container
+	screen.select_ancestry("kaan")
+	assert_bool(row.visible).is_false()
+	assert_str(screen.build.culture_id).is_empty()
+	assert_str("\n".join(screen.inheritance_text())).contains("Signature: Settle.")
+
+	screen.select_ancestry("kes-reth")
+	assert_bool(row.visible).is_true()
+	var shown := PackedStringArray()
+	for chip: Button in row.get_children():
+		if chip.visible:
+			shown.append(chip.text)
+	assert_array(Array(shown)).contains_exactly(["Mirror-Veil", "Ash-Bound"])
+	assert_str(screen.build.culture_id).is_equal("mirror-veil")
+	assert_bool((screen.find_child("Culture_mirror-veil", true, false) as Button).button_pressed).is_true()
+	assert_str("\n".join(screen.inheritance_text())).contains("Signature: Mirrored Scars.")
+
+	(screen.find_child("Culture_ash-bound", true, false) as Button).pressed.emit()
+	assert_str(screen.build.culture_id).is_equal("ash-bound")
+	assert_bool((screen.find_child("Culture_mirror-veil", true, false) as Button).button_pressed).is_false()
+	var text := "\n".join(screen.inheritance_text())
+	assert_str(text).contains("Signature: Cinder-Ink.")
+	assert_str(text).contains("Blood: Undertone. Starts Trained.")
+	assert_str(text).contains("Kin: +10 Ledger Party, −10 the Restoration.")
+	assert_str(screen._identity_lbl.text).contains("Ash-Bound Kes'reth")
+	assert_bool(screen.select_culture("keepers")).is_false()
+	assert_str(screen.build.culture_id).is_equal("ash-bound")
+
+	screen.select_ancestry("vael")
+	assert_str(screen.build.culture_id).is_equal("keepers")
+	(screen.find_child("Culture_marchers", true, false) as Button).pressed.emit()
+	text = "\n".join(screen.inheritance_text())
+	assert_str(text).contains("Kin: +10 Solar Legature.")
+	assert_str(text).contains("Blood: +1 skill point. At creation.")
+	screen.queue_free()
+
+
 func _open_screen() -> CharacterCreationScreen:
 	var screen: CharacterCreationScreen = load("res://ui/screens/character_creation.tscn").instantiate()
 	add_child(screen)
@@ -435,3 +534,17 @@ func _find_button_with_text(node: Node, text: String) -> Button:
 		if found != null:
 			return found
 	return null
+
+
+func test_suggest_spreads_the_measures_the_way_the_class_leans() -> void:
+	var screen := await _open_screen()
+	screen.select_class("stormbearer")
+	_reset_measures(screen)
+	var button := screen.find_child("SuggestMeasuresButton", true, false) as Button
+	assert_str(button.text).is_equal("SUGGEST FOR STORMBEARER")
+	button.pressed.emit()
+	assert_int(int(screen.build.attributes["intuition"])).is_equal(DramgidSchema.ATTRIBUTE_CAP)
+	assert_int(screen.build.remaining_attribute_points()).is_equal(0)
+	var now := screen.find_child("Effects_intuition", true, false).get_node("Now") as Label
+	assert_str(now.text).contains("Stormbearer: Storm rows deal")
+	screen.queue_free()

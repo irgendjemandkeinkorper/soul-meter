@@ -181,6 +181,36 @@ func test_a_better_negotiator_is_never_charged_more() -> void:
 		previous = current
 
 
+## One counter must never pay more for a thing than it charges for it, and Sway still never
+## costs the negotiator in either direction.
+func test_no_vendor_buys_back_above_its_own_price() -> void:
+	var printing := PackedStringArray()
+	var backwards := PackedStringArray()
+	for row: Dictionary in VendorData.all_vendors():
+		var vendor_id := str(row["id"])
+		var bands: Array = (row.get("band_price_modifiers", {}) as Dictionary).keys()
+		if bands.is_empty():
+			bands = ["neutral"]
+		for band: String in bands:
+			for stock: Dictionary in row.get("stock", []):
+				var item_id := str(stock.get("item_id", ""))
+				var last_buy := 1 << 30
+				var last_sell := 0
+				for step in 96:
+					var ratio := float(step) / 95.0
+					var buy := VendorData.price_for(vendor_id, item_id, true, StringName(band), ratio)
+					var sell := VendorData.price_for(vendor_id, item_id, false, StringName(band), ratio)
+					var where := "%s %s %s %.2f: buy %d sell %d" % [vendor_id, band, item_id, ratio, buy, sell]
+					if buy > 0 and sell > buy:
+						printing.append(where)
+					if buy > last_buy or sell < last_sell:
+						backwards.append(where)
+					last_buy = buy
+					last_sell = sell
+	assert_int(printing.size()).override_failure_message("\n".join(printing.slice(0, 6))).is_equal(0)
+	assert_int(backwards.size()).override_failure_message("\n".join(backwards.slice(0, 6))).is_equal(0)
+
+
 func test_the_barter_ratio_clamps_outside_zero_to_one() -> void:
 	assert_float(VendorData.barter_multiplier(true, 4.0)).is_equal(
 		VendorData.barter_multiplier(true, 1.0)

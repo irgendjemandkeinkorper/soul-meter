@@ -131,7 +131,9 @@ func _on_loot_panel_dismissed(_remaining: Array[Dictionary]) -> void:
 func _refresh_prompt() -> void:
 	if _prompt == null:
 		return
-	if not _is_unlocked():
+	if _skill_lock_is_live():
+		super._refresh_prompt()
+	elif not _is_unlocked():
 		_prompt.text = "LOCKED — " + tr(locked_message)
 	elif not container_id.is_empty() and GameState.loot_container_contents(container_id).is_empty():
 		_prompt.text = "E — EMPTY"

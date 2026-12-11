@@ -1,5 +1,9 @@
 extends GdUnitTestSuite
 
+const SharedStateSnapshot := preload("res://test/helpers/shared_state_snapshot.gd")
+## Leak report 2026-12-09: the shared state this suite found, put back when it ends.
+var _shared_state_at_start: Dictionary = {}
+
 const ROSTER_PATH := "res://data/generated/dom_npc_roster.json"
 const DIALOGUE_PATH := "res://dialogue/dom_side_quests.dialogue"
 const REGISTRY_PATH := "res://globals/quest_registry.gd"
@@ -314,3 +318,12 @@ func _conditions(source: String) -> Array[String]:
 	for result: RegExMatch in regex.search_all(source):
 		conditions.append(result.get_string())
 	return conditions
+
+
+
+func before() -> void:
+	_shared_state_at_start = SharedStateSnapshot.capture()
+
+
+func after() -> void:
+	SharedStateSnapshot.restore(_shared_state_at_start)

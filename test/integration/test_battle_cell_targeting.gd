@@ -75,6 +75,55 @@ func test_douse_can_be_aimed_at_an_ally_by_pointer() -> void:
 	assert_bool(FireField.is_soaked(ally)).is_true()
 
 
+## The card says "Choose at commit": both halves are on the aim row before the cell lands.
+func test_turning_tide_commits_the_mode_chosen_on_the_row() -> void:
+	var runner := scene_runner("res://ui/hud/battle_interface.tscn")
+	var interface := runner.scene() as BattleInterface
+	var fixture := _bind_controller(interface, _grid_model(5, 3))
+	var controller := fixture["controller"] as CombatController
+	var ally := fixture["ally"] as BattleActor
+	interface.select_pointer_action(&"turning-tide")
+	await runner.simulate_frames(3)
+	_silence_root_controls(interface)
+	var panel := interface.act_target_panel
+	assert_bool(panel.aim_row.is_visible_in_tree()).override_failure_message(
+		"Turning Tide offers no mode to choose"
+	).is_true()
+	var quench := panel.aim_button(&"B")
+	assert_object(quench).is_not_null()
+	if quench == null:
+		return
+	assert_str(panel.aim_button(&"A").text).starts_with("[")
+	quench.pressed.emit()
+	assert_str(quench.text).starts_with("[")
+	var point := _stage_point(interface, controller.battlefield.cell_of(ally) as Vector2i)
+	_push_hover(interface, point)
+	await runner.simulate_frames(1)
+	assert_bool(panel.aim_row.visible).is_true()
+	# Nobody here can take Breath, so mode A would be refused before payment.
+	var breath_before := ally.breath
+	_push_click(interface, point)
+	await runner.simulate_frames(2)
+	assert_int(ally.breath).is_less(breath_before)
+	assert_bool(FireField.is_soaked(ally)).is_true()
+
+
+func test_selecting_another_command_drops_the_tide_choice() -> void:
+	var runner := scene_runner("res://ui/hud/battle_interface.tscn")
+	var interface := runner.scene() as BattleInterface
+	_bind_controller(interface, _grid_model(5, 3))
+	interface.select_pointer_action(&"turning-tide")
+	var quench := interface.act_target_panel.aim_button(&"B")
+	assert_object(quench).is_not_null()
+	if quench == null:
+		return
+	quench.pressed.emit()
+	interface.select_pointer_action(&"firebreak")
+	assert_bool(interface.act_target_panel.aim_row.visible).is_false()
+	interface.select_pointer_action(&"turning-tide")
+	assert_str(interface.act_target_panel.aim_button(&"A").text).starts_with("[")
+
+
 func _stage_point(interface: BattleInterface, cell: Vector2i) -> Vector2:
 	return interface.stage.global_position + interface.stage.cell_center(cell)
 

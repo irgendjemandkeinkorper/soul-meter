@@ -1,4 +1,4 @@
-[gd_scene load_steps=32 format=3]
+[gd_scene load_steps=33 format=3]
 
 [ext_resource type="Script" path="res://world/chapter_location.gd" id="1_location"]
 [ext_resource type="PackedScene" path="res://actors/player/player.tscn" id="2_player"]
@@ -21,6 +21,7 @@
 [ext_resource type="Script" path="res://world/isometric_blockout.gd" id="19_iso"]
 [ext_resource type="TileSet" path="res://world/nav/blocking_tiles.tres" id="20_blocking_tiles"]
 [ext_resource type="Script" path="res://world/nav/combat_terrain_layer.gd" id="21_terrain"]
+[ext_resource type="PackedScene" path="res://actors/party_followers/party_followers.tscn" id="91_followers"]
 
 [sub_resource type="RectangleShape2D" id="shape_h"]
 size = Vector2(1800, 40)
@@ -379,6 +380,8 @@ shape = SubResource("shape_v")
 position = Vector2(180, 450)
 camera_bounds = Rect2i(0, 0, 1800, 900)
 
+[node name="PartyFollowers" parent="." instance=ExtResource("91_followers")]
+
 [node name="FieldHUD" parent="." instance=ExtResource("3_hud")]
 
 [node name="CleanedGuard" parent="." instance=ExtResource("4_hostile")]
@@ -386,10 +389,17 @@ position = Vector2(1050, 450)
 unit_id = &"cleaned-jawbrace-guard"
 group_id = &"jawbrace-empty-post"
 
+[node name="SpawnDefault" type="Marker2D" parent="."]
+position = Vector2(180, 450)
+
+[node name="SpawnFromDom" type="Marker2D" parent="."]
+position = Vector2(180, 450)
+
 [node name="ReturnToDom" parent="." instance=ExtResource("5_exit")]
 position = Vector2(70, 450)
 target_scene = "res://world/starting_town.tscn"
 label_text = "RETURN TO DOM"
+spawn_id = &"from_wound_lip"
 
 [node name="LedgeCache" parent="." instance=ExtResource("6_chest")]
 position = Vector2(650, 530)
