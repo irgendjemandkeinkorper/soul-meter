@@ -1495,13 +1495,87 @@ static func _cheaper_approach(current: Dictionary, entry: Dictionary) -> Diction
 	return entry if String(entry["destination"]) < String(current["destination"]) else current
 
 
+## Owner item 59 (a), 2026-12-11: the walk-in order under charge time. One order when the
+## banked charge covers walk plus action; otherwise a refusal naming both prices. Only the
+## player's side asks (`approach_query`); the planner keeps `approach_plan`'s stance.
+## Returns {} like `approach_plan`, or `{allowed: true, destination, cell, path_cells, move_ct,
+## action_ct, total_ct, remaining_ct, charge}`; or blocked_by `approach_ct` with those prices.
+func approach_plan_ct(
+	actor: BattleActor, action: CombatAction, target: BattleActor, options: Dictionary = {}
+) -> Dictionary:
+	if actor == null or action == null or target == null or battlefield == null or rules == null:
+		return {}
+	if not bool(battlefield.capabilities().get("cells", false)):
+		return {}
+	if action.kind == CombatAction.Kind.MOVE or action.targets_cells() or target == actor:
+		return {}
+	var direct := query_action_for(actor, action, target, options)
+	if bool(direct.get("allowed", false)):
+		return {}
+	if not _APPROACHABLE_REFUSALS.has(StringName(str(direct.get("blocked_by", "")))):
+		return {}
+	var action_ct := rules.charge_cost_for(
+		CalledShot.priced_action(action, StringName(str(options.get("aim_location", ""))))
+	)
+	var banked := int(scheduler.call("charge_of", actor)) if scheduler.has_method("charge_of") else 0
+	var rows := _reachable_for(actor, _move_budget(actor))
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a.get("ct_cost", 0)) != int(b.get("ct_cost", 0)):
+			return int(a.get("ct_cost", 0)) < int(b.get("ct_cost", 0))
+		var a_len := (a.get("path_cells", []) as Array).size()
+		var b_len := (b.get("path_cells", []) as Array).size()
+		if a_len != b_len:
+			return a_len < b_len
+		return String(a["destination"]) < String(b["destination"])
+	)
+	for row: Dictionary in rows:
+		var described: Dictionary = battlefield.describe_position(StringName(row["destination"]))
+		if not described.has("cell"):
+			continue
+		var cell: Vector2i = described["cell"]
+		battlefield.probe_cell(actor, cell)
+		var gate := query_action_for(actor, action, target, options)
+		battlefield.clear_probe(actor)
+		if not bool(gate.get("allowed", false)):
+			continue
+		# The cheapest stand that allows the action: every later one costs as much or more.
+		var move_ct := int(row.get("ct_cost", 0))
+		var entry := {
+			"destination": row["destination"], "cell": {"x": cell.x, "y": cell.y},
+			"path_cells": row.get("path_cells", []), "move_ct": move_ct, "action_ct": action_ct,
+			"total_ct": move_ct + action_ct, "charge": banked,
+		}
+		if move_ct + action_ct <= banked:
+			entry["remaining_ct"] = banked - move_ct - action_ct
+			entry["needs_move"] = true
+			return _allowed(entry)
+		var refusal := _blocked(
+			&"approach_ct",
+			"Move %d + %s %d = %d charge; %d banked." % [
+				move_ct, action.display_name, action_ct, move_ct + action_ct, banked,
+			],
+			{"type": &"ct", "required": move_ct + action_ct, "available": banked},
+		)
+		refusal.merge(entry)
+		return refusal
+	if StringName(str(direct.get("blocked_by", ""))) in [&"position", &"blocked_by_range"]:
+		return _blocked(
+			&"approach_out_of_reach", "%s is out of reach this turn." % target.display_name, {"type": &"reach"},
+		)
+	return {}
+
+
 ## The player's side of approach_plan: the active party member, on its turn, with the forecast
 ## it would see from the destination (`forecast` and `context`, for the hover quote).
 func approach_query(action: CombatAction, target: BattleActor, options: Dictionary = {}) -> Dictionary:
 	var actor := active_actor()
 	if state != State.ALLY_TURN or actor == null:
 		return {}
-	var plan := approach_plan(actor, action, target, options)
+	var plan := (
+		approach_plan_ct(actor, action, target, options)
+		if rules != null and rules.use_charge_time
+		else approach_plan(actor, action, target, options)
+	)
 	if not bool(plan.get("allowed", false)):
 		return plan
 	var cell := Vector2i(int(plan["cell"]["x"]), int(plan["cell"]["y"]))
@@ -1525,16 +1599,36 @@ func submit_approach(action_id: StringName, target: BattleActor, options: Dictio
 		last_refusal = plan.duplicate(true)
 		_emit_event(&"action_refused", actor, target, {"action_id": action_id, "reason": plan})
 		return plan
+	# Owner item 59 (a): under charge time the walk takes the unit under READY_AT, so the
+	# scheduler holds its turn for the action the plan has already priced.
+	var holds := plan.has("total_ct") and scheduler.has_method("hold_turn")
+	if holds:
+		scheduler.call("hold_turn", actor)
 	var moved := submit_action(ACTION_MOVE, null, {"destination": plan["destination"]})
 	if not bool(moved.get("allowed", false)):
+		_release_turn_hold(actor, holds)
 		return moved
 	if state != State.ALLY_TURN or active_actor() != actor or not actor.is_alive():
+		_release_turn_hold(actor, holds)
 		return _blocked(
 			&"approach_interrupted",
 			"%s's walk ended before %s." % [actor.display_name, action.display_name],
 			{"type": &"turn"},
 		)
-	return submit_action(action_id, target, options)
+	var acted := submit_action(action_id, target, options)
+	if not bool(acted.get("allowed", false)):
+		_release_turn_hold(actor, holds)
+	return acted
+
+
+## A walk-in hold the action did not spend ends here; when the walk alone left the unit under
+## READY_AT the turn passes on, as after any walk that spent the turn.
+func _release_turn_hold(actor: BattleActor, holds: bool) -> void:
+	if not holds:
+		return
+	scheduler.call("release_hold", actor)
+	if state == State.ALLY_TURN and not bool(scheduler.can_act(actor).get("allowed", false)):
+		_drive_scheduler()
 
 
 func _turn_order_snapshot() -> Array[Dictionary]:
@@ -2455,7 +2549,7 @@ func _best_enemy_position(actor: BattleActor, target: BattleActor) -> StringName
 	var target_cell: Vector2i = target_position["cell"]
 	var enemy_action := action_by_id(&"enemy-strike")
 	var melee := enemy_action != null and enemy_action.target_profile == &"melee"
-	var jump := maxi(actor.attribute_value(&"jump"), 0)
+	var jump := actor.jump()
 	var held := battlefield.position_of(actor)
 	var held_at: Dictionary = battlefield.describe_position(held)
 	var held_distance := -1
@@ -3715,6 +3809,9 @@ func forecast_context(
 		ability_context["breath_cost"] = action.breath_cost
 	if action.no_damage:
 		ability_context["no_damage"] = true
+	if not ability_context.has("is_spell") and String(action.element_id).is_empty():
+		# Owner item 74 (a): a weapon attack ignores tile charge; see `Resolution.resolve`.
+		ability_context["mundane"] = true
 	# A weapon attack is the branch whose power is the actor's attack: no spell, no cast.
 	var weapon_terms := arms_terms(actor, skill_check_service) if not ability_context.has("is_spell") else {}
 	if ability_context.has("is_spell"):
@@ -3764,7 +3861,12 @@ func forecast_context(
 		"facing": positional_context.get("facing", {}),
 		"height_advantage_steps": int(positional_context.get("height_advantage_steps", 0)),
 		"hush_tax": (positional_context.get("hush_tax", {}) as Dictionary).duplicate(),
-		"to_hit_enabled": not positional_context.is_empty(),
+		# Owner item 63 (a), 2026-12-11: a no-damage card on its own side (Friendly Veil) lands
+		# without a roll; an ally cannot dodge help.
+		"to_hit_enabled": (
+			not positional_context.is_empty()
+			and not (action.no_damage and actor.side == target.side)
+		),
 		# Only the player's side spends the Gauge; a class-kit enemy has none, so it cannot
 		# overreach past its Breath.
 		"soul_meter": _soul_meter() if _pays_soul(actor) else 0.0,

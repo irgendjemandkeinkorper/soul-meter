@@ -155,6 +155,18 @@ func attribute_value(attribute_id: StringName) -> int:
 	return 0
 
 
+## Owner item 57, 2026-12-11: the height step a fighter can strike across in melee. With no
+## authored `jump` it is DEFAULT_JUMP, so a one-step rock no longer blocks every blow; an
+## authored value (0 included) still wins. Vex's unit row authors 1, the same as the default.
+const DEFAULT_JUMP := 1
+
+
+func jump() -> int:
+	if attributes.has("jump") or attributes.has(&"jump"):
+		return maxi(attribute_value(&"jump"), 0)
+	return DEFAULT_JUMP
+
+
 func effective_attack() -> int:
 	return maxi(0, attack + int(defining_effects.get("attack_delta", 0)))
 

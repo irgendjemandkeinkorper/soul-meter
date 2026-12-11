@@ -281,6 +281,36 @@ func test_target_query_melee_refuses_height_beyond_jump() -> void:
 	assert_str(String(result.get("blocked_by", &""))).is_equal("blocked_by_elevation")
 
 
+## Owner item 57, 2026-12-11: with no authored jump a fighter strikes across one height
+## step, and not two.
+func test_target_query_melee_crosses_one_step_by_default() -> void:
+	var model := _model(2, 1)
+	model.set_elevation(Vector2i(1, 0), 1)
+	var ally := _actor("ally")
+	var enemy := _actor("enemy")
+	var allies: Array[BattleActor] = [ally]
+	var enemies: Array[BattleActor] = [enemy]
+	model.setup(allies, enemies)
+
+	assert_int(ally.jump()).is_equal(BattleActor.DEFAULT_JUMP)
+	assert_bool(model.target_query(ally, enemy, &"melee").get("allowed", false)).is_true()
+
+	model.set_elevation(Vector2i(1, 0), 2)
+	assert_str(String(model.target_query(ally, enemy, &"melee").get("blocked_by", &""))).is_equal(
+		"blocked_by_elevation"
+	)
+
+
+func test_an_authored_jump_overrides_the_default() -> void:
+	var grounded := _actor("grounded")
+	grounded.attributes[&"jump"] = 0
+	var vaulter := _actor("vaulter")
+	vaulter.attributes["jump"] = 3
+
+	assert_int(grounded.jump()).is_equal(0)
+	assert_int(vaulter.jump()).is_equal(3)
+
+
 func test_target_query_ranged_ignores_distance() -> void:
 	var model := _model(6, 1)
 	var ally := _actor("ally")

@@ -189,6 +189,10 @@ static func resolve(context: Dictionary) -> Dictionary:
 
 	var target_element := ElementWheel.normalize(target.get("element_id", ""))
 	var is_spell := bool(ability.get("is_spell", false))
+	# Owner item 74 (a), 2026-12-11: a weapon attack (no spell, no authored element) neither
+	# reads, charges nor detonates tile charge (`docs/ideas/martial-combat-rules.md`). The
+	# controller's neutral element fallback is an implementation detail, not Sul membership.
+	var mundane := bool(ability.get("mundane", false)) and not is_spell
 	# Composition already identifies the damage-bearing components. Utility spells
 	# retain their effects and costs; a mundane weapon is not made harmless by its label.
 	var direct_damage_enabled := (
@@ -288,7 +292,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 	var height_multiplier := float(positioning["height_multiplier"])
 	var facing_multiplier := float(positioning["facing_multiplier"])
 	var hit_bonus := int(positioning["hit_bonus"])
-	var tile_multiplier := source_tile.action_multiplier(element_id)
+	var tile_multiplier := 1.0 if mundane else source_tile.action_multiplier(element_id)
 	var to_hit_enabled := bool(context.get("to_hit_enabled", false))
 	var accuracy := accuracy_breakdown(context)
 	var hit_chance := int(accuracy["hit_chance"])
@@ -386,7 +390,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 	scaled_damage *= tile_multiplier
 
 	var target_strike: Dictionary = {"allowed": true, "bonus_damage": 0}
-	if not fizzled and hit and not target_tile.hush:
+	if not fizzled and hit and not target_tile.hush and not mundane:
 		target_strike = target_tile.strike(element_id)
 		if not bool(target_strike.get("allowed", false)):
 			return _blocked(
@@ -506,7 +510,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 		"delta": hp_after - hp_before,
 	})
 
-	if not source_tile_data.is_empty() and not source_tile.hush:
+	if not source_tile_data.is_empty() and not source_tile.hush and not mundane:
 		var source_before := source_tile_data.duplicate(true)
 		var working_element := (
 			composition.center_element if composition.center_element != &"" else element_id
@@ -525,7 +529,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 		if source_before != source_after:
 			writes.append(_tile_write("residue", source_before, source_after))
 
-	if hit and not target_tile_data.is_empty() and not target_tile.hush:
+	if hit and not target_tile_data.is_empty() and not target_tile.hush and not mundane:
 		var target_after := target_tile.to_dict()
 		if target_tile_data != target_after:
 			writes.append(_tile_write("detonation", target_tile_data, target_after))
