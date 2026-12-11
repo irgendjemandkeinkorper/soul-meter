@@ -1045,6 +1045,11 @@ func available_actions(include_enemy_actions: bool = false) -> Array[CombatActio
 	var result: Array[CombatAction] = (
 		CombatActionCatalog.all() if include_enemy_actions else CombatActionCatalog.player_actions()
 	)
+	if not include_enemy_actions and not objects_present():
+		# Owner item 65 (2026-12-11): a card whose only targets are placed material (Reclaim,
+		# Rot the Brace) is not offered on a battlefield where the map placed none.
+		result = result.filter(func(action: CombatAction) -> bool:
+			return not CombatController.needs_material(action))
 	for row in EncounterCatalog.context_actions(encounter_id):
 		result.append(_context_action(row))
 	for action_id: StringName in _group_context_actions:
@@ -1056,6 +1061,11 @@ func available_actions(include_enemy_actions: bool = false) -> Array[CombatActio
 			speech.player_available = true
 			result.append(speech)
 	return result
+
+
+## True while the live battlefield holds material objects the map placed (owner item 65).
+func objects_present() -> bool:
+	return controller != null and not controller.material.is_empty()
 
 
 func can_use(action: CombatAction) -> bool:
@@ -1143,6 +1153,11 @@ func _availability_options(action: CombatAction) -> Dictionary:
 	if action != null and action.targets_cells():
 		# Cells are picked on the stage after the button arms the pointer.
 		return {"availability_only": true}
+	if CombatController.object_only(action) and controller != null:
+		# Owner item 65: a working or object card is ready while anything on the field can take
+		# it; the stage picks which. With nothing, it stays locked with the card's own reason.
+		var targets := controller.object_targets(current_ally(), action)
+		return {} if targets.is_empty() else (targets[0]["options"] as Dictionary)
 	if action == null or action.kind != CombatAction.Kind.DEFINING_STRIKE:
 		return {}
 	var target := current_target()
