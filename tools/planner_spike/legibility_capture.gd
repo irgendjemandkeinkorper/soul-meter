@@ -3,6 +3,9 @@ extends RefCounted
 ## The existing HUD renders an actual locked strike, followed by an actual Guard submit.
 ## No annotation is added to the game; named facts and rectangles go into the report.
 
+## PROVISIONAL capture-only fight seed under which the revealed strike lands (see `capture`).
+const CAPTURE_FIGHT_SEED := 1
+
 
 func capture(
 	tree: SceneTree, battle: Node, field: Node, hud: Control, planner: RefCounted,
@@ -25,6 +28,10 @@ func capture(
 		member.guarding = false
 		member.max_hp = 100
 		member.hp = 100
+	# Capture-only dice: a missed strike cannot show what Guard does to a landed one, and on
+	# 2026-12-13 the default dice had the 74% strike miss. Set before the intent is locked so the
+	# revealed numbers and the resolution read the same dice.
+	controller.fight_seed = CAPTURE_FIGHT_SEED
 	# A declared capture fixture: place one existing wight adjacent to its real target.
 	# Other 99 hostiles retain their CT seats; no performance samples use this arrangement.
 	var cell: Vector2i = board.cell_of(ally)
@@ -104,20 +111,34 @@ func capture(
 		if outcome.actor_id == ally.combat_id and str(outcome.data.get("action_id", "")) == "guard":
 			trace["guarding"] = ally.guarding
 			trace["guarded_damage"] = controller.forecast_damage_on_hit(controller.forecast_context(enemy, ally, strike), ally)
-		if outcome.actor_id == enemy.combat_id:
+			trace["hp_before_strike"] = ally.hp
+		if outcome.actor_id == enemy.combat_id and not trace.has("enemy_target_id"):
 			trace["enemy_target_id"] = String(outcome.target_id)
 			trace["enemy_action_id"] = str(outcome.data.get("action_id", ""))
+			trace["hp_after_strike"] = ally.hp
+			trace["strike_event"] = {"message": str(outcome.data.get("message", "")),
+				"damage": int(outcome.data.get("damage", 0)), "ct_spent": int(outcome.data.get("ct_spent", 0))}
 	controller.event_emitted.connect(observer)
 	var guard_result := bool(battle.call("use_action", &"guard"))
+	# Since #175 (`dbb5e69a`) the enemy's turn resolves over frames, after `use_action` returns,
+	# so the observer stays connected through the settle that precedes the response capture.
+	for _frame: int in 90:
+		await tree.process_frame
 	controller.event_emitted.disconnect(observer)
+	trace["hp_after_settle"] = ally.hp
+	# #639 showed the forecast alone is not enough: Guard was set and the strike still took 13.
+	# The response counts only when the HP the strike actually removed is the guarded forecast.
+	var applied_damage := -1
+	if trace.has("hp_before_strike") and trace.has("hp_after_strike"):
+		applied_damage = int(trace["hp_before_strike"]) - int(trace["hp_after_strike"])
+	trace["applied_damage"] = applied_damage
 	var response_ok := guard_result and guard_visible and bool(trace.get("guarding", false)) \
 		and int(trace.get("guarded_damage", before_damage)) < before_damage \
+		and applied_damage == int(trace.get("guarded_damage", -2)) \
 		and str(trace.get("enemy_target_id", "")) == String(ally.combat_id)
 	facts.append({"name": "right_response", "answer": "%s uses Guard against the revealed strike" % ally.display_name,
 		"verified": response_ok, "rect": guard_rect, "submit": guard_result,
 		"unguarded_damage_on_hit": before_damage, "trace": trace})
-	for _frame: int in 90:
-		await tree.process_frame
 	var after_saved := await _save(tree, after_path)
 	interface.stage.set_replaying(false)
 	var count := 0
@@ -138,3 +159,4 @@ func _save(tree: SceneTree, path: String) -> bool:
 
 func _rect(value: Rect2) -> Dictionary:
 	return {"x": value.position.x, "y": value.position.y, "width": value.size.x, "height": value.size.y}
+

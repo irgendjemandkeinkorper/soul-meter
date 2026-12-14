@@ -1,6 +1,10 @@
 # P3.1 / #603 planner spike — 2026-11-09
 
 Evidence only. Nothing ships. R10 remains `defer`; ruling 6 is unchanged.
+
+**2026-12-13: the legibility capture passes 3/3 on the cached variant** after the Guard fix
+(#639, PR #702). With owner item 50 (`50: a`), #603's criteria are met. See
+[legibility-2026-12-13/](legibility-2026-12-13/README.md). The 2/3 verdict below is history.
 The official rendered FR-904 reference-hardware gate remains in Phase 6.
 
 **Result remains FAIL under the unchanged #603 rules.** All four variants completed
