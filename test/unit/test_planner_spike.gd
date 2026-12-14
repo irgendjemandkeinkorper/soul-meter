@@ -110,7 +110,6 @@ func test_cached_plans_reuse_work_but_target_death_invalidates_before_decision()
 
 func _controller() -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = true
 	var controller := CombatController.new()
 	var board: BattlefieldModel = load("res://globals/combat/zone_battlefield_model.gd").new()
 	controller.configure(CombatActionCatalog.all(), board, rules)

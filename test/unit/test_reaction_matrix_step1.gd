@@ -74,7 +74,6 @@ func test_burning_timber_loses_three_per_checkpoint_and_douse_wets_it() -> void:
 	_end_round(battle)
 	assert_int(int(controller.material_object("timber")["integrity"])).is_equal(24)
 	# H2: fire on Wet material still lands its direct hit but does not ignite.
-	battle["caster"].action_points = 8
 	var again := controller.submit_action(&"kindle", null, _on("timber", NO_FIZZLE))
 	if bool(again["fizzled"]):
 		return
@@ -102,7 +101,6 @@ func test_collapse_ends_the_fire_and_opens_the_footprint() -> void:
 	assert_bool(_saw(battle, &"object_collapsed")).is_true()
 	assert_bool(bool(battle["grid"].cell_query(Vector2i(2, 1))["passable"])).is_true()
 	# A ruined object is not a new ignition target.
-	battle["caster"].action_points = 8
 	var refused := controller.query_action(controller.action_by_id(&"kindle"), null, _on("timber", NO_FIZZLE))
 	assert_str(String(refused["blocked_by"])).is_equal("no_effect")
 
@@ -151,11 +149,12 @@ func test_sever_ends_the_firebreak_but_the_timber_keeps_burning() -> void:
 	var caster: BattleActor = battle["caster"]
 	var no_line := controller.query_action(controller.action_by_id(&"sever"), null, NO_FIZZLE)
 	assert_str(String(no_line["blocked_by"])).is_equal("no_target")
+	_keep_the_turn(battle)
 	var line := controller.submit_action(&"firebreak", null, _with_cells([[2, 0], [2, 1], [2, 2]], NO_FIZZLE))
 	if bool(line["fizzled"]):
 		return
 	var line_id := int((line["line"] as Dictionary)["id"])
-	caster.action_points = 8
+	assert_object(controller.active_actor()).is_same(caster)
 	var options := {"line_id": line_id}
 	options.merge(NO_FIZZLE)
 	var severed := controller.submit_action(&"sever", null, options)
@@ -175,11 +174,12 @@ func test_sever_is_refused_out_of_reach() -> void:
 	var controller: CombatController = battle["controller"]
 	var caster: BattleActor = battle["caster"]
 	assert_bool(battle["grid"].displace(caster, Vector2i(1, 1))["allowed"]).is_true()
+	_keep_the_turn(battle)
 	var line := controller.submit_action(&"firebreak", null, _with_cells([[5, 0], [5, 1], [5, 2]], NO_FIZZLE))
 	assert_bool(line["allowed"]).is_true()
 	if bool(line["fizzled"]):
 		return
-	caster.action_points = 8
+	assert_object(controller.active_actor()).is_same(caster)
 	var options := {"line_id": int((line["line"] as Dictionary)["id"])}
 	assert_bool(controller.query_action(controller.action_by_id(&"sever"), null, options)["allowed"]).is_true()
 	assert_bool(battle["grid"].displace(caster, Vector2i(0, 1))["allowed"]).is_true()
@@ -195,10 +195,11 @@ func test_sever_lists_the_firebreak_and_finds_it_under_its_cells() -> void:
 	var caster: BattleActor = battle["caster"]
 	var sever := controller.action_by_id(&"sever")
 	assert_array(controller.object_targets(caster, sever)).is_empty()
+	_keep_the_turn(battle)
 	var line := controller.submit_action(&"firebreak", null, _with_cells([[2, 0], [2, 1], [2, 2]], NO_FIZZLE))
 	if bool(line["fizzled"]):
 		return
-	caster.action_points = 8
+	assert_object(controller.active_actor()).is_same(caster)
 	var line_id := int((line["line"] as Dictionary)["id"])
 	var targets := controller.object_targets(caster, sever)
 	assert_int(targets.size()).is_equal(1)
@@ -259,15 +260,17 @@ func test_reclaim_rejects_burning_material_and_takes_ruined_material_once() -> v
 	caster.breath = 20
 	var intact := controller.query_action(controller.action_by_id(&"reclaim"), null, _on("timber", NO_FIZZLE))
 	assert_str(String(intact["blocked_by"])).is_equal("not_a_source")
+	_keep_the_turn(battle)
 	if not _kindle(battle, "timber"):
 		return
-	caster.action_points = 8
+	assert_object(controller.active_actor()).is_same(caster)
 	var burning := controller.query_action(controller.action_by_id(&"reclaim"), null, _on("timber", NO_FIZZLE))
 	assert_str(String(burning["blocked_by"])).is_equal("not_a_source")
 	assert_str(String((burning["nearest_unblock"] as Dictionary)["reason"])).is_equal("burning")
 	(controller.material.objects["timber"] as Dictionary)["integrity"] = 1
 	_end_round(battle)
 	assert_bool(bool(controller.material_object("timber")["ruined"])).is_true()
+	_keep_the_turn(battle)
 	var breath_before := caster.breath
 	var claimed := controller.submit_action(&"reclaim", null, _on("timber", NO_FIZZLE))
 	assert_bool(claimed["allowed"]).is_true()
@@ -275,7 +278,7 @@ func test_reclaim_rejects_burning_material_and_takes_ruined_material_once() -> v
 		return
 	assert_int(int(claimed["restored"])).is_equal(9)
 	assert_int(caster.breath).is_equal(breath_before - 6 + 9)
-	caster.action_points = 8
+	assert_object(controller.active_actor()).is_same(caster)
 	var again := controller.query_action(controller.action_by_id(&"reclaim"), null, _on("timber", NO_FIZZLE))
 	assert_str(String(again["blocked_by"])).is_equal("not_a_source")
 	assert_str(String((again["nearest_unblock"] as Dictionary)["reason"])).is_equal("already_claimed")
@@ -302,10 +305,11 @@ func test_rot_the_brace_ignores_wet_and_rejects_stone() -> void:
 	var caster: BattleActor = battle["caster"]
 	var stone := controller.query_action(controller.action_by_id(&"rot-the-brace"), null, _on("stone", NO_FIZZLE))
 	assert_str(String(stone["blocked_by"])).is_equal("no_effect")
+	_keep_the_turn(battle)
 	var doused := controller.submit_action(&"douse", null, _on("timber", NO_FIZZLE))
 	if bool(doused["fizzled"]):
 		return
-	caster.action_points = 8
+	assert_object(controller.active_actor()).is_same(caster)
 	var rotted := controller.submit_action(&"rot-the-brace", null, _on("timber", NO_FIZZLE))
 	assert_bool(rotted["allowed"]).is_true()
 	if bool(rotted["fizzled"]):
@@ -364,8 +368,6 @@ func _kindle(battle: Dictionary, object_id: String) -> bool:
 
 func _battle(patron: String = "Kero", harmony: int = 0) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
-	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -399,15 +401,45 @@ func _member(id: String, patron: String, breath_max: int) -> PartyMember:
 	return member
 
 
+## Charge time (#604): a material checkpoint (burn ticks, collapse, Wet countdown, lines) fires
+## when the clock crosses a measure, not when a turn ends. This ends turns until exactly one
+## measure has been crossed and the caster's turn has come round again. The clock is wound to the
+## last tick of its measure so the crossing comes before the caster is ready again, and the
+## FR-102a wait cap is cleared: the turns in between are stand-in passes, not what is under test.
 func _end_round(battle: Dictionary) -> void:
 	var controller: CombatController = battle["controller"]
-	var guard := 0
-	while guard < 4:
-		guard += 1
-		assert_bool(controller.end_turn()).is_true()
-		if controller.active_actor() == battle["caster"]:
+	var measures := _measures(battle)
+	var state := controller.scheduler.to_dict()
+	state["ticks"] = (controller.scheduler.measure_index() + 1) * TurnScheduler.TICKS_PER_MEASURE - 1
+	controller.scheduler.from_dict(state)
+	for attempt: int in 8:
+		_clear_waits(controller)
+		assert_bool(controller.end_turn()).override_failure_message(str(controller.last_refusal)).is_true()
+		if _measures(battle) > measures and controller.active_actor() == battle["caster"]:
+			assert_int(_measures(battle) - measures).is_equal(1)
 			return
-	assert_bool(false).override_failure_message("Round did not return to the caster.").is_true()
+	assert_bool(false).override_failure_message("No measure ended with the caster's turn back.").is_true()
+
+
+func _measures(battle: Dictionary) -> int:
+	return (battle["events"] as Array[StringName]).count(&"measure_started")
+
+
+func _clear_waits(controller: CombatController) -> void:
+	var state := controller.scheduler.to_dict()
+	for key: String in (state["consecutive_waits"] as Dictionary).keys():
+		state["consecutive_waits"][key] = 0
+	controller.scheduler.from_dict(state)
+
+
+## Banked charge keeps the turn with the caster for the action after this one, as the AP turn once
+## did: under charge time the driver hands the turn on as soon as an action leaves the actor short.
+func _keep_the_turn(battle: Dictionary) -> void:
+	var controller: CombatController = battle["controller"]
+	assert_object(controller.active_actor()).override_failure_message("The caster does not have the turn.").is_same(battle["caster"])
+	var state := controller.scheduler.to_dict()
+	state["charge"][String((battle["caster"] as BattleActor).combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _saw(battle: Dictionary, type: StringName) -> bool:

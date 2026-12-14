@@ -106,7 +106,7 @@ func _bar_for(people: String, label: String, shot: String) -> void:
 	var bar := hud.combat_bar
 	await _settle(runner, stage)
 	var actor := Battle.controller.active_actor()
-	print("ACTOR ", actor.display_name, " people=", actor.source_member.ancestry_id, " charge_time=", Battle.controller.rules.use_charge_time)
+	print("ACTOR ", actor.display_name, " people=", actor.source_member.ancestry_id,)
 	var line := _hotbar_line(bar)
 	print("HOTBAR ", line)
 	assert_str(line).contains(label)

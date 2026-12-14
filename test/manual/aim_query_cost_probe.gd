@@ -5,7 +5,6 @@ extends GdUnitTestSuite
 
 func test_aim_choice_cost_on_a_hundred_actor_grid() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var tile_set := TileSet.new()
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(64, 32, false, Image.FORMAT_RGBA8))

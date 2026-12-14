@@ -3,11 +3,8 @@ extends Resource
 ## Runtime combatant. Party actors retain their party_index so damage can be
 ## committed back to GameState when combat ends.
 ##
-## AP round economy (Gate T-10 as amended 2026-08-28, `docs/fallout2-adoption-spec.md`
-## Wave 0 item 5): AP is the SHIPPED default scheduler, so `action_points`,
-## `max_action_points`, and `effective_max_action_points()` are live gameplay state, not a
-## rollback shim — ticket #176's deletion plan is superseded by the CT→AP promotion.
-## Charge-time gameplay still reads `TurnScheduler.charge_of()`.
+## Turn order is charge time (`TurnScheduler.charge_of()`); the AP round scheduler retired in
+## #604. `action_points` and `max_action_points` stay 0 in every fight: nothing fills them now.
 
 @export var display_name: String = ""
 @export var hp: int = 10
@@ -93,9 +90,6 @@ var discovered_weakness_ids: Array[StringName] = []
 var defining_effects: Dictionary = {}
 var balance_band_id: StringName = &""
 var balance_effects: Dictionary = {}
-## Temporary Wave 1 payoff earned by voluntarily ending an AP turn. Cleared at
-## the next AP refresh; authored CombatRules own both its rate and hard cap.
-var unused_ap_defense_bonus: int = 0
 ## Ancestry Signature defense (Kaan's Settle, owner item 53): set while the Signature holds and
 ## cleared at the holder's next turn. `CombatController` re-derives it when a battle restores, so
 ## it is never saved twice.
@@ -174,8 +168,7 @@ func effective_attack() -> int:
 func effective_defense() -> int:
 	return maxi(
 		0,
-		defense + int(defining_effects.get("defense_delta", 0)) + unused_ap_defense_bonus
-		+ signature_defense_bonus,
+		defense + int(defining_effects.get("defense_delta", 0)) + signature_defense_bonus,
 	)
 
 

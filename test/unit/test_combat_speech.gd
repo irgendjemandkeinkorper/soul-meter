@@ -54,13 +54,15 @@ func test_speech_is_a_data_declared_ap_costed_verb() -> void:
 	assert_object(_action(battle, BattleScript.ACTION_SPEECH)).is_not_null()
 
 
-func test_using_speech_requests_the_authored_dialogue_before_spending_ap() -> void:
+func test_using_speech_requests_the_authored_dialogue_before_spending_charge() -> void:
 	var requests: Array[Dictionary] = []
 	battle.speech_requested.connect(
 		func(path: String, start: String) -> void:
 			requests.append({"path": path, "start": start})
 	)
-	var ap_before: int = battle.current_ally().action_points
+	# Charge time (#604): the speaker's charge, not an AP pool, is what a committed speech spends.
+	var speaker: BattleActor = battle.current_ally()
+	var charge_before: int = battle.controller.scheduler.charge_of(speaker)
 
 	assert_bool(battle.use_action(BattleScript.ACTION_SPEECH)).is_true()
 	assert_int(requests.size()).is_equal(1)
@@ -68,7 +70,8 @@ func test_using_speech_requests_the_authored_dialogue_before_spending_ap() -> vo
 		"res://test/integration/harem_stet_combat.dialogue"
 	)
 	assert_str(requests[0]["start"]).is_equal("start")
-	assert_int(battle.current_ally().action_points).is_equal(ap_before)
+	assert_object(battle.current_ally()).is_same(speaker)
+	assert_int(battle.controller.scheduler.charge_of(speaker)).is_equal(charge_before)
 
 
 func test_successful_end_removes_every_enemy_without_damage() -> void:
@@ -92,7 +95,6 @@ func test_successful_end_removes_every_enemy_without_damage() -> void:
 
 
 func test_gate_t5_mid_queue_speech_result_survives_the_save_envelope() -> void:
-	EncounterCatalog._definitions[String(TEST_ENCOUNTER)]["use_charge_time"] = true
 	battle = _new_battle()
 	var scheduler_state: Dictionary = battle.controller.scheduler.to_dict()
 	scheduler_state["charge"][battle.allies[0].combat_id] = 200
@@ -164,9 +166,14 @@ func test_successful_turn_moves_an_enemy_to_the_allied_side() -> void:
 	assert_bool(model.combatants_on_side(allied_side).has(turned)).is_true()
 
 
-func test_failed_speech_spends_ap_and_leaves_a_playable_fight() -> void:
+func test_failed_speech_spends_its_charge_and_leaves_a_playable_fight() -> void:
 	var foes: Array[BattleActor] = battle.enemies.duplicate()
 	var model: BattlefieldModel = battle.controller.battlefield
+	var speaker: BattleActor = battle.current_ally()
+	var price: int = battle.controller.scheduler.quote(
+		speaker, battle.controller.action_by_id(BattleScript.ACTION_SPEECH)
+	)
+	assert_int(price).is_greater(0)
 
 	var result: Dictionary = battle.commit_speech(&"divide-the-offer", [100])
 
@@ -174,7 +181,8 @@ func test_failed_speech_spends_ap_and_leaves_a_playable_fight() -> void:
 	assert_bool(result["success"]).is_false()
 	assert_bool(battle.ended).is_false()
 	assert_int(battle.enemies.size()).is_equal(3)
-	assert_int(battle.current_ally().action_points).is_equal(2)
+	# Charge time (#604): the failed check still spends the speech's full price.
+	assert_int(int(result.get("ct_spent", -1))).is_equal(price)
 	for foe in foes:
 		assert_bool(model.has_combatant(foe)).is_true()
 	assert_bool(battle.use_action(BattleScript.ACTION_STRIKE)).is_true()

@@ -386,7 +386,6 @@ func _render_aim(payload: Dictionary) -> void:
 		terms.append("%s %+d pp" % [str(modifier["label"]), int(modifier["percentage_points"])])
 	if int(accuracy["clamp_adjustment"]) != 0:
 		terms.append("Clamp %+d pp" % int(accuracy["clamp_adjustment"]))
-	var use_ct := str(quote.get("scheduler_mode", "ap")) == "ct"
 	var injury: Dictionary = quote.get("injury_forecast", {})
 	var injury_line := "Synthetic anatomy; no injury authored for this location."
 	if not injury.is_empty():
@@ -394,10 +393,8 @@ func _render_aim(payload: Dictionary) -> void:
 			str(injury.get("id", "")), int(injury.get("chance_on_hit", 0)),
 			int(injury.get("overall_chance", 0)), int(injury.get("min_damage", 1)),
 		]
-	# AP compatibility: the lab quotes AP cost when the CT battlefield flag is off.
-	aim_quote.text = "%s · COST %d %s · HIT %d%%\n%d DAMAGE ON HIT\n%s\n%s" % [
-		str(quote.get("target_name", "")), int(quote["ct_cost"] if use_ct else quote["ap_cost"]),
-		"CT" if use_ct else "AP", int(accuracy["effective_hit_chance"]),
+	aim_quote.text = "%s · COST %d CT · HIT %d%%\n%d DAMAGE ON HIT\n%s\n%s" % [
+		str(quote.get("target_name", "")), int(quote["ct_cost"]), int(accuracy["effective_hit_chance"]),
 		int(quote["damage_on_hit"]), " · ".join(terms), injury_line,
 	]
 

@@ -158,7 +158,7 @@ func _aim_variation(selected: bool) -> String:
 
 
 ## Render only public conditional quotes, never the committed hit or injury roll.
-func show_aim_forecast(payload: Dictionary, selected: StringName, use_ct: bool) -> void:
+func show_aim_forecast(payload: Dictionary, selected: StringName) -> void:
 	_clear_accuracy()
 	if bool(payload.get("allowed", false)):
 		_show_accuracy((payload.get("resolution", {}) as Dictionary).get("accuracy_breakdown", {}))
@@ -180,10 +180,10 @@ func show_aim_forecast(payload: Dictionary, selected: StringName, use_ct: bool) 
 	var landed := Resolution.preview_on_hit(_context)
 	if not (landed.get("hidden_draw", {}) as Dictionary).is_empty() and not bool(resolution.get("reveal", false)):
 		damage = "?"
-	# Display-only cost quote (AP compatibility: gate T-10 — the panel never prices an
-	# action; it renders the controller's "ap_cost" only when the CT battlefield flag is off).
+	# Display-only cost quote: the panel never prices an action; it renders the controller's
+	# "ct_cost".
 	aim_stats.text = tr("HIT %d%% · COST %d %s\nDAMAGE %s ON HIT") % [
-		hit, int(payload.get("ct_cost" if use_ct else "ap_cost", 0)), "CT" if use_ct else "AP", damage,
+		hit, int(payload.get("ct_cost", 0)), "CT", damage,
 	]
 	var injury: Dictionary = payload.get("injury_forecast", {})
 	if injury.is_empty():

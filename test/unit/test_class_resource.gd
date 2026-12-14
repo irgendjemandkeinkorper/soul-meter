@@ -177,7 +177,7 @@ func test_ledger_queues_and_resolves_entries_on_turn_hook() -> void:
 	var enemy: BattleActor = battle["enemy"]
 	assert_bool(ledger.queue_effect(&"verdict", 1, {"writes": [{"kind": "hp", "target_id": String(enemy.combat_id), "amount": 4}]})).is_true()
 	assert_int(ledger.entries.size()).is_equal(1)
-	controller.end_turn()
+	_roll_the_measure(controller)
 	assert_int(ledger.entries.size()).is_equal(0)
 	assert_int(ledger.ready.size()).is_equal(1)
 	var resolved: Array[Dictionary] = ledger.drain_ready()
@@ -364,7 +364,6 @@ func test_battle_restore_is_deferred_until_a_controller_exists() -> void:
 
 func _battle(ally_resource: ClassResource = null, enemy_resource: ClassResource = null) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -379,6 +378,18 @@ func _battle(ally_resource: ClassResource = null, enemy_resource: ClassResource 
 	controller.configure(CombatActionCatalog.all(), grid, rules)
 	controller.start([ally], [enemy], &"class-resource-test")
 	return {"controller": controller, "ally": ally, "enemy": enemy, "grid": grid}
+
+
+## Under charge time (#604) a round is a measure of the clock, not one exchange of turns. The
+## ally waits (or guards, once charge time refuses a third straight wait) until the measure rolls.
+func _roll_the_measure(controller: CombatController) -> void:
+	var goal := controller.round_number + 1
+	for _step: int in 40:
+		if controller.round_number >= goal or controller.state == CombatController.State.FINISHED:
+			break
+		if not controller.end_turn():
+			assert_bool(controller.submit_action(&"guard").get("allowed", false)).is_true()
+	assert_int(controller.round_number).is_greater_equal(goal)
 
 
 func _actor(name: String, hp: int, attack: int, defense: int) -> BattleActor:

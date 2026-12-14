@@ -275,7 +275,6 @@ func _first_living(actors: Array[BattleActor]) -> BattleActor:
 
 func _ct_rules() -> CombatRules:
 	var rules := CombatRules.new()
-	rules.use_charge_time = true
 	rules.base_charge_speed = 25
 	rules.attribute_points_per_speed = 2
 	return rules

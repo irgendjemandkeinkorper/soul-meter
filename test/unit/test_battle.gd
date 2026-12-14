@@ -102,21 +102,47 @@ func test_battle_forecast_context_carries_encounter_integrity_override() -> void
 	assert_float(float(context["fizzle"]["agreement_integrity"])).is_equal(42.0)
 
 
-func test_each_party_member_acts_before_the_enemy_round() -> void:
+## #604: charge time has no enemy round, so the turn order is the clock's, not "the party, then
+## the enemy". The facade still hands every party member a turn, its current ally is always the
+## clock's ready ally, and each enemy blow on the party lands for `calculate_damage`.
+func test_each_party_member_gets_a_turn_and_enemy_blows_land_for_calculated_damage() -> void:
 	battle.start(_enemy("Wight", 40, 4, 1))
-	battle.use_action(BattleScript.ACTION_STRIKE)
-	battle.end_turn()
-
-	assert_str(battle.current_ally().display_name).is_equal("Serai")
-	assert_int(battle.allies[0].hp).is_equal(20)
-
-	battle.use_action(BattleScript.ACTION_STRIKE)
-	var expected_enemy_damage := BattleScript.calculate_damage(
-		battle.enemies[0], battle.allies[0], 0, 0, battle.balance
+	var controller: CombatController = battle.controller
+	var wight: BattleActor = battle.enemies[0]
+	var blows: Array[Dictionary] = []
+	var hp_before := {}
+	controller.event_emitted.connect(func(event: CombatEvent) -> void:
+		if event.type != &"action_resolved" or event.actor_id != wight.combat_id:
+			return
+		for ally: BattleActor in battle.allies:
+			if ally.combat_id == event.target_id and int(event.data.get("damage", 0)) > 0:
+				blows.append({
+					"ally": ally,
+					"damage": int(event.data["damage"]),
+					"expected": BattleScript.calculate_damage(wight, ally, 0, 0, battle.balance),
+				})
 	)
-	battle.end_turn()
-	assert_str(battle.current_ally().display_name).is_equal("Vex")
-	assert_int(battle.allies[0].hp).is_equal(20 - expected_enemy_damage)
+	for ally: BattleActor in battle.allies:
+		hp_before[ally.combat_id] = ally.hp
+	var acted: Array[String] = []
+	for _step: int in 12:
+		if battle.ended or (acted.size() == battle.allies.size() and not blows.is_empty()):
+			break
+		var acting: BattleActor = battle.current_ally()
+		assert_object(acting).is_same(controller.active_actor())
+		if not acted.has(acting.display_name):
+			acted.append(acting.display_name)
+		assert_bool(battle.use_action(BattleScript.ACTION_STRIKE)).is_true()
+
+	assert_array(acted).contains_exactly_in_any_order(["Vex", "Serai"])
+	assert_array(blows).is_not_empty()
+	var taken := {}
+	for blow: Dictionary in blows:
+		assert_int(int(blow["damage"])).is_equal(int(blow["expected"]))
+		var id: StringName = (blow["ally"] as BattleActor).combat_id
+		taken[id] = int(taken.get(id, 0)) + int(blow["damage"])
+	for ally: BattleActor in battle.allies:
+		assert_int(ally.hp).is_equal(int(hp_before[ally.combat_id]) - int(taken.get(ally.combat_id, 0)))
 
 
 func test_defining_strike_shifts_balance_without_an_unratified_soul_cost() -> void:
@@ -125,7 +151,12 @@ func test_defining_strike_shifts_balance_without_an_unratified_soul_cost() -> vo
 	# the facade no longer auto-picks the first discovered weakness.
 	var weaknesses: Array[Dictionary] = battle.available_weaknesses()
 	assert_array(weaknesses).is_not_empty()
-	battle.use_defining_strike(StringName(weaknesses[0].get("id", "")))
+	# Under charge time (#604) the Bog Wight can be ready before the party: its opening blows move
+	# the Balance (to 18 on this clock) before the strike. Re-centre it, and keep the turn with the
+	# striker so the Wight's reply cannot move it again, so the value read is the strike's own shift.
+	battle.shift_balance(-battle.balance)
+	_keep_the_turn(battle.controller, battle.current_ally())
+	assert_bool(battle.use_defining_strike(StringName(weaknesses[0].get("id", "")))).is_true()
 
 	assert_int(battle.balance).is_equal(25)
 	assert_float(GameState.soul_meter).is_equal_approx(50.0, 0.001)
@@ -359,6 +390,14 @@ func _action(source, id: StringName) -> CombatAction:
 		if action.id == id:
 			return action
 	return null
+
+
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _member(name: String, hp: int, attack: int, defense: int) -> PartyMember:
