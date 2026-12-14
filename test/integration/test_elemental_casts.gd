@@ -38,47 +38,45 @@ func after_test() -> void:
 
 func test_utility_casts_preserve_zero_damage_through_both_schedulers_and_class_bonuses() -> void:
 	for element: StringName in [&"khor", &"zhem"]:
-		for charge_time: bool in [false, true]:
-			var controller := _battle(element, charge_time, "Ofshutje")
-			var owner := controller.allies[0]
-			var enemy := controller.enemies[0]
-			owner.aftertones = [{"element": "vel", "remaining_rounds": 3, "held": false, "anchored": false}]
-			enemy.aftertones = [{"element": "khash", "remaining_rounds": 3, "held": false, "anchored": false}]
-			enemy.tempo = 3
-			var result := _forecast_and_cast(controller)
-			assert_int(result.resolution.damage).is_equal(0)
-			assert_int(enemy.hp).is_equal(100)
-			assert_int((enemy.class_resource as IronbrandScars).scars).is_equal(0)
-			assert_int(owner.breath).is_equal(7)
-			assert_float(GameState.soul_meter).is_equal(50.0)
-			if element == &"khor":
-				assert_bool(owner.aftertones.any(func(a: Dictionary) -> bool: return bool(a.get("held", false)))).is_true()
-			else:
-				assert_int(enemy.tempo).is_equal(0)
-				assert_bool(enemy.aftertones.any(func(a: Dictionary) -> bool: return a.element == "khash")).is_false()
+		var controller := _battle(element, "Ofshutje")
+		var owner := controller.allies[0]
+		var enemy := controller.enemies[0]
+		owner.aftertones = [{"element": "vel", "remaining_rounds": 3, "held": false, "anchored": false}]
+		enemy.aftertones = [{"element": "khash", "remaining_rounds": 3, "held": false, "anchored": false}]
+		enemy.tempo = 3
+		var result := _forecast_and_cast(controller)
+		assert_int(result.resolution.damage).is_equal(0)
+		assert_int(enemy.hp).is_equal(100)
+		assert_int((enemy.class_resource as IronbrandScars).scars).is_equal(0)
+		assert_int(owner.breath).is_equal(7)
+		assert_float(GameState.soul_meter).is_equal(50.0)
+		if element == &"khor":
+			assert_bool(owner.aftertones.any(func(a: Dictionary) -> bool: return bool(a.get("held", false)))).is_true()
+		else:
+			assert_int(enemy.tempo).is_equal(0)
+			assert_bool(enemy.aftertones.any(func(a: Dictionary) -> bool: return a.element == "khash")).is_false()
 
 
 func test_global_hush_casts_pay_costs_without_rewriting_live_tiles() -> void:
-	for charge_time: bool in [false, true]:
-		var controller := _battle(&"zhur", charge_time)
-		var source := controller.tile_state_at(Vector2i.ZERO)
-		var target := controller.tile_state_at(Vector2i(1, 0))
-		source.apply_residue(&"zhur")
-		target.apply_residue(&"tham")
-		controller.configure_weather(&"zhur", true)
-		var source_before := source.to_dict()
-		var target_before := target.to_dict()
-		var result := _forecast_and_cast(controller)
-		assert_int(result.resolution.damage).is_greater(0)
-		assert_dict(source.to_dict()).is_equal(source_before)
-		assert_dict(target.to_dict()).is_equal(target_before)
-		assert_int(controller.allies[0].breath).is_equal(7)
-		assert_bool(source.hush).is_false()
-		assert_bool(target.hush).is_false()
-		controller.weather.set_hush(false)
-		_forecast_and_cast(controller)
-		assert_int(source.charge_level).is_greater(1)
-		assert_int(target.charge_level).is_equal(0)
+	var controller := _battle(&"zhur")
+	var source := controller.tile_state_at(Vector2i.ZERO)
+	var target := controller.tile_state_at(Vector2i(1, 0))
+	source.apply_residue(&"zhur")
+	target.apply_residue(&"tham")
+	controller.configure_weather(&"zhur", true)
+	var source_before := source.to_dict()
+	var target_before := target.to_dict()
+	var result := _forecast_and_cast(controller)
+	assert_int(result.resolution.damage).is_greater(0)
+	assert_dict(source.to_dict()).is_equal(source_before)
+	assert_dict(target.to_dict()).is_equal(target_before)
+	assert_int(controller.allies[0].breath).is_equal(7)
+	assert_bool(source.hush).is_false()
+	assert_bool(target.hush).is_false()
+	controller.weather.set_hush(false)
+	_forecast_and_cast(controller)
+	assert_int(source.charge_level).is_greater(1)
+	assert_int(target.charge_level).is_equal(0)
 
 
 func test_local_hush_suppresses_only_the_affected_tiles() -> void:
@@ -96,14 +94,24 @@ func test_local_hush_suppresses_only_the_affected_tiles() -> void:
 
 
 func test_non_damaging_spells_do_not_seed_hunger_but_weapon_hits_still_do() -> void:
-	var controller := _battle(&"zhem", false, "Vhorr")
+	var controller := _battle(&"zhem", "Vhorr")
 	var resource := controller.allies[0].class_resource as VhorrHunger
 	_forecast_and_cast(controller)
 	assert_int(resource.hunger).is_equal(0)
 	assert_array(resource.pending_dot_targets).is_empty()
 	assert_array(controller.deferred_entries()).is_empty()
+	_keep_the_turn(controller, controller.allies[0])
 	assert_bool(controller.submit_action(&"strike", controller.enemies[0]).allowed).is_true()
 	assert_int(resource.hunger).is_equal(1)
+
+
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
+## look at the board between the ally's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _forecast_and_cast(controller: CombatController) -> Dictionary:
@@ -142,9 +150,8 @@ func test_a_weapon_attack_still_writes_no_tile() -> void:
 	assert_int(source.charge_level).is_equal(0)
 
 
-func _battle(element: StringName, charge_time: bool = false, patron: String = "") -> CombatController:
+func _battle(element: StringName, patron: String = "") -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = charge_time
 	var owner := BattleActor.new()
 	owner.hp = 100
 	owner.max_hp = 100

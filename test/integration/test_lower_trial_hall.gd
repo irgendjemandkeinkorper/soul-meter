@@ -279,18 +279,19 @@ func test_the_warden_set_piece_runs_charge_time() -> void:
 	add_child(hall)
 	hall.request_warden_encounter()
 	assert_str(Battle.encounter_id).is_equal("trial-warden")
-	assert_bool(Battle.controller.rules.use_charge_time).is_true()
 	assert_str(Battle.controller.scheduler.get_script().resource_path).ends_with(
 		"charge_time_scheduler.gd"
 	)
 	Battle._finish(BattleResult.State.FLED, &"fled")
 
 
-## A bare `start()` (tests only; no game scene calls it) still follows the definition: the AP
-## scheduler stays reachable as the scheduler seam's alternate implementation (D8).
-func test_a_bare_start_keeps_the_definitions_scheduler() -> void:
+## #604: a bare `start()` (tests only; no game scene calls it) runs charge time too; there is
+## no other scheduler behind the seam.
+func test_a_bare_start_runs_charge_time() -> void:
 	Battle.start(&"trial-warden")
-	assert_bool(Battle.controller.rules.use_charge_time).is_false()
+	assert_str(Battle.controller.scheduler.get_script().resource_path).ends_with(
+		"charge_time_scheduler.gd"
+	)
 	Battle._finish(BattleResult.State.FLED, &"fled")
 
 

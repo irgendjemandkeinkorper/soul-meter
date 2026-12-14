@@ -8,6 +8,24 @@ This ledger separates reproducible machine evidence from the two results that ca
 be manufactured by an agent: outside-player comprehension and reference-hardware
 performance. Green gdUnit results do not override either requirement.
 
+## Amendment note — criterion 10 after #604 (2026-12-13)
+
+The 2026-08-28 wording below ("AP is the shipped default for every encounter") stopped
+describing the build when identity ruling 6 put combat on the field with mobs joining the CT
+order, and #652 gap 2 (2026-11-20) made every set-piece run charge time too. #604 (Roadmap P3.2)
+then retired the AP round scheduler: `ApRoundScheduler`, the `CombatRules.use_charge_time` flag,
+full-AP enemies (`enemy_full_ap_turns`), the unused-AP defense payoff, and the AP branches of the
+timeline, stage, forecast and Combat Lab. What is proven now:
+
+- `TurnScheduler.create_default()` builds only the charge-time scheduler, the AP scheduler file is
+  gone, and no source under `globals/`, `ui/`, `world/`, `actors/`, `weftlumin/` or `tools/` sets
+  the retired flag: `test/integration/test_wavec_tactical_gates.gd::test_gate_t10_charge_time_is_the_only_scheduler`.
+- Every fight the chapter journey starts runs charge time: `test/e2e/test_first_chapter_journey.gd`
+  (`_assert_charge_time` at each fight start).
+
+This note does not re-word criterion 10; that is owner item 85 in `docs/owner-decisions.md`.
+Until the owner rules, row 10 reads **text superseded — awaiting owner wording**.
+
 ## Amendment — criterion 10 (2026-08-28)
 
 Per Wave 0 of the ratified `docs/fallout2-adoption-spec.md`, Gate T criterion 10 is
@@ -36,7 +54,7 @@ or lore, or authorize work from Waves 2–6.
 | 7 | Fixed-seed determinism and forecast/resolution parity | Automated PASS | Wave-C byte determinism and equal-cost-path tests plus `test/combat_resolution/test_resolution.gd` |
 | 8 | Grid position, facing, elevation, CT, tile charge, weather survive round trip | Automated PASS | `test/integration/test_wavec_tactical_gates.gd::test_gate_t7_resolution_and_tactical_round_trip_are_byte_deterministic` (legacy test name; asserts the criterion-8 state set) |
 | 9 | FR-904 rendered performance floor | **PROVISIONAL — reference run required** | Harness is healthy, but only three declared reference-hardware rendered runs can pass. See `docs/fr-904-runbook.md` and `docs/issue-evidence-175-gate-t9.md` |
-| 10 | CT→AP promotion completeness | Automated PASS (2026-08-28) | AP is the shipped default for every encounter (`encounter_catalog.gd` CT overrides removed); balance evidence `docs/qa/wave1-ap-balance-evidence.md`; acceptance evidence incl. screenshot + sweep hashes `docs/qa/wave1-acceptance-evidence.md`; CT scheduler-compatibility tests still pass (`test_deployment_flow.gd`, `test_wavec_tactical_gates.gd`). Historical baseline preserved: Wave-C compatibility characterization; ticket #176's shim-deletion plan is superseded by the promotion. |
+| 10 | CT→AP promotion completeness (2026-08-28 text, superseded in play by ruling 6; see the 2026-12-13 note and owner item 85) | **Text superseded — awaiting owner wording.** One-scheduler evidence: automated PASS (2026-12-13) | 2026-12-13: `test_wavec_tactical_gates.gd::test_gate_t10_charge_time_is_the_only_scheduler` and the chapter journey's CT check. Historical (2026-08-28): AP is the shipped default for every encounter (`encounter_catalog.gd` CT overrides removed); balance evidence `docs/qa/wave1-ap-balance-evidence.md`; acceptance evidence incl. screenshot + sweep hashes `docs/qa/wave1-acceptance-evidence.md`; CT scheduler-compatibility tests still pass (`test_deployment_flow.gd`, `test_wavec_tactical_gates.gd`). Historical baseline preserved: Wave-C compatibility characterization; ticket #176's shim-deletion plan is superseded by the promotion. |
 
 The focused Gate T integration command currently reports 10 tests and 0 failures:
 

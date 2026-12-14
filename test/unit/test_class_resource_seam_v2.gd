@@ -167,7 +167,7 @@ func test_deferred_effect_fires_at_the_due_round_through_the_write_path() -> voi
 	assert_bool(queued.get("allowed", false)).is_true()
 	assert_int((controller.snapshot()["deferred"] as Array).size()).is_equal(1)
 	assert_int(enemy.hp).is_equal(hp_before)  # nothing fires at queue time
-	controller.end_turn()  # enemy acts, round rolls, the entry is due
+	_roll_the_measure(controller)  # the measure rolls, the entry is due
 	assert_int(enemy.hp).is_less(hp_before)
 	assert_int(ally_spy.fired.size()).is_equal(1)
 	var applied: Array = ally_spy.fired[0]["applied"]
@@ -192,7 +192,7 @@ func test_deferred_dot_write_kills_with_cause_dot_and_banks_breath() -> void:
 		{"delay_rounds": 1},
 	)
 	assert_bool(queued.get("allowed", false)).is_true()
-	controller.end_turn()
+	_roll_the_measure(controller)
 	assert_bool(enemy.is_alive()).is_false()
 	assert_array(ally_spy.kills).contains(["%s:dot" % String(enemy.combat_id)])
 	assert_int(ally.breath).is_equal(breath_before + 2)
@@ -219,7 +219,9 @@ func test_a_deferred_write_cannot_raise_the_soul_gauge() -> void:
 		{"delay_rounds": 1},
 	)
 	assert_bool(queued.get("allowed", false)).is_true()
-	controller.end_turn()
+	# Under charge time one wait no longer rolls the round; roll the measure so the write is tried.
+	_roll_the_measure(controller)
+	assert_int(controller.deferred_entries().size()).is_equal(0)
 	assert_float(GameState.soul_meter).override_failure_message(
 		"a combat write raised the Soul Gauge"
 	).is_equal(before)
@@ -241,7 +243,7 @@ func test_a_soul_meter_write_may_still_spend_the_gauge() -> void:
 		{"delay_rounds": 1},
 	)
 	assert_bool(queued.get("allowed", false)).is_true()
-	controller.end_turn()
+	_roll_the_measure(controller)
 	assert_float(GameState.soul_meter).is_equal(34.0)
 
 
@@ -350,6 +352,8 @@ func test_committed_cancel_of_the_acting_actor_is_refused_while_resolving() -> v
 	var ally: BattleActor = battle["ally"]
 	var enemy: BattleActor = battle["enemy"]
 	enemy_spy.cancel_on_any_action = ally.combat_id
+	# Keep the turn with the ally, so the enemy's own reply cannot overwrite the cancel under test.
+	_keep_the_turn(controller, ally)
 	var result := controller.submit_action(&"strike", enemy)
 	assert_bool(result.get("allowed", false)).is_true()
 	assert_bool(enemy_spy.last_cancel.get("allowed", true)).is_false()
@@ -418,7 +422,7 @@ func test_deferred_queue_round_trips_inside_the_class_resources_save_dict() -> v
 	# Restored entries fire like fresh ones.
 	controller.restore_class_resources(saved.duplicate(true))
 	var hp_before := enemy.hp
-	controller.end_turn()
+	_roll_the_measure(controller)
 	assert_int(enemy.hp).is_less(hp_before)
 
 
@@ -441,7 +445,6 @@ func _spell_context() -> Dictionary:
 
 func _battle(ally_resource: ClassResource = null, enemy_resource: ClassResource = null) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -456,6 +459,26 @@ func _battle(ally_resource: ClassResource = null, enemy_resource: ClassResource 
 	controller.configure(CombatActionCatalog.all(), grid, rules)
 	controller.start([ally], [enemy], &"seam-v2-test")
 	return {"controller": controller, "ally": ally, "enemy": enemy, "grid": grid}
+
+
+## Under charge time (#604) a round is a measure of the clock, not one exchange of turns. The
+## ally waits (or guards, once charge time refuses a third straight wait) until the measure rolls.
+func _roll_the_measure(controller: CombatController) -> void:
+	var goal := controller.round_number + 1
+	for _step: int in 40:
+		if controller.round_number >= goal or controller.state == CombatController.State.FINISHED:
+			break
+		if not controller.end_turn():
+			assert_bool(controller.submit_action(&"guard").get("allowed", false)).is_true()
+	assert_int(controller.round_number).is_greater_equal(goal)
+
+
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _actor(name: String, hp: int, attack: int, defense: int) -> BattleActor:

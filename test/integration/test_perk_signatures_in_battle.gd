@@ -27,6 +27,8 @@ func test_reflection_is_armed_by_command_and_splits_the_next_enemy_attack() -> v
 	var mirror := controller.allies[0]
 	var enemy := controller.enemies[0]
 	var balance := mirror.class_resource as MaiiamBalance
+	# She keeps the turn, so the enemy's own turn does not spend the Reflection first.
+	_keep_the_turn(controller, mirror)
 	assert_bool(controller.submit_action(&"reflection").allowed).is_true()
 	assert_bool(balance.reflection_armed).is_true()
 	# An ally's or her own HP loss does not spend it; only an enemy's attack does.
@@ -55,6 +57,8 @@ func test_reflection_sends_the_half_back_from_a_resolved_enemy_strike() -> void:
 	var mirror := controller.allies[0]
 	var enemy := controller.enemies[0]
 	var balance := mirror.class_resource as MaiiamBalance
+	# She keeps the turn, so the strike below is the first enemy attack she takes.
+	_keep_the_turn(controller, mirror)
 	assert_bool(controller.submit_action(&"reflection").allowed).is_true()
 	var strike := controller.action_by_id(&"enemy-strike")
 	var landed := 0
@@ -238,6 +242,15 @@ func _draw(controller: CombatController, options: Dictionary) -> Dictionary:
 	return forecast.get("resolution", {}).get("hidden_draw", {})
 
 
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
+## look at the board between the ally's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
+
+
 func _advance_to_turn(controller: CombatController, actor: BattleActor) -> void:
 	for step in 40:
 		if controller.state == CombatController.State.ALLY_TURN and controller.allies[controller.active_ally_index] == actor:
@@ -248,7 +261,6 @@ func _advance_to_turn(controller: CombatController, actor: BattleActor) -> void:
 
 func _spell_battle(patron: String) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var owner := _actor("Caster")
 	owner.class_resource = ClassResourceRegistry.for_patron(patron)
 	owner.attributes[&"pitch"] = 20
@@ -275,9 +287,8 @@ func _spell_battle(patron: String) -> CombatController:
 	return controller
 
 
-func _battle(party: Array[BattleActor], use_charge_time: bool = false) -> CombatController:
+func _battle(party: Array[BattleActor]) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = use_charge_time
 	var controller := CombatController.new()
 	controller.configure(CombatActionCatalog.all(), BattlefieldModel.create_default(rules), rules)
 	controller.start(party, [_actor("Target")], &"perk-effects")

@@ -199,7 +199,6 @@ static func _wound(member: PartyMember, location: String, injury_id: String, key
 
 func _controller_with_serious_throat() -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var tile_set := TileSet.new()
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(64, 32, false, Image.FORMAT_RGBA8))

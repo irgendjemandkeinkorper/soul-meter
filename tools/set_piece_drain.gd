@@ -116,7 +116,6 @@ func _set_piece_fight(encounter_id: StringName, class_ids: Array[String], fight_
 	GameState.set_soul_meter_with_cause(START_SOUL, "tool:set_piece_drain")
 	var definition := EncounterCatalog.definition(encounter_id)
 	var rules := (load(RULES_PATH) as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = bool(definition.get("use_charge_time", rules.use_charge_time))
 	var actions := CombatActionCatalog.all()
 	for row: Dictionary in EncounterCatalog.context_actions(encounter_id):
 		actions.append(CombatAction.from_context_row(row))

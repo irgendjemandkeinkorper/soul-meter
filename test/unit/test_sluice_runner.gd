@@ -114,6 +114,7 @@ func test_great_confluence_restores_up_to_twenty_four_and_quenches_and_spends_th
 	ally.breath = 2
 	FireField.apply_burning(ally, &"someone")
 	var options := _with_cells([[2, 1]], NO_FIZZLE)
+	_keep_the_turn(controller, battle["runner"])
 	var outcome := controller.submit_action(&"great-confluence", null, options)
 	assert_bool(outcome["allowed"]).is_true()
 	if bool((outcome["resolution"] as Dictionary)["fizzled"]):
@@ -122,7 +123,6 @@ func test_great_confluence_restores_up_to_twenty_four_and_quenches_and_spends_th
 	assert_int(ally.breath).is_equal(26)
 	assert_bool(FireField.is_burning(ally)).is_false()
 	assert_bool(FireField.is_soaked(ally)).is_true()
-	runner.action_points = 8
 	var again := controller.query_action(controller.action_by_id(&"great-confluence"), null, options)
 	assert_str(String(again["blocked_by"])).is_equal("refrain_spent")
 
@@ -138,6 +138,7 @@ func test_opened_sluice_needs_a_jam_that_landed_within_a_checkpoint() -> void:
 	var no_jam := controller.query_action(controller.action_by_id(&"opened-sluice"), ally, NO_FIZZLE)
 	assert_str(String(no_jam["blocked_by"])).is_equal("jam_window")
 	_arm_enemy_deferred(battle)
+	_keep_the_turn(controller, battle["runner"])
 	var jam := controller.submit_action(&"jam-the-gears", battle["enemy"])
 	assert_bool(jam["allowed"]).is_true()
 	assert_bool(_saw(battle, &"action_cancelled")).is_true()
@@ -156,6 +157,7 @@ func test_opened_sluice_window_closes_after_a_checkpoint() -> void:
 	battle["ally"].breath = 10
 	battle["enemy"].attack = 0
 	_arm_enemy_deferred(battle)
+	_keep_the_turn(controller, battle["runner"])
 	controller.submit_action(&"jam-the-gears", battle["enemy"])
 	_end_round(battle)
 	assert_bool(controller.query_action(controller.action_by_id(&"opened-sluice"), battle["ally"], NO_FIZZLE)["allowed"]).is_true()
@@ -180,6 +182,7 @@ func test_wash_the_gears_soaks_only_the_enemy_the_jam_cancelled_this_round() -> 
 	var enemy: BattleActor = battle["enemy"]
 	var bystander: BattleActor = battle["bystander"]
 	_arm_enemy_deferred(battle)
+	_keep_the_turn(controller, battle["runner"])
 	assert_bool(controller.submit_action(&"jam-the-gears", enemy)["allowed"]).is_true()
 	var outcome := controller.submit_action(&"wash-the-gears", null, _with_cells([[2, 1]], NO_FIZZLE))
 	assert_bool(outcome["allowed"]).is_true()
@@ -199,6 +202,7 @@ func test_floodgate_discharges_an_armed_jam_on_the_nearest_enemy_in_the_refuge()
 	runner.breath = 40
 	battle["ally"].breath = 5
 	# Nothing to cancel yet: the Jam arms a retry instead of landing.
+	_keep_the_turn(controller, battle["runner"])
 	assert_bool(controller.submit_action(&"jam-the-gears", enemy)["allowed"]).is_true()
 	var breaker := runner.class_resource as FickahRuleBreaker
 	assert_bool(breaker.has_armed_jam()).is_true()
@@ -254,8 +258,6 @@ func _arm_enemy_deferred(battle: Dictionary) -> void:
 
 func _battle(cells: Dictionary, patron: String = "Fickah", harmony: int = 0, bystander: bool = false) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
-	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -281,6 +283,8 @@ func _battle(cells: Dictionary, patron: String = "Fickah", harmony: int = 0, bys
 	var events: Array[StringName] = []
 	controller.event_emitted.connect(func(event: CombatEvent) -> void: events.append(event.type))
 	controller.start([runner, ally], enemies, &"sluice-runner-test")
+	# Everyone charges at the same speed; the runner holds the first seat, so the opening tie is its.
+	assert_object(controller.active_actor()).is_same(runner)
 	return {"controller": controller, "runner": runner, "ally": ally, "enemy": enemy, "bystander": extra, "grid": grid, "events": events}
 
 
@@ -292,17 +296,41 @@ func _member(id: String, patron: String, breath_max: int) -> PartyMember:
 	return member
 
 
-## The runner acts first each round; ending the runner's turn passes to the ally, whose
-## turn is ended too, then the enemy acts and the round closes (one checkpoint).
+## Under charge time (#604) a checkpoint is a measure boundary. The party waits until the clock
+## crosses exactly one boundary (the enemy acts whenever its charge comes due), then until the
+## turn is back with the runner.
 func _end_round(battle: Dictionary) -> void:
 	var controller: CombatController = battle["controller"]
+	var events: Array[StringName] = battle["events"]
+	var start := events.count(&"measure_started")
 	var guard := 0
-	while guard < 4:
+	while guard < 40:
 		guard += 1
-		assert_bool(controller.end_turn()).is_true()
-		if controller.active_actor() == battle["runner"]:
+		var crossed := events.count(&"measure_started") - start
+		assert_int(crossed).override_failure_message("Waited past a second checkpoint.").is_less_equal(1)
+		if crossed == 1 and controller.active_actor() == battle["runner"]:
 			return
-	assert_bool(false).override_failure_message("Round did not return to the runner.").is_true()
+		_clear_waits(controller)
+		assert_bool(controller.end_turn()).is_true()
+	assert_bool(false).override_failure_message("The checkpoint did not return to the runner.").is_true()
+
+
+## The wait cap stops a combatant waiting three times running. The helper passes whole rounds
+## as the AP round did, not a player stalling, so the count starts fresh before each wait.
+func _clear_waits(controller: CombatController) -> void:
+	var state := controller.scheduler.to_dict()
+	for key: String in (state["consecutive_waits"] as Dictionary).keys():
+		state["consecutive_waits"][key] = 0
+	controller.scheduler.from_dict(state)
+
+
+## Under charge time (#604) the driver plays the next turn as soon as the runner's action
+## resolves. Banked charge keeps the turn with the runner, as the AP round once did, so a card
+## and its follow-up land in one turn.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _saw(battle: Dictionary, type: StringName) -> bool:

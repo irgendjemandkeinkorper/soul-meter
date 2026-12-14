@@ -472,7 +472,7 @@ func _on_tile_hovered(tile: Dictionary) -> void:
 		_refresh_aim_options(action, target)
 		_show_target_forecast(action, target)
 	# Hovered move quote is display-only: the stage renders the controller's move_query pricing
-	# in the active economy (#473: CT and the banked charge left under charge time, else AP).
+	# (#473: the path's CT and the banked charge left after it).
 	else:
 		_clear_target_preview()
 		var move_quote := stage.hovered_move_quote()
@@ -511,7 +511,7 @@ func _show_target_forecast(action: CombatAction, target: BattleActor) -> void:
 		context = approach["context"]
 	act_target_panel.show_action_forecast(payload, context)
 	_append_cast_forecast(action, payload)
-	act_target_panel.show_aim_forecast(payload, _aim_location, _controller.rules.use_charge_time)
+	act_target_panel.show_aim_forecast(payload, _aim_location)
 	var quote := target_quote(payload, context, target)
 	if not approach.is_empty():
 		quote = "%s\n%s" % [quote, approach_line(approach, action)]
@@ -521,20 +521,14 @@ func _show_target_forecast(action: CombatAction, target: BattleActor) -> void:
 	stage.show_target_preview(target.combat_id, target.display_name, quote)
 
 
-## The walk-in line under a target quote: "WALK IN · MOVE 3 + STRIKE 2 = 5 AP" when the order
-## is affordable, else the refusal ("Move 3 + Strike 2 = 5 AP; 4 AP left.").
+## The walk-in line under a target quote: "WALK IN · MOVE 30 + STRIKE 40 = 70 CT" when the
+## order is affordable (owner item 59 (a): priced in charge), else the controller's refusal.
 func approach_line(approach: Dictionary, action: CombatAction) -> String:
 	if not bool(approach.get("allowed", false)):
 		return str(approach.get("message", ""))
-	if approach.has("total_ct"):
-		# Owner item 59 (a): under charge time the order is priced in charge.
-		return tr("WALK IN · MOVE %d + %s %d = %d CT") % [
-			int(approach.get("move_ct", 0)), action.display_name.to_upper(),
-			int(approach.get("action_ct", 0)), int(approach.get("total_ct", 0)),
-		]
-	return tr("WALK IN · MOVE %d + %s %d = %d AP") % [
-		int(approach.get("move_ap", 0)), action.display_name.to_upper(),
-		int(approach.get("action_ap", 0)), int(approach.get("total_ap", 0)),
+	return tr("WALK IN · MOVE %d + %s %d = %d CT") % [
+		int(approach.get("move_ct", 0)), action.display_name.to_upper(),
+		int(approach.get("action_ct", 0)), int(approach.get("total_ct", 0)),
 	]
 
 

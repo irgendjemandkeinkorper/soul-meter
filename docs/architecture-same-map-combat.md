@@ -180,8 +180,8 @@ resolve without a pan (F2 budget).
 ### D8. Encounter data → map data
 `EncounterCatalog` keeps `make_actors`/`make_actor`, spoils, faction deltas, flags, and
 `display_name`. It loses `_FIELD_GRID_DATA` (D1), `battlefield`, `use_charge_time`
-(always CT now; `ApRoundScheduler` stays only as the scheduler seam's alternate
-implementation for tests), and `_WEATHER_DEFAULTS`, which becomes
+(always CT now; amended 2026-12-13: #604 removed the flag and `ApRoundScheduler`, so the
+scheduler seam has one implementation), and `_WEATHER_DEFAULTS`, which becomes
 `LocationRegistry` data `weather_default` per location (PROVISIONAL mapping preserved:
 Loamroot Grove = mozh, Dorthkor Road = tham, the Wound Lip = khash; Dom = none).
 Hostile placement is authored in the scene (`Hostile` instances), not in JSON.
@@ -335,6 +335,14 @@ The definition flag steers only a bare `start()`, which no game scene calls, so 
 scheduler stays reachable for tests as D8 intends. Dropping the field from `EncounterCatalog`
 is still open.
 
+**Amended 2026-12-13 (#604, Roadmap P3.2): the AP scheduler is gone.** `ApRoundScheduler`,
+`CombatRules.use_charge_time` and the AP-only rules (`enemy_full_ap_turns`, the unused-AP
+defense payoff) are deleted; `TurnScheduler.create_default()` builds charge time and nothing
+else, and `Battle.start()` no longer reads or forces a flag. No encounter definition carried the
+key. `round_started`, `round_ended` and `ap_refreshed` no longer exist; `measure_started` is the
+only cadence beat (consequence 5 below). The per-turn AP pool fields stay on `BattleActor` at 0
+for now; removing them, and the hidden HUD rows that read them, is a follow-up.
+
 ## 4. Owner rulings (ruled 2026-09-04)
 1. **Flee rule** (D7): **accepted as proposed.** Session ends `FLED` when no living hostile
    has a party member inside `alert_radius × 1.5` for two full CT rounds; fled hostiles return
@@ -375,12 +383,12 @@ is still open.
    not leak backwards into exploration.
 
 5. **"CT round" means one measure: `TICKS_PER_MEASURE` = 16 ticks.** The CT scheduler has ticks
-   and measures; only the AP scheduler has rounds. Everywhere F0/F1 says "CT round", read
+   and measures; only the AP scheduler had rounds (retired 2026-12-13, #604). Everywhere F0/F1 says "CT round", read
    "measure". Consequences:
    - **Chain alerts propagate one hop per `measure_started` event** (step 5). `FieldMap.propagate_alerts()`
      is driven by the CT-native `measure_started` beat the controller already emits, and by
-     nothing else. **Do not wire it to `round_started`/`round_ended`** — those are AP-only and
-     never fire in an ambient session.
+     nothing else. **Do not wire it to `round_started`/`round_ended`** — those were AP-only and
+     no longer exist (#604).
    - **One hop per event, not per measure crossed.** `advance()` may report `measures_crossed > 1`
      when a slow actor's turn spans measures; the controller already collapses that to a single
      `measure_started` emission, and propagation follows the emission. This is intentional:

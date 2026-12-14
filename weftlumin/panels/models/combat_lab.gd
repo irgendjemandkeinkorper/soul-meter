@@ -596,7 +596,6 @@ func aim_forecast() -> Dictionary:
 		_aim_controller.action_by_id(AIM_ACTION), target, {"aim_location": _aim_location}
 	)
 	forecast["target_name"] = target.display_name if target != null else ""
-	forecast["scheduler_mode"] = "ct" if _aim_controller.rules.use_charge_time else "ap"
 	return forecast
 
 
@@ -805,7 +804,7 @@ func _scheduler_timeline() -> Array[Dictionary]:
 			continue
 		var row := (row_value as Dictionary).duplicate(true)
 		var actor_id := StringName(row.get("actor_id", &""))
-		row["ready_at"] = TurnScheduler.READY_AT if has_speed_state else "AP"
+		row["ready_at"] = TurnScheduler.READY_AT
 		row["speed"] = speeds.get(actor_id, "—")
 		result.append(row)
 	return result

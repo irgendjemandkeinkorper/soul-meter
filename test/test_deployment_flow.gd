@@ -55,12 +55,12 @@ func test_production_field_encounters_build_grid_battlefields() -> void:
 			.override_failure_message("%s did not build a grid battlefield" % encounter_id).is_true()
 		assert_bool(bool(Battle.controller.battlefield.capabilities().get("cells", false))).is_true()
 		assert_str(String(Battle.controller.battlefield.position_of(Battle.current_ally()))).is_not_empty()
-		assert_bool(Battle.controller.rules.use_charge_time)\
-			.override_failure_message("%s unexpectedly changed from the AP fallback" % encounter_id)\
-			.is_false()
+		assert_str(Battle.controller.scheduler.get_script().resource_path)\
+			.override_failure_message("%s did not run charge time" % encounter_id)\
+			.ends_with("charge_time_scheduler.gd")
 
 
-func test_gate_t1_encounters_use_grid_and_ap_scheduler_in_production() -> void:
+func test_gate_t1_encounters_use_grid_and_charge_time_in_production() -> void:
 	var encounter_ids: Array[StringName] = [
 		EncounterIds.PHASE2_DEMON,
 		EncounterIds.PHASE2_UNDEAD,
@@ -72,11 +72,11 @@ func test_gate_t1_encounters_use_grid_and_ap_scheduler_in_production() -> void:
 		Battle.start(encounter_id)
 		assert_bool(Battle.controller.battlefield is GridBattlefieldModel)\
 			.override_failure_message("%s did not build a grid battlefield" % encounter_id).is_true()
-		# Gate-T criterion 10 amendment (docs/fallout2-adoption-spec.md Wave 1): AP is the
-		# shipped default for every encounter; the five CT overrides were removed with
-		# balance evidence (docs/qa/wave1-ap-balance-evidence.md).
-		assert_bool(Battle.controller.rules.use_charge_time)\
-			.override_failure_message("%s should run the AP scheduler per the Gate-T c10 amendment" % encounter_id).is_false()
+		# #604 (ruling 6): charge time is the only scheduler; the AP round scheduler that the
+		# 2026-08-28 Gate-T c10 amendment shipped is retired (docs/qa/gate-t-current-evidence.md).
+		assert_str(Battle.controller.scheduler.get_script().resource_path)\
+			.override_failure_message("%s did not run charge time" % encounter_id)\
+			.ends_with("charge_time_scheduler.gd")
 
 
 func test_production_encounter_place_writes_a_spawn_position() -> void:
