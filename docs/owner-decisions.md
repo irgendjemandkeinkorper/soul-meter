@@ -63,6 +63,7 @@ The 2026-10-22 rulings are in §5. Two items block agent work as of 2026-12-11 (
 
 ## 5. Answered (log, newest first)
 
+- 2026-12-13 — ~~84. Phase 3 waits for Phase 2 acceptance~~ — answered in session with the recommendation, `Lift it, except Soul slices`. The 2026-11-08 planning answer held P3.2 onward until Phase 2 acceptance, which cannot come before Gate T-6 (item 78 holds #691). Enemy work now proceeds: #604 (retire the AP scheduler), #605 (the planner), #606, #607, #609–#611 and #613. Still behind Phase 2 acceptance: #608 (balance bands) and #612 (surrender writes Agreement Soul). Every number stays PROVISIONAL.
 - 2026-12-11 — **Built from the answers below** (agent log, no owner action). PR #695 (presentation): 56, 70, 71, 73 a–d, the item 69 draft (now item 80). PR #696 (combat): 57, 58, 59 a, 62 a, 63 a, 74 a and `bcaedfb5`. PR #697 (world): 61, 64 a–c (save schema 12 copies `defeated_bog_wight` onto the new Hollowmere and Long Verge flags), 67 a–c. PR #698 (item 65): Sever, Hold Note and Anchor aim at what the fight makes; Reclaim and Rot the Brace are offered only where the map placed material, and Kindle and Douse show their object half only there. New lines are under item 81.
 - 2026-12-11 — Answered in session, three questions, each answered with the recommendation; the session opened with `merge all our PRs`, which also answers item 19's PR rows.
   - ~~78. The T-6 tester path ends husked under item 75~~ — `b`, hold #691. The T-6 build keeps the 12-06 ruling costs (−8 / −6 / −6); #691's A+D lands after Gate T-6.
