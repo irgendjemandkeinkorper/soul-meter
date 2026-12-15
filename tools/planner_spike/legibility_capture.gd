@@ -28,6 +28,10 @@ func capture(
 		member.guarding = false
 		member.max_hp = 100
 		member.hp = 100
+	# #605: the threat score strikes the lowest-HP member in reach, not the first member, so the
+	# capture lowers the active ally's HP by one to keep the revealed strike on the ally who
+	# answers it with Guard. Like the values above, instrumentation, not balance.
+	ally.hp = 99
 	# Capture-only dice: a missed strike cannot show what Guard does to a landed one, and on
 	# 2026-12-13 the default dice had the 74% strike miss. Set before the intent is locked so the
 	# revealed numbers and the resolution read the same dice.
@@ -148,7 +152,7 @@ func capture(
 	return {"automated_facts": count if before_saved and after_saved else 0,
 		"visual_inspection_required": true, "facts": facts,
 		"before": before_path, "response": after_path,
-		"fixture": "After timing only: adjacent existing wight, attack 20; allies HP 100 and unguarded; ally CT 110, wight CT 100, other seats CT 0; lock via existing controller seam; presentation replay flush. All numbers PROVISIONAL."}
+		"fixture": "After timing only: adjacent existing wight, attack 20; allies HP 100 (the active ally 99, the threat score's target) and unguarded; ally CT 110, wight CT 100, other seats CT 0; lock via existing controller seam; presentation replay flush. All numbers PROVISIONAL."}
 
 
 func _save(tree: SceneTree, path: String) -> bool:

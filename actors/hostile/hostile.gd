@@ -172,19 +172,23 @@ func battle_actor() -> BattleActor:
 
 
 func request_alert() -> bool:
-	if state != State.IDLE or battle_actor() == null:
-		return false
-	if not is_unlocked():
-		return false
-	if alert_cooldown_active():
-		return false
-	var field := _field_map()
-	if field == null or field.no_combat_zone():
+	if not can_alert():
 		return false
 	state = State.ALERTED
 	_set_sensor_enabled(false)
 	alerted.emit(self)
 	return true
+
+
+## Whether `request_alert()` would accept now, asked without alerting (#605: a call counts who
+## would answer before it spends a turn).
+func can_alert() -> bool:
+	if state != State.IDLE or battle_actor() == null:
+		return false
+	if not is_unlocked() or alert_cooldown_active():
+		return false
+	var field := _field_map()
+	return field != null and not field.no_combat_zone()
 
 
 ## The alert was accepted and this hostile is now in the running session. Only IN_COMBAT

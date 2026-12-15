@@ -146,6 +146,13 @@ func tiles_snapshot() -> Array[Dictionary]:
 	return []
 
 
+## A number that grows with every write to the board (seats, occupancy, terrain). Callers that
+## cache answers about the board key them on it (#605's intent planner). The zone model's board
+## never changes, so it stays 0.
+func board_revision() -> int:
+	return 0
+
+
 ## What this model can express. A consumer branches on capabilities, never on
 ## type — no `is_grid()`. The zone model reports each spatial capability as
 ## false and stays fully functional (architecture doc §1.3-1.4).
