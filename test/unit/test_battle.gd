@@ -202,8 +202,14 @@ func test_flee_commits_combat_hp_to_party() -> void:
 	battle.end_turn()
 	battle.flee()
 
-	assert_int(GameState.party[0].hp).is_equal(battle.allies[0].hp)
-	assert_int(GameState.party[0].hp).is_less(20)
+	# #605: the Wight strikes whom its threat score picks, not always the first member, so every
+	# member's combat HP is checked, and someone must have taken the blow.
+	var hurt := 0
+	for index: int in battle.allies.size():
+		assert_int(GameState.party[index].hp).is_equal(battle.allies[index].hp)
+		if GameState.party[index].hp < GameState.party[index].max_hp:
+			hurt += 1
+	assert_int(hurt).override_failure_message("the Wight's blow was not committed to the party").is_greater(0)
 	assert_int(GameState.party[0].breath).is_equal(4)
 	assert_str(battle.last_result.outcome_id).is_equal("fled")
 	assert_str(battle.last_result.cause).contains("withdraw")

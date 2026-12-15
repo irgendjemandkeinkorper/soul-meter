@@ -211,3 +211,33 @@ Results under the unchanged rule:
 **Gate T-2 holds on hexes** on its first threshold clause. The rule selected a different
 encounter on hexes (the one where naive play fared worst there), as pre-registered. Caveat:
 one seed, like every earlier run; the hex numbers stay PROVISIONAL with the rest of item 34.
+
+## Run 8 — #605 enemy AI; harness pinned to the pre-#605 enemy (owner, 2026-12-15)
+
+#605 gives enemies a threat score (in reach, then lowest HP, then caster, isolated, flanked) and
+per-archetype intent sets. Same harness, seed and pre-registered rule, squares:
+
+| Enemy policy | Selected encounter | Positional arm | Naive arm | Gate |
+|---|---|---|---|---|
+| #604 (first living party member, strike only) | `phase2-mixed-whipsaw` | victory, both alive, 34 HP | victory, 1 alive, 20 HP | PASSED |
+| #605 as built | `phase2-undead` | DEFEAT | DEFEAT | FAILED |
+| #605, no intent sets | `phase2-undead` | DEFEAT | victory, 1 alive | FAILED |
+| #605, no isolation term | `phase2-undead` | DEFEAT | DEFEAT | FAILED |
+| #605, no HP term | `phase2-undead` | DEFEAT | victory, 1 alive | FAILED |
+| #605, HP as a fraction of max | `phase2-mixed-whipsaw` | DEFEAT | victory, 1 alive | FAILED |
+| #605, no sets and no HP term | `phase2-mixed-whipsaw` | victory, both alive | victory, both alive | FAILED (no differential) |
+| #605, no sets, no HP, no isolation | `phase2-mixed-whipsaw` | victory, both alive | victory, both alive | FAILED (no differential) |
+| **#605, pinned (first member, no sets)** | `phase2-mixed-whipsaw` | victory, both alive, 34 HP | victory, 1 alive, 20 HP | **PASSED** |
+
+Why it flips (event trace of `phase2-undead`): the positional arm sends the Gate Flanker up the
+ridge (57 moves) while the Gate Anchor fights both enemies alone and falls; then the Flanker
+falls. In the naive arm, both enemies focus the Flanker (24 HP), the lowest in reach. The old AI
+always struck the first party member, the Anchor, so the party was never focused. The gate's
+pass depended on that enemy.
+
+**Ruling (owner, 2026-12-15): pin the harness.** It alone runs its enemies with no intent sets
+and `EnemyIntentPlanner.first_member_targeting`. The pinned output is byte-identical to #604's
+JSON. Play uses the #605 AI. Gate T-2 therefore measures positional depth against the pre-#605
+enemy; a gate against the production enemy would need a new pre-registered party policy (one
+that does not split the party), which is not scheduled.
+
