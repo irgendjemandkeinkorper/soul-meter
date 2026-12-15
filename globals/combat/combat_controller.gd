@@ -3024,6 +3024,7 @@ func _query_cast(
 		Resolution.resolve(context), target,
 		int((context.get("positioning", {}) as Dictionary).get("cover_bonus", terms["cover_bonus"])),
 		int(context.get("defense_bypass", 0)),
+		bool(context.get("target_guarded", false)),
 	)
 	if not bool(resolution.get("allowed", false)):
 		return resolution
@@ -3048,6 +3049,7 @@ func _query_attack_resolution(
 		Resolution.resolve(context), target,
 		int((context.get("positioning", {}) as Dictionary).get("cover_bonus", 0)),
 		int(context.get("defense_bypass", 0)),
+		bool(context.get("target_guarded", false)),
 	)
 	if not bool(resolution.get("allowed", false)):
 		return resolution
@@ -3136,11 +3138,24 @@ func _resolved_attack(
 		Resolution.resolve(context), target,
 		int((context.get("positioning", {}) as Dictionary).get("cover_bonus", 0)),
 		int(context.get("defense_bypass", 0)),
+		bool(context.get("target_guarded", false)),
 	)
 
 
+## Owner item 43, 2026-11-09 (#639): Guard cuts a guarded target's next landed hit by
+## three-quarters. The hit deals a quarter, rounded down, and never less than 1, as the legacy
+## half did. The hit spends Guard; a miss or a fizzle does not. UNSEAT breaks Guard before its own
+## damage lands, so its hit is never reduced (`forecast_context` leaves `target_guarded` off).
+const GUARD_DAMAGE_DIVISOR := 4
+
+
+static func guarded_damage(damage: int) -> int:
+	return maxi(1, floori(float(damage) / GUARD_DAMAGE_DIVISOR))
+
+
 func _finalize_resolution_damage(
-	resolution: Dictionary, target: BattleActor, cover_bonus: int, defense_bypass: int = 0
+	resolution: Dictionary, target: BattleActor, cover_bonus: int, defense_bypass: int = 0,
+	guarded: bool = false,
 ) -> Dictionary:
 	if not bool(resolution.get("allowed", false)):
 		return resolution
@@ -3156,6 +3171,9 @@ func _finalize_resolution_damage(
 			- cover_bonus,
 		)
 		damage = Resolution.critical_damage(damage, bool(finalized.get("critical", false)))
+		if guarded:
+			damage = guarded_damage(damage)
+			finalized["guard_spent"] = true
 	finalized["damage"] = damage
 	var writes: Array = finalized.get("writes", [])
 	for write: Dictionary in writes:
@@ -3882,6 +3900,8 @@ func _resolve_attack(
 		)
 		if bool(resolved.get("fizzled", false)):
 			_class_resource_of(actor).on_fizzle(resolved)
+		if bool(resolved.get("guard_spent", false)):
+			hit_target.guarding = false
 		committed_resolution = resolved
 		var damage := int(resolved.get("damage", 0))
 		total_damage += damage
@@ -4167,6 +4187,8 @@ func forecast_context(
 		context["aim"] = _query_aim(actor, target, action, aim_location)
 		if bool(context["aim"].get("allowed", false)) and context["aim"].has("injury"):
 			context["injury"] = (context["aim"]["injury"] as Dictionary).duplicate(true)
+	if target.guarding and action.effect_id != EFFECT_UNSEAT:
+		context["target_guarded"] = true
 	_add_signature_terms(context, actor, target)
 	return context
 
@@ -4296,6 +4318,7 @@ func forecast_action(
 		Resolution.resolve(context), target,
 		int((context.get("positioning", {}) as Dictionary).get("cover_bonus", 0)),
 		int(context.get("defense_bypass", 0)),
+		bool(context.get("target_guarded", false)),
 	)
 	var damage := int(resolution.get("damage", 0))
 	var priced_action := CalledShot.priced_action(action, StringName(str(options.get("aim_location", ""))))
@@ -4367,6 +4390,7 @@ func _forecast_damage_on_hit(context: Dictionary, target: BattleActor) -> int:
 		Resolution.preview_on_hit(context), target,
 		int((context.get("positioning", {}) as Dictionary).get("cover_bonus", 0)),
 		int(context.get("defense_bypass", 0)),
+		bool(context.get("target_guarded", false)),
 	)
 	return int(preview.get("damage", 0))
 
@@ -4388,7 +4412,8 @@ func forecast_defining_strike(target: BattleActor, weakness_id: StringName) -> D
 	var context := forecast_context(actor, target, action, resolution_options)
 	var terms := _positional_terms(actor, target)
 	var resolution := _finalize_resolution_damage(
-		Resolution.resolve(context), target, int(terms["cover_bonus"])
+		Resolution.resolve(context), target, int(terms["cover_bonus"]), 0,
+		bool(context.get("target_guarded", false)),
 	)
 	if not bool(resolution.get("allowed", false)):
 		return resolution
