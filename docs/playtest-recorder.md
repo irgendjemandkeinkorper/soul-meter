@@ -54,12 +54,20 @@ Each enabled run creates a timestamped directory:
 user://playtest/<yyyy-mm-dd_hhmmss>/events.jsonl
 user://playtest/<yyyy-mm-dd_hhmmss>/T_.md
 user://playtest/<yyyy-mm-dd_hhmmss>/note_<timestamp>.png
+user://playtest/<yyyy-mm-dd_hhmmss>/session_clock.md
 ```
 
 `events.jsonl` is flushed after every event. `T_.md` contains build information from
 `BUILD-MANIFEST.txt` beside the executable when present, session duration, observed
 subsystem coverage, timestamped notes, and the blank human-answer sections from the
 ratified playtest packet.
+
+`session_clock.md` is the session clock's report (#712, `globals/session_clock.gd`): active
+play minutes, split into combat, dialogue and other, then pause-menu, loading, unfocused and
+stalled time, the minute each chapter beat began, and minutes and arrivals per map. It is
+ready to paste into the packet. The clock runs in every build, recorder or not, and saves with
+the game; when the chapter-complete recap opens it also writes
+`user://session_clock/session_clock_<stamp>.md` and a `.json` twin. Players never see it.
 
 After the session, the facilitator completes the blank fields and copies the markdown
 record into the evidence directory with the assigned anonymous tester number:
