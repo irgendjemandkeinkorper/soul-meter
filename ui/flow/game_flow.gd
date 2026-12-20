@@ -157,6 +157,7 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("capture-scene"):
 		return
 	SceneLoader.set_loading_screen(LOADING_SCREEN)
+	SaveGame.session_clock.loading_scene_path = LOADING_SCREEN
 	SceneLoader.scene_loaded.connect(_on_scene_loaded)
 	if not SaveGame.load_requested.is_connected(_on_load_requested):
 		SaveGame.load_requested.connect(_on_load_requested)
@@ -858,6 +859,8 @@ func _check_chapter_complete() -> void:
 
 func _on_title_entered() -> void:
 	UIManager.close_all()
+	# #712: the title is not play; a load or a new game starts the clock again.
+	SaveGame.session_clock.stop()
 	if class_demo_active():
 		_end_class_demo()
 	if is_instance_valid(_dev_room_session):
@@ -1085,12 +1088,16 @@ func _refund_pending_fast_travel() -> void:
 
 func _on_paused_entered() -> void:
 	get_tree().paused = true
+	# #712: the pause menu is the clock's "paused"; dialogue and screens that pause the
+	# tree are still play.
+	SaveGame.session_clock.set_pause_menu_open(true)
 	if not bool(chart.get_expression_property(&"editor_open", false)):
 		UIManager.open(PAUSE_MENU, false, true)
 
 
 func _on_paused_exited() -> void:
 	UIManager.close_all()
+	SaveGame.session_clock.set_pause_menu_open(false)
 	get_tree().paused = _editor_owns_pause
 
 

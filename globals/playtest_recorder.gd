@@ -8,6 +8,7 @@ const DEFAULT_SESSION_ROOT := "user://playtest"
 const EVENTS_FILE_NAME := "events.jsonl"
 const EXPORT_FILE_NAME := "T_.md"
 const SOUL_LOG_FILE_NAME := "soul_log.json"
+const SESSION_CLOCK_FILE_NAME := "session_clock.md"
 # PROVISIONAL owner surfaces: F8/F9 may move after facilitator playtesting.
 const NOTE_HOTKEY := KEY_F8
 const EXPORT_HOTKEY := KEY_F9
@@ -125,6 +126,15 @@ func export_now() -> String:
 	if soul_log_file != null:
 		soul_log_file.store_string(SoulLog.export_json(soul_log))
 		soul_log_file.close()
+	# #712: the session clock's times, ready to paste into the packet.
+	var save_game := get_node_or_null("/root/SaveGame")
+	if save_game != null and save_game.get("session_clock") != null:
+		var clock_file := FileAccess.open(
+			_session_directory.path_join(SESSION_CLOCK_FILE_NAME), FileAccess.WRITE
+		)
+		if clock_file != null:
+			clock_file.store_string(save_game.session_clock.report_markdown())
+			clock_file.close()
 	append_event(&"exported", {"file": EXPORT_FILE_NAME})
 	return export_path
 
