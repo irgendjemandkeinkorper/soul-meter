@@ -13,12 +13,11 @@ item in place. When an item is done, an agent strikes it through with the date a
 
 ## 1. Rule now — blocks agent work
 
-The 2026-10-22 rulings are in §5. Two items block agent work as of 2026-12-11 (28 and 79); 56–59, 69, 74 and 78 were answered that day (§5). Items 56–74 come from the 2026-11-22 overnight sprint's code audit, which reached main on 2026-12-07 (their numbers on that branch were 51–69): each was traced in that night's code; only 70, 71 and 73a–c were also seen in rendered captures, and 74 was measured with a probe. Main has moved since, so an item that reads stale gets rechecked before you rule:
+The 2026-10-22 rulings are in §5. One item blocks agent work as of 2026-12-19 (28); 79 was answered that day, and 56–59, 69, 74 and 78 on 2026-12-11 (§5). Items 56–74 come from the 2026-11-22 overnight sprint's code audit, which reached main on 2026-12-07 (their numbers on that branch were 51–69): each was traced in that night's code; only 70, 71 and 73a–c were also seen in rendered captures, and 74 was measured with a probe. Main has moved since, so an item that reads stale gets rechecked before you rule:
 
 | # | Decision | How to answer | Your effort |
 |---|---|---|---|
 | 28 | **Unit art lane (races and classes)** — `docs/handoff-art-units-codex.md`. Rulings to date are in §5 (2026-10-31, 2026-11-09, 2026-12-01, 2026-12-06). (d), (g) and (i) were answered 2026-12-06: Maura presents in the lore gallery's Snarlin look, the four non-Dom hubs use Dom's crowd mix, and companion portraits join this lane. **Still yours before the live Meshy run (U3, #632):** read `docs/qa/units-u3-2026-11-09/batch-plan.md` in PR #635, add the `approval` object to the batch by hand, and export `MESHY_API_KEY` in your shell. Every **Open** anatomy line in `docs/art-aesthetics-bible.md` Part III is answered by annotating the U1 sheets, not here. | U3 batch approval marker, then `MESHY_API_KEY` | 20 min |
-| 79 | **Act I extension plan** (owner item 77; draft PR #692, `docs/design/act-one-extension-plan-2026-12-09.md` §8). Six questions, each with a recommendation: (1) approve the four beats and the build order — yes; (2) move the chapter-complete recap from the Muster ruling to the end of the Roar — yes, for the extended chapter only, and keep T-6 on today's build; (3) stage the Third Bloodbellows' column on the Long Verge — yes; (4) unnamed speakers for the Contract Party and Wound-First benches — yes; (5) hold the Restoration's captive-Taubstummer offer for Act II — yes; (6) build the session clock first and size past the four beats on measured times — yes. | `79: all yes`, or by number | 15 min (read the plan) |
 
 ## 2. Rule when you can — content and tuning
 
@@ -62,6 +61,9 @@ The 2026-10-22 rulings are in §5. Two items block agent work as of 2026-12-11 (
 
 ## 5. Answered (log, newest first)
 
+- 2026-12-19 — Answered in session, two questions:
+  - ~~79. Act I extension plan~~ — `all yes`, each as recommended in `docs/design/act-one-extension-plan-2026-12-09.md` §8. (1) The four beats N1–N4 and the build order (session clock → N4 → N2 → N3 → N1) are approved. (2) The chapter-complete recap moves from the Broken Muster ruling to the end of the Unanswered Roar, for the extended chapter only; Gate T-6 stays on today's build. (3) The Third Bloodbellows' column is staged on the Long Verge, recorded as "established by Soul Meter" in the vault's Long Verge entry. (4) The Contract Party and Wound-First benches get unnamed speakers for now. (5) The Restoration's captive-Taubstummer offer waits for Act II. (6) The session clock is built first, and nothing past N1–N4 is sized before measured times. Tracked in #708 (#712–#716).
+  - How decisions reach the owner — `A now, C later`. Open items become short proposals on one screen: three options, one short paragraph each, in plain language. A daily digest of the top three follows once the format holds. Tracked in #710.
 - 2026-12-11 — Answered in session, three questions:
   - ~~83. T-6 tile evidence after item 74 (a)~~ — `a`. The run-of-show asks each tester once, during the Dorthkor Road field fight, **"Please cast a spell at an enemy."**, if they have not cast one yet. The packet's tile line says the same. One cast does not guarantee a charge: the #652 rerun's four Kindle casts gave two hits and one charge. The question's wording is the agent's draft (item 81 applies).
   - ~~#639's hold (item 43)~~ — lifted (`yes lift the hold`). Guard's 25% rule is built as item 43 ruled.
