@@ -52,7 +52,9 @@ extends Resource
 ## archetype may plan beyond strike (`EnemyIntentPlanner`): "hold", "flank", "guard-ally", "call",
 ## "flee". Every enemy also strikes, and advances when its target is out of reach.
 @export var enemy_intent_sets: Dictionary = {}
-## Below this fraction of maximum HP, an archetype with "flee" backs away from the party.
+## Below this fraction of maximum HP, an archetype with "flee" breaks. #612 (owner 2026-12-21):
+## it surrenders where it stands (`EnemyIntentPlanner.SURRENDER`); only a thief carrying stolen
+## loot still runs. Only thinking foes carry "flee": beasts, hounds and the undead never yield.
 @export_range(0.0, 1.0) var enemy_flee_hp_fraction: float = 0.25
 ## A call alerts every idle hostile within this many times the caller's chain radius.
 @export var enemy_call_radius_scale: float = 2.0
@@ -94,6 +96,9 @@ extends Resource
 @export var enemy_gore_reach: int = 4
 ## ...and how many steps a landed gore throws the target back along the line.
 @export var enemy_gore_knockback: int = 2
+## #612 (owner 2026-12-21), PROVISIONAL: the Soul that sparing a surrendered enemy returns, an act
+## of Agreement (`CombatController.resolve_surrender`). Finishing it returns none.
+@export var surrender_spare_soul: float = 2.0
 
 
 func action_points_for(actor: BattleActor) -> int:

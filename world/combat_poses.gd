@@ -22,6 +22,11 @@ const CAST_SWELL := 1.05
 const SLUMP_LEAN := 0.34
 const SLUMP_SINK_PX := 5.0
 const SLUMP_SQUASH := 0.9
+## #612: a surrendered body kneels: it sinks to this share of its height with its feet planted,
+## leans a little forward and dims.
+const KNEEL_SQUASH := 0.68
+const KNEEL_LEAN := 0.08
+const KNEEL_TINT := Color(0.8, 0.78, 0.76, 1.0)
 
 
 static func capture(sprite: Sprite2D) -> Dictionary:
@@ -111,6 +116,20 @@ static func slump(tween: Tween, sprite: Sprite2D, base: Dictionary, away_x: floa
 	tween.tween_property(sprite, "rotation", float(base["rotation"]) + SLUMP_LEAN * side, DS.DUR_SLOW)
 	tween.tween_property(sprite, "position", (base["position"] as Vector2) + Vector2(0.0, SLUMP_SINK_PX), DS.DUR_SLOW)
 	tween.tween_property(sprite, "scale", Vector2(size.x, size.y * SLUMP_SQUASH), DS.DUR_SLOW)
+
+
+## #612: kneeling in surrender, applied at once and held (no restore): the overlay restores the
+## base when the body falls, or when the fight's screen goes. The squash keeps the sprite's lowest
+## edge where it was, so the body sinks instead of floating.
+static func kneel(sprite: Sprite2D, base: Dictionary) -> void:
+	restore(sprite, base)
+	var size: Vector2 = base["scale"]
+	var squashed := Vector2(size.x, size.y * KNEEL_SQUASH)
+	var bottom := sprite.get_rect().end.y
+	sprite.scale = squashed
+	sprite.position = (base["position"] as Vector2) + Vector2(0.0, bottom * (size.y - squashed.y))
+	sprite.rotation = float(base["rotation"]) + (KNEEL_LEAN if sprite.flip_h else -KNEEL_LEAN)
+	sprite.self_modulate = (base["self_modulate"] as Color) * KNEEL_TINT
 
 
 ## Turning to face the other way: a quick squash through edge-on, flipping at the middle.

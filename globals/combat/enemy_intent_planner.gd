@@ -11,8 +11,8 @@ extends RefCounted
 ##   then an isolated one, then one this enemy flanks, then party order.
 ## - Call: spend the turn so every idle hostile within `enemy_call_radius_scale` × chain radius
 ##   is alerted now (ambient sessions only). Guard-ally: stand by the most threatened friend and
-##   Guard. Flee: below `enemy_flee_hp_fraction` HP, back away and stay in the fight (#612 turns
-##   this into surrender later).
+##   Guard. Flee: below `enemy_flee_hp_fraction` HP (#612, owner 2026-12-21: it surrenders; see
+##   below).
 ##
 ## Two tiers, as the spike measured them. The coarse plan (kind, target, friend) is cheap,
 ## computed for every living enemy and cached until the next combat event: it is what the SR5
@@ -34,6 +34,12 @@ extends RefCounted
 ## while the controller says a roar would rouse enough fellows (`CombatController.can_bellow`).
 ## The Jawbrace's Hold the Line rides on guard-ally and the bog wight's Grave Grip on the strike;
 ## both are the controller's to carry out.
+##
+## #612 (Roadmap P3.11, owner rulings 2026-12-21, numbers PROVISIONAL): flee becomes surrender.
+## An archetype with "flee" in its set (only thinking foes: the Rift-Scavenger and the
+## Bloodbellow) plans `surrender` below the flee line: on its turn it drops its weapon and kneels
+## in place (`CombatController.surrender`). It shows the flee icon; the read names the surrender.
+## A thief carrying stolen loot never surrenders: it keeps running for its escape (`flee`).
 
 const STRIKE := "strike"
 ## A strike whose target is out of reach this turn: the enemy walks toward it. It shows the
@@ -46,6 +52,9 @@ const CALL := "call"
 const FLEE := "flee"
 ## #606 part 2: the Bloodbellow's War Bellow. Not a seventh icon: it shows the call icon.
 const BELLOW := "bellow"
+## #612: a thinking foe's flee without stolen loot: it kneels where it stands. It shows the flee
+## icon; the read says "surrender".
+const SURRENDER := "surrender"
 ## The six SR5 icon kinds, in the order #630 drew them.
 const COARSE_KINDS: Array[String] = [STRIKE, HOLD, FLANK, GUARD_ALLY, CALL, FLEE]
 ## #606 special-move handlers, named by an enemy action's `effect_payload.enemy_move`
@@ -137,6 +146,8 @@ static func coarse_of(plan: Dictionary) -> String:
 	var kind := str(plan.get("kind", ""))
 	if kind == BELLOW:
 		return CALL
+	if kind == SURRENDER:
+		return FLEE
 	return STRIKE if kind == ADVANCE else kind
 
 
@@ -185,8 +196,10 @@ func plan(enemy: BattleActor, locked: Dictionary = {}) -> Dictionary:
 		if not kept.is_empty():
 			return kept
 	var intents := intents_of(enemy)
-	if has_cells and (_controller.holds_loot(enemy) or (intents.has(FLEE) and below_flee_line(enemy))):
+	if has_cells and _controller.holds_loot(enemy):
 		return {"kind": FLEE, "target_id": _id(_nearest(enemy, party))}
+	if has_cells and surrenders(enemy):
+		return {"kind": SURRENDER, "target_id": ""}
 	if intents.has(CALL) and not has_called(enemy) and _controller.can_call(enemy):
 		return {"kind": CALL, "target_id": ""}
 	if has_cells and _controller.can_bellow(enemy):
@@ -232,8 +245,22 @@ func _keep_locked(enemy: BattleActor, locked: Dictionary, party: Array[BattleAct
 		BELLOW:
 			return {"kind": BELLOW, "target_id": ""} if has_cells and _controller.can_bellow(enemy) else {}
 		FLEE:
-			return {"kind": FLEE, "target_id": _id(_nearest(enemy, party))} if has_cells else {}
+			# #612: only a thief holding loot still runs.
+			if not has_cells or not _controller.holds_loot(enemy):
+				return {}
+			return {"kind": FLEE, "target_id": _id(_nearest(enemy, party))}
+		SURRENDER:
+			return {"kind": SURRENDER, "target_id": ""} if has_cells and surrenders(enemy) else {}
 	return {}
+
+
+## #612: whether `enemy` would surrender now: "flee" is in its set, it is below the flee line, and
+## it carries no stolen loot (a thief with loot keeps running).
+func surrenders(enemy: BattleActor) -> bool:
+	return (
+		enemy != null and intents_of(enemy).has(FLEE) and below_flee_line(enemy)
+		and not _controller.holds_loot(enemy)
+	)
 
 
 ## #606: the archetype's special move, or null when it has none (or its action is not in play).

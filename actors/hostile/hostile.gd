@@ -6,7 +6,9 @@ signal alerted(hostile: Hostile)
 ## Emitted once, the moment this hostile goes DOWNED. `SpawnDirector` listens to clear its slot.
 signal downed(hostile: Hostile)
 
-enum State { IDLE, ALERTED, IN_COMBAT, DOWNED }
+## SURRENDERED (#612): it gave up in a running fight and kneels where it stood. Not a chain-alert
+## source (only IN_COMBAT is) and never re-alerted; it waits on the party's choice.
+enum State { IDLE, ALERTED, IN_COMBAT, DOWNED, SURRENDERED }
 
 @export var unit_id: StringName
 @export var group_id: StringName
@@ -130,6 +132,16 @@ func leave_field() -> void:
 	left_field = true
 	velocity = Vector2.ZERO
 	_retire()
+
+
+## #612: this hostile surrendered in the running fight. It kneels where it stands, out of the
+## fight, deaf to alerts, until the party spares it (`leave_field`) or finishes it (`mark_downed`).
+func kneel() -> void:
+	if state == State.DOWNED:
+		return
+	state = State.SURRENDERED
+	velocity = Vector2.ZERO
+	_set_sensor_enabled(false)
 
 
 func _retire() -> void:
@@ -271,7 +283,7 @@ func mark_downed() -> void:
 ## guard raised mid-fight and any residual velocity are dropped too: the mob stands where the
 ## session left it, exactly as if it had never been alerted. A DOWNED hostile stays down.
 func release_from_session() -> void:
-	if state == State.DOWNED or state == State.IDLE:
+	if state == State.DOWNED or state == State.IDLE or state == State.SURRENDERED:
 		return
 	var actor := battle_actor()
 	if actor != null:

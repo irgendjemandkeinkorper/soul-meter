@@ -18,7 +18,7 @@ enemy_intent_sets = {
 "gnaal-breach-hound": ["flank"],
 "gnaal-rift-scavenger": ["flank", "flee"],
 "loam-maddened-boar": [],
-"mustered-bloodbellow": ["call", "hold"]
+"mustered-bloodbellow": ["call", "hold", "flee"]
 }
 enemy_flee_hp_fraction = 0.25
 enemy_call_radius_scale = 2.0
@@ -42,3 +42,4 @@ enemy_grip_delay_ct = 20
 enemy_grip_move_percent = 100
 enemy_gore_reach = 4
 enemy_gore_knockback = 2
+surrender_spare_soul = 2.0

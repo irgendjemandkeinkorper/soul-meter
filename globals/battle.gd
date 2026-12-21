@@ -92,6 +92,9 @@ var _resolving_group: StringName = &""
 var _session_spoils: Array[Dictionary] = []
 var _session_xp := 0
 var _session_levels: Dictionary = {}  ## member id -> levels gained, summed across groups
+## #612: StringName (combat_id) -> Hostile for each field body kneeling in surrender until the
+## party spares or finishes it. Outlives the session: the choice can come after the fight is won.
+var _kneeling_hostiles: Dictionary = {}
 var last_speech_check: Dictionary = {}
 var last_speech_option: StringName = &""
 var last_speech_succeeded := false
@@ -171,6 +174,7 @@ func start(encounter: Variant) -> void:
 			% [encounter_id, _set_piece_seat_failure]
 		)
 		return
+	_lapse_kneeling()
 	controller = CombatController.new()
 	controller.event_emitted.connect(_on_combat_event)
 	controller.battle_finished.connect(_on_controller_finished)
@@ -287,6 +291,7 @@ func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 	ended = false
 	last_result = null
 
+	_lapse_kneeling()
 	controller = CombatController.new()
 	controller.event_emitted.connect(_on_combat_event)
 	controller.battle_finished.connect(_on_controller_finished)
@@ -566,8 +571,9 @@ func _end_session(result: BattleResult) -> void:
 			SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, "session-" + String(result.outcome_id)
 		)
 	# Set-piece bodies exist only for the fight (D5); authored hostiles stay as D7 settled them.
+	# #612: a body still kneeling for the party's choice stays until it is made.
 	for spawned: Variant in _spawned_hostiles:
-		if is_instance_valid(spawned):
+		if is_instance_valid(spawned) and not _kneeling_hostiles.values().has(spawned):
 			(spawned as Node).queue_free()
 	_spawned_hostiles.clear()
 	_session_field = null
@@ -600,6 +606,12 @@ func _settle_session_hostiles() -> void:
 		var actor := hostile.battle_actor()
 		if actor == null or not actor.is_alive():
 			hostile.mark_downed()
+		elif hostile.state == Hostile.State.SURRENDERED:
+			# #612: a kneeling body waits on the party's choice; a lapsed one (the fight was lost
+			# or fled) slips away.
+			if controller != null and controller.surrender_outcome(actor.combat_id) == CombatController.SURRENDER_LAPSED:
+				_kneeling_hostiles.erase(actor.combat_id)
+				hostile.leave_field()
 		else:
 			hostile.release_from_session()
 
@@ -657,7 +669,8 @@ func _resolve_downed_groups() -> void:
 		var members: Array = groups[group_id]
 		var all_down := true
 		for actor: BattleActor in members:
-			if actor.is_alive():
+			# #612: a surrendered member is out of the fight and pays as a defeated foe.
+			if actor.is_alive() and not _surrendered(actor):
 				all_down = false
 				break
 		if all_down and not _group_stands_on_field(group_id):
@@ -672,9 +685,63 @@ func _group_stands_on_field(group_id: StringName) -> bool:
 		return false
 	# `_resolve_downed_groups()` has already marked every dead admitted member DOWNED.
 	for hostile: Hostile in _session_field.call("hostiles"):
-		if hostile.group_id == group_id and hostile.state != Hostile.State.DOWNED and not hostile.left_field:
+		if (
+			hostile.group_id == group_id and hostile.state != Hostile.State.DOWNED
+			and hostile.state != Hostile.State.SURRENDERED and not hostile.left_field
+		):
 			return true
 	return false
+
+
+## #612: whether `actor` surrendered in the current fight (it kneels, or knelt).
+func _surrendered(actor: BattleActor) -> bool:
+	return controller != null and actor != null and controller.surrendered_ids().has(actor.combat_id)
+
+
+## #612: the surrendered enemies of the current fight still waiting on the party's choice.
+func pending_surrenders() -> Array[StringName]:
+	if controller == null:
+		return []
+	return controller.pending_surrenders()
+
+
+func has_pending_surrenders() -> bool:
+	return not pending_surrenders().is_empty()
+
+
+## #612: an enemy surrendered. Its field body kneels where it stands and waits on the choice.
+func _kneel_on_field(combat_id: StringName) -> void:
+	var tracked: Variant = _session_hostiles.get(combat_id)
+	if not is_instance_valid(tracked):
+		return
+	var hostile := tracked as Hostile
+	hostile.kneel()
+	_kneeling_hostiles[combat_id] = hostile
+
+
+## #612: the party chose. Spared, the body gets up and leaves the field; finished, it lies where
+## it knelt like any other body. After the fight the choice is checkpointed on its own (the
+## session's checkpoint has already gone).
+func _settle_surrender(combat_id: StringName, outcome: String) -> void:
+	var tracked: Variant = _kneeling_hostiles.get(combat_id)
+	_kneeling_hostiles.erase(combat_id)
+	if is_instance_valid(tracked):
+		var hostile := tracked as Hostile
+		if outcome == CombatController.SURRENDER_SPARED:
+			hostile.leave_field()
+		else:
+			hostile.mark_downed()
+	if not session_active:
+		SaveGame.request_autosave("surrender-" + outcome)
+
+
+## #612: a new fight replaces the last one's controller. A kneeling body it left undecided (only
+## a fixture or a flow that never showed the outcome leaves one) slips away unrecorded.
+func _lapse_kneeling() -> void:
+	for tracked: Variant in _kneeling_hostiles.values():
+		if is_instance_valid(tracked):
+			(tracked as Hostile).leave_field()
+	_kneeling_hostiles.clear()
 
 
 ## #606: an enemy left the fight alive (an escaped thief). Its body leaves the field, and it drops
@@ -1661,7 +1728,7 @@ func _ambient_defeat_stake() -> Dictionary:
 		if not is_instance_valid(tracked):
 			continue
 		var actor := (tracked as Hostile).battle_actor()
-		if actor == null or not actor.is_alive():
+		if actor == null or not actor.is_alive() or _surrendered(actor):
 			continue
 		if actor.loss_faction.is_empty() or is_zero_approx(actor.loss_delta):
 			continue
@@ -1699,9 +1766,10 @@ func _apply_victory(result: BattleResult) -> void:
 		_award_victory_xp(result)
 		return
 	_apply_authored_flags(outcome.get("flags", {}), result)
+	var fought := _fought_enemies()
 	var defeated_flag := str(_definition.get("defeated_flag", ""))
-	if defeated_flag.is_empty() and not enemies.is_empty():
-		defeated_flag = enemies[0].defeated_flag
+	if defeated_flag.is_empty() and not fought.is_empty():
+		defeated_flag = fought[0].defeated_flag
 	var consequence_flag := _consequence_flag(result.outcome_id)
 	var already_resolved := (
 		(not defeated_flag.is_empty() and GameState.flag_is_true(defeated_flag))
@@ -1716,9 +1784,9 @@ func _apply_victory(result: BattleResult) -> void:
 	_award_victory_xp(result)
 	var faction := str(outcome.get("faction", _definition.get("win_faction", "")))
 	var delta := float(outcome.get("delta", _definition.get("win_delta", 0.0)))
-	if faction.is_empty() and not enemies.is_empty():
-		faction = enemies[0].win_faction
-		delta = enemies[0].win_delta
+	if faction.is_empty() and not fought.is_empty():
+		faction = fought[0].win_faction
+		delta = fought[0].win_delta
 	var scene := _outcome_scene(outcome)
 	if not faction.is_empty():
 		Reputation.record("player", faction, delta, result.cause, scene)
@@ -1735,7 +1803,7 @@ func _apply_victory(result: BattleResult) -> void:
 ## re-entering a fight the party has already won pays nothing, so an encounter cannot
 ## be farmed by walking out and back in.
 func _award_victory_xp(result: BattleResult) -> void:
-	var foes := _defeated_attributes(enemies)
+	var foes := _defeated_attributes(_fought_enemies())
 	var earned := GameState.kill_xp_for_lead(foes)
 	if earned <= 0:
 		return
@@ -1787,6 +1855,18 @@ func award_bypass_xp(bypass_encounter_id: StringName, bypass_kind: StringName) -
 
 ## Kill XP scales per member against each foe (Advancement.kill_xp_for), so the award
 ## carries the foes' grit and muster rather than a pre-summed total.
+## #612: the fight's enemies, the surrendered included: they left `enemies` when they knelt, but
+## loot, XP and the victory's ledger treat them as defeated foes (owner 2026-12-21).
+func _fought_enemies() -> Array[BattleActor]:
+	var fought: Array[BattleActor] = []
+	fought.append_array(enemies)
+	if controller != null:
+		for actor: BattleActor in controller.surrendered_actors():
+			if not fought.has(actor):
+				fought.append(actor)
+	return fought
+
+
 func _defeated_attributes(foes: Array) -> Array[Vector2i]:
 	var attributes: Array[Vector2i] = []
 	for foe: BattleActor in foes:
@@ -2066,6 +2146,11 @@ func _on_combat_event(event: CombatEvent) -> void:
 		_resolve_downed_groups()
 	if event.type == &"combatant_withdrew":
 		_take_off_field(event.actor_id)
+	if event.type == &"combatant_surrendered":
+		_kneel_on_field(event.actor_id)
+		_resolve_downed_groups()
+	if event.type == &"surrender_resolved":
+		_settle_surrender(event.actor_id, str(event.data.get("outcome", "")))
 	if event.data.has("message"):
 		last_message = str(event.data["message"])
 	if controller != null:
