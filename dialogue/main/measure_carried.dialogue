@@ -1,0 +1,81 @@
+# DRAFT — #713, Act I extension N4 "The Measure carried out". Every spoken line and every
+# choice in this file is PROVISIONAL, drafted for the owner's prose review (voice ruling
+# 2026-12-21: terse and bleak; plainspoken soldiers and clerks; short sentences; little hope;
+# no jokes). Plan: docs/design/act-one-extension-plan-2026-12-09.md §4 N4 and §5.
+#
+# Three readings, one scene and one fail-forward check each. QuestRegistry.dialogue_route_for_actor()
+# borrows each NPC only while its reading is open (RoarReadings.is_open), as the Roar borrows
+# Themka Gaath, so each title must be self-contained.
+#
+# The check is CONCEALED (SkillCheck.resolve_concealed). A failure still hands the player a
+# reading, but a wrong one, and nothing here says so: the scene reads the same either way, and
+# the player's own line is the only place the two numbers differ. Never add a line that reacts to
+# which number the player says. Gaath exposes a wrong reading later (unanswered_roar.dialogue).
+#
+# Numbers are PROVISIONAL. The mere's needle uses the harmonic accord Soul Meter's location
+# document files for Hollowmere (55); the cairn bands and the ford's safe hours have no canon
+# figure and are drafted. Wrong readings always err kind: fewer bands, more safe hours, a higher
+# needle.
+#
+# Must not say (plan §5): no cause, no name for who stopped answering, no front line. The readings
+# show a gradient and nothing more. Named speakers are vault characters only.
+
+~ cairn_record
+Cairn-Warden Mabbe Sloe: You're the one carrying Gaath's number.
+Cairn-Warden Mabbe Sloe: My record is the cairns. I lost the count past the split stone. Walk the banded stretch and count the fresh bands yourself.
+- "I'll walk it and count." [#tag=WAYFINDING] [if QuestRegistry.roar_reading_open("long_verge") /]
+	do SkillCheck.resolve_concealed("wayfinding", "roar-reading-long-verge")
+	do QuestRegistry.record_roar_reading("long_verge", SkillCheck.last_check_succeeded())
+	Cairn-Warden Mabbe Sloe: Back already. Say it.
+	- "Five fresh bands since the thaw. Every one a stretch nearer Dom." [if QuestRegistry.roar_reading_state("long_verge") == "held" /]
+		=> cairn_close
+	- "Two fresh bands since the thaw. Both where the old ones stood." [if QuestRegistry.roar_reading_state("long_verge") == "held-wrong" /]
+		=> cairn_close
+- "Not now."
+	Cairn-Warden Mabbe Sloe: The cairns will keep. The road won't.
+	=> END
+
+~ cairn_close
+Cairn-Warden Mabbe Sloe: Then that's your count. I don't walk a stretch twice to check anyone's sums.
+Cairn-Warden Mabbe Sloe: Take it to Dom. Every band out here cost the Company someone.
+=> END
+
+~ ford_register
+Mender Ivo Threnlow: The register. Safe hours at the ford, day by day, and the notes that came back late.
+Mender Ivo Threnlow: It has been corrected so often the corrections need correcting. Read it yourself. I stopped trusting my own hand.
+- "I'll read the register." [#tag=UNWEAVE] [if QuestRegistry.roar_reading_open("kesselford") /]
+	do SkillCheck.resolve_concealed("unweave", "roar-reading-kesselford")
+	do QuestRegistry.record_roar_reading("kesselford", SkillCheck.last_check_succeeded())
+	Mender Ivo Threnlow: Well. What does this month say?
+	- "Nine safe hours a day. Fourteen, this month last year." [if QuestRegistry.roar_reading_state("kesselford") == "held" /]
+		=> register_close
+	- "Twelve safe hours a day. Fourteen, this month last year." [if QuestRegistry.roar_reading_state("kesselford") == "held-wrong" /]
+		=> register_close
+- "Not now."
+	Mender Ivo Threnlow: The river won't wait for you either.
+	=> END
+
+~ register_close
+Mender Ivo Threnlow: Write it down, then. The river rose twice this week. No rain.
+Mender Ivo Threnlow: Whatever you carry out of here, it was more last year.
+=> END
+
+~ mere_reading
+Mender Corrin Vell: You want the filed reading. The needle drifts while you look at it. Take your own.
+Mender Corrin Vell: Her sentence for today is in the ledger beside it. Copy that too.
+- "I'll read the needle and copy the sentence." [#tag=SOUNDING] [if QuestRegistry.roar_reading_open("hollowmere") /]
+	do SkillCheck.resolve_concealed("sounding", "roar-reading-hollowmere")
+	do QuestRegistry.record_roar_reading("hollowmere", SkillCheck.last_check_succeeded())
+	Mender Corrin Vell: Read it back to me.
+	- "Fifty-five on the needle. Her sentence: 'The water remembered the wrong sky again.'" [if QuestRegistry.roar_reading_state("hollowmere") == "held" /]
+		=> mere_close
+	- "Sixty-five on the needle. Her sentence: 'The water remembered the wrong sky again.'" [if QuestRegistry.roar_reading_state("hollowmere") == "held-wrong" /]
+		=> mere_close
+- "Not now."
+	Mender Corrin Vell: Then keep off the stake.
+	=> END
+
+~ mere_close
+Mender Corrin Vell: Lower than anything near Dom. Carry it like that.
+Mender Corrin Vell: Give Gaath the sentence too. I file it beside the number. I have stopped asking which one is the reading.
+=> END

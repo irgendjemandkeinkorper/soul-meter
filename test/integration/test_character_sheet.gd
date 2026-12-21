@@ -150,6 +150,25 @@ func test_check_math_toggle_hides_the_log_and_persists() -> void:
 	assert_bool(bool(GameState.get_setting("interface", "show_check_math", true))).is_false()
 
 
+## #713: a concealed check (the Roar's readings) is listed with its chance, never its roll or result.
+func test_a_concealed_check_shows_no_roll_and_no_result() -> void:
+	GameState.party = [_vex()]
+	GameState.set_setting("interface", "show_check_math", true)
+	SkillCheck._check_log.clear()
+	SkillCheck.resolve_concealed("recall", "test-sheet")
+
+	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
+	await runner.simulate_frames(2)
+
+	var log_column := runner.find_child("CheckLog", true, false) as VBoxContainer
+	assert_object(log_column).is_not_null()
+	var text := (log_column.get_child(0) as Label).text
+	assert_str(text).contains("result not known")
+	assert_str(text).not_contains("rolled")
+	assert_str(text).not_contains("success")
+	assert_str(text).not_contains("failure")
+
+
 func test_p_opens_the_register_of_persons() -> void:
 	# U3: the separate Party screen was folded into the sheet.
 	assert_str(UIManager.PARTY.resource_path).is_equal(UIManager.CHARACTER_SHEET.resource_path)

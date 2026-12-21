@@ -14,6 +14,10 @@ enum Stage {
 	DEEP_TRIAL_RETURN,
 	DEEP_TRIAL_COMPLETE,
 	FREE_ROAM,
+	# #713: the extended chapter closes on the Roar. Appended, so no earlier value moves.
+	ROAR_OFFER,
+	ROAR,
+	ROAR_COMPLETE,
 }
 
 const STAGE_MAP = {
@@ -27,6 +31,9 @@ const STAGE_MAP = {
 	"DEEP_TRIAL_RETURN": Stage.DEEP_TRIAL_RETURN,
 	"DEEP_TRIAL_COMPLETE": Stage.DEEP_TRIAL_COMPLETE,
 	"FREE_ROAM": Stage.FREE_ROAM,
+	"ROAR_OFFER": Stage.ROAR_OFFER,
+	"ROAR": Stage.ROAR,
+	"ROAR_COMPLETE": Stage.ROAR_COMPLETE,
 }
 
 const FactRequirementScript := preload("res://globals/fact_requirement.gd")
@@ -99,6 +106,27 @@ static func get_definition() -> Resource:
 	follow_stages.append(deep_trial_return)
 	follow_stages.append(deep_trial_complete_done)
 	follow_stages.append(deep_trial_complete_res)
+	# #713 (owner item 79 (2)): the extended chapter ends at the Unanswered Roar, so after the Deep
+	# Trial the chapter points at Gaath, then at the Roar's own objective, then at the recap. Each
+	# is two stages, for the same OR as above. A Roar taken up before the Deep Trial is over keeps
+	# the Deep Trial's objective here; the journal and a pin carry the Roar meanwhile.
+	var roar_active: Resource = _create_req(FactRequirementScript.Type.QUEST_ACTIVE, QuestRegistry.UNANSWERED_ROAR)
+	var roar_ruled: Resource = _create_req(FactRequirementScript.Type.FLAG_NON_EMPTY, null, "chapter_roar_resolution")
+	for trial_over: Resource in [dt_done, dt_res]:
+		follow_stages.append(_create_stage(
+			"ROAR_OFFER", ROAR_TITLE, ROAR_OFFER_OBJECTIVE, [trial_over], null,
+			"Trial Council Hall in Dom", "Speak with Themka Gaath."
+		))
+	for trial_over: Resource in [dt_done, dt_res]:
+		follow_stages.append(_create_stage(
+			"ROAR", ROAR_TITLE, "", [trial_over, roar_active], QuestRegistry.UNANSWERED_ROAR,
+			"Dom, the Long Verge, Kesselford, Hollowmere", "Carry the measure, then bring it to Gaath."
+		))
+	for trial_over: Resource in [dt_done, dt_res]:
+		follow_stages.append(_create_stage(
+			"ROAR_COMPLETE", ROAR_TITLE, complete.objective, [trial_over, roar_ruled], null,
+			complete.destination_hint, complete.action_hint
+		))
 	# The Deep Trial has no recap to review, so once it is ruled on free roam has the last word.
 	# Two stages, for the same OR as above.
 	for trial_over: Resource in [dt_done, dt_res]:
@@ -127,6 +155,9 @@ static func current_stage() -> Stage:
 const OPENING_OBJECTIVE := "Begin at the lever in the Lower Trial Hall."
 const OPENING_DESTINATION := "The Lower Trial Hall in Dom"
 const OPENING_ACTION_HINT := "Begin with the lever."
+## #713 HUD copy, PROVISIONAL (the owner's to edit).
+const ROAR_TITLE := "THE UNANSWERED ROAR"
+const ROAR_OFFER_OBJECTIVE := "Ask Themka Gaath what the Council is not saying."
 
 
 ## True while the chapter's first stage stands and the hall's opening gauntlet is not yet done.
@@ -174,9 +205,21 @@ static func dorthkor_unlocked() -> bool:
 
 ## The recap and free roam are facts of their own. `current_stage()` can't answer either one:
 ## with the follow-up content on, a Deep Trial stage outranks both COMPLETE and FREE_ROAM.
+##
+## #713 (owner item 79 (2), 2026-12-19): the extended chapter's recap waits for the Unanswered Roar's
+## ruling; the base chapter's still follows the Broken Muster ruling, as Gate T-6's build does. A
+## save already past the old recap is in free roam, so it never shows the recap twice; a save
+## between the Muster ruling and its recap now reaches the recap at the Roar's end instead.
 static func awaiting_recap() -> bool:
-	var ruling := str(GameState.get_flag("chapter_one_resolution", ""))
-	return not ruling.is_empty() and not in_free_roam()
+	if in_free_roam():
+		return false
+	var closing_flag := "chapter_roar_resolution" if extended_chapter() else "chapter_one_resolution"
+	return not str(GameState.get_flag(closing_flag, "")).is_empty()
+
+
+## The extended chapter (N1-N4) runs with the follow-up content on, as every New Game and Load is.
+static func extended_chapter() -> bool:
+	return GameState.flag_is_true(get_definition().follow_up_condition_flag)
 
 
 static func in_free_roam() -> bool:

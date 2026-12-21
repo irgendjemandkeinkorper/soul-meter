@@ -85,8 +85,10 @@ func after_test() -> void:
 
 
 ## Every real game runs with the follow-up content on (SaveGame sets it on New Game and Load).
-## The ruling must still open the recap, and only until the player chose Continue Exploring.
-func test_the_ruling_opens_the_recap_with_follow_up_content_on() -> void:
+## #713 (owner item 79 (2)): that extended chapter ends at the Unanswered Roar, so the Muster
+## ruling no longer opens the recap; the Roar's ruling does, and only until the player chose
+## Continue Exploring.
+func test_the_roar_ruling_opens_the_recap_with_follow_up_content_on() -> void:
 	SaveGame._apply_runtime_feature_flags()
 	assert_bool(GameState.flag_is_true("prototype_extended_content")).is_true()
 	QuestSystem.completed.add_quest(QuestRegistry.DORTHKOR_ROAD)
@@ -96,7 +98,15 @@ func test_the_ruling_opens_the_recap_with_follow_up_content_on() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).override_failure_message(
-		"the ruling never opened the chapter-complete screen"
+		"the Muster ruling opened the extended chapter's recap"
+	).is_false()
+
+	GameState.set_flag("chapter_roar_resolution", "seal-the-measure")
+	GameFlow.notify_dialogue_closed()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_state_is_active(CHAPTER_COMPLETE_STATE)).override_failure_message(
+		"the Roar's ruling never opened the chapter-complete screen"
 	).is_true()
 
 	GameState.set_flag("chapter_one_free_roam", true)

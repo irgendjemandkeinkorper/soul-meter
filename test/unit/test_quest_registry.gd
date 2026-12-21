@@ -506,6 +506,8 @@ func test_resolution_record_reads_the_choice_each_resolver_wrote() -> void:
 	QuestRegistry.offer(QuestRegistry.UNANSWERED_ROAR)
 	GameState.set_flag("chapter_roar_measured", true)
 	QuestRegistry.UNANSWERED_ROAR.update()
+	# #713: the ruling also waits on Gaath's read-back.
+	assert_bool(QuestRegistry.carry_roar_measure()).is_true()
 	assert_bool(QuestRegistry.resolve_unanswered_roar(&"carry-it-yourself")).is_true()
 	assert_str(QuestRegistry.resolution_record(QuestRegistry.UNANSWERED_ROAR)["label"]).is_equal(
 		"Carried the shortfall alone, where no one would see it."
@@ -681,6 +683,8 @@ func test_every_unanswered_roar_ruling_pays_six_soul() -> void:
 		QuestRegistry.offer(QuestRegistry.UNANSWERED_ROAR)
 		GameState.set_flag("chapter_roar_measured", true)
 		QuestRegistry.UNANSWERED_ROAR.update()
+		# #713: the ruling also waits on Gaath's read-back.
+		assert_bool(QuestRegistry.carry_roar_measure()).is_true()
 		GameState.set_soul_meter_with_cause(50.0, "test:setup")
 
 		assert_bool(QuestRegistry.resolve_unanswered_roar(ruling)).is_true()

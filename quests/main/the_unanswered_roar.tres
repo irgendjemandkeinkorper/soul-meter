@@ -11,6 +11,13 @@
 ; the priests are quietly terrified because someone isn't answering" — and it
 ; deliberately stops one word short of naming who.
 ;
+;
+; #713 (N4, "The Measure carried out"; owner rulings 2026-12-21): the measure is carried
+; out to three readings before Gaath rules. `chapter_roar_carried` is set by his read-back
+; (RoarReadings.carry), which reads whatever the player holds, so a reading never taken
+; stays "not held" and still lets the chapter close. The second and third objective lines
+; are DRAFT, the owner's to edit; the rest of this file keeps its 2026-10-30 approval.
+;
 ; advances_clock stays false, matching every other story quest in the tree.
 ; Whether the end of Act I should be a world-clock phase boundary is an owner
 ; call under FR-504a §3.1; it is left undecided rather than decided quietly.
@@ -25,5 +32,5 @@ quest_description = "Three benches of the Trial Council have separately reported
 quest_objective = "Take the Council's measure of the Hammer Roar."
 quest_giver = "Themka Gaath"
 quest_location = "Dom, the City of the Four Arms"
-required_flags = PackedStringArray("chapter_roar_measured")
-objectives = PackedStringArray("Take the Council's measure of the Hammer Roar.", "Bring Themka Gaath the number.")
+required_flags = PackedStringArray("chapter_roar_measured", "chapter_roar_carried")
+objectives = PackedStringArray("Take the Council's measure of the Hammer Roar.", "Set the measure beside the Long Verge cairns, the Kesselford ford register and the Hollowmere reading, then bring it to Themka Gaath.", "Tell Themka Gaath who else hears the number.")

@@ -114,6 +114,8 @@ func _play_rulings() -> void:
 	QuestRegistry.offer(QuestRegistry.UNANSWERED_ROAR)
 	GameState.set_flag("chapter_roar_measured", true)
 	QuestRegistry.UNANSWERED_ROAR.update()
+	# #713: the ruling also waits on Gaath's read-back.
+	assert_bool(QuestRegistry.carry_roar_measure()).is_true()
 	assert_bool(QuestRegistry.resolve_unanswered_roar("seal-the-measure")).is_true()
 
 	var deep_trial: FlagQuest = QuestRegistry.DEEP_TRIAL

@@ -321,7 +321,8 @@ static func effect_of(tokens: Array) -> Dictionary:
 			return {"kind": &"renown", "delta": _arg_number(call_token, 1)}
 		["Renown", "gain_infamy"]:
 			return {"kind": &"infamy", "delta": _arg_number(call_token, 1)}
-		["SkillCheck", "resolve"]:
+		# #713: a concealed check shows its chance like any other; only its result is withheld.
+		["SkillCheck", "resolve"], ["SkillCheck", "resolve_concealed"]:
 			return {"kind": &"check", "skill": _arg_string(call_token, 0)}
 		# P1.1 (Soul trace) moved dialogue onto the cause-carrying setter; the delta is arg 0 in both.
 		["GameState", "set_soul_meter"], ["GameState", "set_soul_meter_with_cause"]:

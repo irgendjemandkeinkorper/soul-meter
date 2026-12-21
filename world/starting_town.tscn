@@ -2401,7 +2401,7 @@ position = Vector2(280, 1250)
 position = Vector2(100, 1250)
 target_scene = "res://world/kesselford.tscn"
 label_text = "FORD ROAD TO KESSELFORD"
-required_flags = PackedStringArray("tutorial_road_open", "chapter_one_free_roam")
+required_flags = PackedStringArray("tutorial_road_open", "chapter_one_free_roam", "chapter_roar_measured")
 locked_message = "Marshal Coiljaw must issue a field commission."
 spawn_id = &"from_dom"
 
@@ -2412,6 +2412,6 @@ position = Vector2(280, 1050)
 position = Vector2(100, 1050)
 target_scene = "res://world/long_verge.tscn"
 label_text = "MOOR ROAD TO THE LONG VERGE"
-required_flags = PackedStringArray("tutorial_road_open", "chapter_one_free_roam")
+required_flags = PackedStringArray("tutorial_road_open", "chapter_one_free_roam", "chapter_roar_measured")
 locked_message = "Marshal Coiljaw must issue a field commission."
 spawn_id = &"from_dom"

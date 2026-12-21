@@ -511,6 +511,17 @@ func _build_skills(page: VBoxContainer, member: PartyMember) -> void:
 			for index in range(checks.size() - 1, -1, -1):
 				var entry: Dictionary = checks[index]
 				var line := Label.new()
+				if bool(entry.get("concealed", false)):
+					# #713: the check is listed, its roll and result are not.
+					line.text = "%s — %s %d%% — result not known" % [
+						str(entry.get("subject", "")),
+						str(entry.get("skill", "")).capitalize(),
+						int(entry.get("effective_percent", 0)),
+					]
+					line.modulate = Color(1, 1, 1, 0.85)
+					line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					log_column.add_child(line)
+					continue
 				line.text = "%s — %s %d%% — rolled %d — %s%s" % [
 					str(entry.get("subject", "")),
 					str(entry.get("skill", "")).capitalize(),
