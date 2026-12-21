@@ -79,7 +79,8 @@ func setup(participants: Array[BattleActor]) -> void:
 			continue
 		_seat_of[key] = _seats.size()
 		_seats.append(actor)
-		_charge[key] = 0
+		# Grave-Patient (owner 2026-12-21, character-build §2) starts a party member behind.
+		_charge[key] = BuildEffects.opening_charge(BuildEffects.member_of(actor))
 		_speed[key] = _rules.charge_speed_for(actor) if _rules != null else 1
 		_consecutive_waits[key] = 0
 	_next_seat = _seats.size()

@@ -66,14 +66,25 @@ static func points_spent_for_percentage(
 
 ## Cost of the member's next +5% step in `skill_id`, judged by the RESULTING
 ## effective percentage. Returns -1 when the step is not purchasable (cap reached).
+## A tagged skill (owner 2026-12-21, character-build §3) costs half, rounded up: 1 / 2 / 3
+## become 1 / 1 / 2. Chargen prices creation points through here too, so both agree.
 static func step_cost(member: PartyMember, skill_id: String) -> int:
 	var resulting := SkillCheck.preview(skill_id, member, 0.0) + STEP_PERCENT
 	if resulting > EFFECTIVE_CAP:
 		return -1
 	for band: Array in COST_BANDS:
 		if resulting <= float(band[0]):
-			return int(band[1])
+			return tagged_cost(int(band[1])) if is_tagged(member, skill_id) else int(band[1])
 	return -1
+
+
+static func is_tagged(member: PartyMember, skill_id: String) -> bool:
+	return member != null and member.tagged_skills.has(skill_id)
+
+
+## Half, rounded up (PROVISIONAL with the rest of character-build §3).
+static func tagged_cost(band_cost: int) -> int:
+	return ceili(band_cost / 2.0)
 
 
 static func can_buy(member: PartyMember, skill_id: String) -> bool:

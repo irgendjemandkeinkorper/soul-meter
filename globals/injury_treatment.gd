@@ -40,6 +40,16 @@ const CARDS: Dictionary = {
 		"display_name": "Field mending",
 		"alternative": "Root & Reed sets wounds for a fee; the Shrine of the Held Flame offers succor once.",
 	},
+	## Field Mender (owner 2026-12-21, character-build §5): a general perk. Its holder treats one
+	## serious injury a day, anywhere outside a fight, with no healer and no supplies. The
+	## once-a-day memory is a flag per holder and day (`daily_flag`).
+	"field-mender": {
+		"kind": "field", "perk": "general-field-mender", "daily": true,
+		"supply_item": "", "supply_quantity": 0,
+		"cures": ["arm", "throat", "leg", "head"], "practitioner_requires": [],
+		"display_name": "Field Mender",
+		"alternative": "Field mending with a poultice, or Root & Reed for a fee.",
+	},
 	"service-test": {
 		"kind": "service", "provider_id": "test-healer", "gp": 20,
 		"cures": ["arm", "throat", "leg", "head"],
@@ -105,10 +115,18 @@ static func quote(intent: Dictionary, state: Node, combat_active: bool) -> Dicti
 				return _blocked("unknown_practitioner", "No such practitioner in the party.")
 			if practitioner.hp <= 0:
 				return _blocked("practitioner_down", "%s cannot treat anyone while down." % practitioner.display_name)
-			var tier := _tier_rank(str(practitioner.skill_tiers.get(str(card["skill"]), "untrained")))
-			if tier < _tier_rank(str(card["min_tier"])):
-				return _blocked("unqualified", "%s lacks %s %s." % [
-					practitioner.display_name, str(card["min_tier"]).capitalize(), str(card["skill"]).capitalize()])
+			if card.has("perk"):
+				if not practitioner.perk_ids.has(str(card["perk"])):
+					return _blocked("unqualified", "%s has not learned %s." % [
+						practitioner.display_name, str(card.get("display_name", card_id))])
+				if bool(card.get("daily", false)) and state.flag_is_true(daily_flag(state, practitioner)):
+					return _blocked("remedy_spent", "%s has already mended today." % practitioner.display_name,
+						{"alternative": str(card.get("alternative", ""))})
+			else:
+				var tier := _tier_rank(str(practitioner.skill_tiers.get(str(card["skill"]), "untrained")))
+				if tier < _tier_rank(str(card["min_tier"])):
+					return _blocked("unqualified", "%s lacks %s %s." % [
+						practitioner.display_name, str(card["min_tier"]).capitalize(), str(card["skill"]).capitalize()])
 			for required: Variant in card.get("practitioner_requires", []):
 				var hurt: Dictionary = practitioner.injuries.get(str(required), {})
 				if not hurt.is_empty() and str(hurt.get("severity", "")) == CombatInjury.PERSISTENT_SEVERITY:
@@ -116,7 +134,7 @@ static func quote(intent: Dictionary, state: Node, combat_active: bool) -> Dicti
 						practitioner.display_name, str(required)])
 			cost["supply_item"] = str(card["supply_item"])
 			cost["supply_quantity"] = int(card["supply_quantity"])
-			if state.item_count(cost["supply_item"]) < cost["supply_quantity"]:
+			if cost["supply_quantity"] > 0 and state.item_count(cost["supply_item"]) < cost["supply_quantity"]:
 				return _blocked("insufficient_supply", "No %s to hand." % cost["supply_item"].get_file(), {"cost": cost})
 	if intent.has("expected_cost") and intent["expected_cost"] != cost:
 		return _blocked("price_changed", "The price has changed; confirm the new quote.", {"cost": cost})
@@ -157,9 +175,14 @@ static func commit(intent: Dictionary, state: Node, combat_active: bool, inject_
 		assert(state.gp == gp_before, "treatment rollback must restore GP")
 		return _blocked("apply_failed", "Treatment failed; nothing was spent.", {"cost": cost})
 	assert(is_equal_approx(state.soul_meter, soul_before), "treatment never touches Soul")
-	var once_flag := str(CARDS[str(quoted["card_id"])].get("once_flag", ""))
+	var card: Dictionary = CARDS[str(quoted["card_id"])]
+	var once_flag := str(card.get("once_flag", ""))
 	if not once_flag.is_empty():
 		state.set_flag(once_flag, true)
+	if bool(card.get("daily", false)):
+		var practitioner := member_by_id(state, str(intent.get("practitioner_id", "")))
+		if practitioner != null:
+			state.set_flag(daily_flag(state, practitioner), true)
 	state.party_changed.emit()
 	var result := quoted.duplicate(true)
 	result["paid"] = cost
@@ -167,14 +190,25 @@ static func commit(intent: Dictionary, state: Node, combat_active: bool, inject_
 	return result
 
 
-## Field cards (no provider): what a party practitioner can perform outside combat.
-static func field_cards() -> Array[String]:
+## Field cards (no provider): what a party practitioner can perform outside combat. A card a
+## perk grants (Field Mender) is listed only while someone in `party` holds that perk.
+static func field_cards(party: Array = []) -> Array[String]:
 	var ids: Array[String] = []
 	for card_id: String in CARDS.keys():
 		var card: Dictionary = CARDS[card_id]
-		if str(card.get("kind", "")) == "field" and not card_id.ends_with("-test"):
-			ids.append(card_id)
+		if str(card.get("kind", "")) != "field" or card_id.ends_with("-test"):
+			continue
+		if card.has("perk") and not GeneralPerks.party_holds(party, str(card["perk"])):
+			continue
+		ids.append(card_id)
 	return ids
+
+
+## The flag that remembers a Field Mender has treated someone today: one per holder and day,
+## so a new day needs no reset pass.
+static func daily_flag(state: Node, practitioner: PartyMember) -> String:
+	var day := int(state.call("current_day")) if state.has_method("current_day") else 0
+	return "field_mender_%s_day_%d" % [practitioner.id, day]
 
 
 ## Cards a provider (vendor id) offers, in authored order.

@@ -46,8 +46,10 @@ func _base_contents() -> Array[Dictionary]:
 			"Chest '%s' names unknown loot table '%s'; it stays empty." % [name, loot_table_id]
 		)
 		return loot
+	# Scavenger's Eye (owner 2026-12-21): one extra draw while anyone in the party holds it.
 	return LootTableRegistry.roll(
-		loot_table_id, LootTableRegistry.seed_for_container(container_id)
+		loot_table_id, LootTableRegistry.seed_for_container(container_id), {},
+		BuildEffects.extra_loot_rolls(GameState.party)
 	)
 
 

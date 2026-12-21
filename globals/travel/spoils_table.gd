@@ -21,7 +21,8 @@ const TABLES: Dictionary = {
 }
 
 
-static func roll(encounter_id: StringName, seed: int, slot_index: int) -> Array[Dictionary]:
+## `extra_rolls`: Scavenger's Eye (owner 2026-12-21), drawn after the base roll.
+static func roll(encounter_id: StringName, seed: int, slot_index: int, extra_rolls: int = 0) -> Array[Dictionary]:
 	var item_ids: Array = TABLES.get(encounter_id, [])
 	if item_ids.is_empty():
 		return []
@@ -37,4 +38,5 @@ static func roll(encounter_id: StringName, seed: int, slot_index: int) -> Array[
 			"item_id": String(item_ids[1]),
 			"quantity": rng.randi_range(1, 2),
 		})
+	BuildEffects.add_extra_spoils(rng, item_ids, extra_rolls, spoils)
 	return spoils

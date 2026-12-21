@@ -186,6 +186,10 @@ var fight_seed := 0
 ## party's turns are KitAI's as well: the HUD's autopilot calls `autoplay_step()` once the field
 ## has finished presenting, so every beat is still seen. Battle sets it from the encounter.
 var autoplay_allies := false
+## Owner item 89 (a), 2026-12-21: the party was ambushed (a slip-past failed by the ambush margin,
+## no Ear for Trouble). `start()` opens every enemy with a full charge bar, so they act first,
+## and logs it. Battle sets it for the one fight; `start()` spends it.
+var caught_unaware := false
 ## A fair mirror match (the AI-vs-AI demo). Two party-side edges are evened: the Balance band's
 ## party-only effects reach both sides, and speed ties alternate sides instead of seating the
 ## whole party first, with the fight's dice choosing who leads. Ordinary fights leave it off.
@@ -245,7 +249,12 @@ var _door_holds: Dictionary = {}
 var _another_face: Dictionary = {}
 var _scar_spent: Dictionary = {}
 var _shape_spent: Dictionary = {}
+## Character build (owner 2026-12-21, character-build §5): once-per-fight general perks spent,
+## keyed "<perk id>:<combat id>" (Hard to Kill, Grim Resolve).
+var _build_spent: Dictionary = {}
 const ANCESTRY_SAVE_KEY := "__ancestry__"
+## DRAFT (owner item 89, 2026-12-21): logged when an ambush opens a fight.
+const AMBUSH_LINE := "Ambush. They were waiting."
 ## Physical material on the board (yard timber, stone control): reaction-matrix step 1.
 var material := MaterialField.new()
 const MATERIALS_SAVE_KEY := "__materials__"
@@ -532,6 +541,7 @@ func start(
 	_another_face.clear()
 	_scar_spent.clear()
 	_shape_spent.clear()
+	_build_spent.clear()
 	material.reset()
 	_holds.clear()
 	_locked_intents.clear()
@@ -549,10 +559,19 @@ func start(
 			skill_check_service.reset_scene_rerolls("combat-%s" % combatant.combat_id)
 	battlefield.setup(allies, enemies)
 	scheduler.setup(_even_seating() if even_sides else allies + enemies)
+	var ambushed := caught_unaware
+	caught_unaware = false
+	if ambushed:
+		for enemy: BattleActor in enemies:
+			if enemy != null and enemy.is_alive():
+				scheduler.grant_extra_turn(enemy)
 	_reset_tile_states()
 	_apply_balance_band(false)
 	state = State.ROUND_START
-	_emit_event(&"battle_started", null, null, {})
+	_emit_event(&"battle_started", null, null, {"caught_unaware": ambushed} if ambushed else {})
+	if ambushed:
+		# DRAFT (owner item 89): the one line an ambush gets in the combat log.
+		_emit_event(&"ambush", null, null, {"message": AMBUSH_LINE})
 	if not _has_living(enemies):
 		_finish(ResultState.VICTORY, &"slain")
 		return
@@ -873,7 +892,7 @@ func query_action_for(
 			for write: Dictionary in spell_resolution.get("writes", []):
 				if StringName(str(write.get("kind", ""))) == &"soul_meter":
 					spell_soul = -float(write.get("delta", 0.0))
-			spell_gate["breath_cost"] = action.breath_cost
+			spell_gate["breath_cost"] = _breath_cost_for(actor, action.breath_cost)
 			spell_gate["soul_cost"] = spell_soul
 			return spell_gate
 		return _query_attack_resolution(actor, target, action, options)
@@ -2781,9 +2800,22 @@ func _query_aim(
 	var cover: Dictionary = (
 		battlefield.location_cover(actor, target) if actor != null and target != null else {}
 	)
-	return CalledShot.query(
+	var aim := CalledShot.query(
 		action, target, location, accuracy_enabled, rules.maximum_action_ct_cost, cover
 	)
+	# Character build (owner 2026-12-21): Heavy Hand aims worse, Steady Aim better (never past
+	# no penalty); Bonebreaker's aimed hits injure more often. Read here, so the gate, the AI's
+	# choice and the forecast all quote the same numbers.
+	var member := BuildEffects.member_of(actor)
+	if member != null and bool(aim.get("allowed", false)):
+		var delta := BuildEffects.aim_penalty_delta(member)
+		if delta != 0 and aim.has("accuracy_penalty"):
+			aim["accuracy_penalty"] = maxi(int(aim["accuracy_penalty"]) + delta, 0)
+		var injury_points := BuildEffects.injury_chance_points(member)
+		if injury_points != 0 and aim.get("injury") is Dictionary:
+			var injury: Dictionary = aim["injury"]
+			injury["chance_on_hit"] = clampi(int(injury.get("chance_on_hit", 0)) + injury_points, 0, 100)
+	return aim
 
 
 ## AP prices the same weighted path the enemy/CT move path quotes. The authored move
@@ -3034,7 +3066,7 @@ func _query_cast(
 			soul_cost = -float(write.get("delta", 0.0))
 	return _allowed({
 		"ability_id": ability.id,
-		"breath_cost": ability.breath_cost,
+		"breath_cost": _breath_cost_for(actor, ability.breath_cost),
 		"soul_cost": soul_cost,
 		"context": context,
 		"resolution": resolution,
@@ -3116,6 +3148,11 @@ func _fizzle_context(actor: BattleActor, options: Dictionary, elements: Array = 
 		var relief := AncestryKits.fizzle_relief(actor.source_member, elements)
 		if relief > 0.0:
 			context["ancestry_relief"] = relief
+	# Deep Breath (owner 2026-12-21): the trait's fizzle cost, added after the formula.
+	if actor.source_member != null and not context.has("build_fizzle"):
+		var build_fizzle := BuildEffects.fizzle_points(actor.source_member)
+		if build_fizzle > 0.0:
+			context["build_fizzle"] = build_fizzle
 	return context
 
 
@@ -3181,6 +3218,12 @@ func _finalize_resolution_damage(
 			continue
 		write["before"] = target.hp
 		write["after"] = maxi(target.hp - damage, 0)
+		# Hard to Kill (owner 2026-12-21): once per fight a blow that would down the holder
+		# leaves them at 1 HP. Read here, so the forecast names it too; spent where HP lands.
+		if int(write["after"]) <= 0 and target.hp > 0 and _hard_to_kill_ready(target):
+			write["after"] = 1
+			write["hard_to_kill"] = true
+			finalized["hard_to_kill"] = true
 		write["delta"] = int(write["after"]) - target.hp
 	if finalized.has("injury"):
 		# Injury eligibility is decided HERE, after hit and mitigation: a miss or a fizzle never
@@ -3257,6 +3300,11 @@ func _apply_resolution_writes(
 				var hp_before := target.hp
 				_adjust_incoming_hp(actor, target, write)
 				target.hp = int(write.get("after", target.hp))
+				if bool(write.get("hard_to_kill", false)) and _hard_to_kill_ready(target):
+					_build_spent[_build_key(GeneralPerks.HARD_TO_KILL, target)] = true
+					_emit_event(&"hard_to_kill", actor, target, {
+						"message": "%s should be down, and is not." % target.display_name,
+					})
 				# #223 class-resource hooks fire from the one place HP actually changes.
 				var lost := hp_before - target.hp
 				if lost > 0:
@@ -3680,14 +3728,60 @@ func _drop_another_face(actor: BattleActor, action: CombatAction) -> void:
 
 ## Settle: no Imposition can be applied to a settled combatant. `{}` lets it land; otherwise
 ## the refusal is the apply call's outcome (`applied` false).
+## Character build (owner 2026-12-21): Quiet Ears never takes Muted; Grim Resolve turns away
+## the first Muted or Weighted each fight.
 func _imposition_refused(target: BattleActor, imposition_id: String, source_id: StringName) -> Dictionary:
-	if target == null or not _settled.has(String(target.combat_id)):
+	if target == null:
+		return {}
+	var reason := ""
+	var member := BuildEffects.member_of(target)
+	if _settled.has(String(target.combat_id)):
+		reason = "settled"
+	elif BuildEffects.immune_to_imposition(member, imposition_id):
+		reason = "quiet_ears"
+	elif BuildEffects.grim_resolve_covers(member, imposition_id) \
+			and not _build_spent.has(_build_key(GeneralPerks.GRIM_RESOLVE, target)):
+		_build_spent[_build_key(GeneralPerks.GRIM_RESOLVE, target)] = true
+		reason = "grim_resolve"
+	if reason.is_empty():
 		return {}
 	var refused := {
-		"applied": false, "refreshed": false, "reason": "settled", "imposition_id": imposition_id,
+		"applied": false, "refreshed": false, "reason": reason, "imposition_id": imposition_id,
 	}
 	_emit_event(&"imposition_refused", _actor_by_id(source_id), target, refused)
 	return refused
+
+
+func _build_key(perk_id: String, actor: BattleActor) -> String:
+	return "%s:%s" % [perk_id, String(actor.combat_id)]
+
+
+## Hard to Kill (owner 2026-12-21): unspent this fight for a party member who holds it.
+func _hard_to_kill_ready(target: BattleActor) -> bool:
+	return target != null and BuildEffects.hard_to_kill(BuildEffects.member_of(target)) \
+		and not _build_spent.has(_build_key(GeneralPerks.HARD_TO_KILL, target))
+
+
+## Company Brat (owner 2026-12-21): another living member of the attacker's side stands within
+## one step of the target. Same reach as `allies_within`.
+func _ally_beside_target(actor: BattleActor, target: BattleActor) -> bool:
+	if actor == null or target == null or battlefield == null:
+		return false
+	var at: Variant = battlefield.cell_of(target)
+	if not (at is Vector2i):
+		return false
+	for other: BattleActor in _friends_of(actor):
+		if other == actor or other == target or other == null or not other.is_alive():
+			continue
+		var cell: Variant = battlefield.cell_of(other)
+		if cell is Vector2i and GridMetric.distance(cell as Vector2i, at as Vector2i) <= GridMetric.radius(1):
+			return true
+	return false
+
+
+## A spell's Breath cost as this caster pays it (Thin-Souled pays 1 less, never below 1).
+func _breath_cost_for(actor: BattleActor, base_cost: int) -> int:
+	return BuildEffects.spell_breath_cost(BuildEffects.member_of(actor), base_cost)
 
 
 ## Palm to Soil: a target within the radius of a warding friend (itself included) cannot be
@@ -4051,10 +4145,10 @@ func forecast_context(
 	}
 	if cast_ability != null:
 		ability_context["is_spell"] = true
-		ability_context["breath_cost"] = cast_ability.breath_cost
+		ability_context["breath_cost"] = _breath_cost_for(actor, cast_ability.breath_cost)
 	elif action.spell:
 		ability_context["is_spell"] = true
-		ability_context["breath_cost"] = action.breath_cost
+		ability_context["breath_cost"] = _breath_cost_for(actor, action.breath_cost)
 	if action.no_damage:
 		ability_context["no_damage"] = true
 	if not ability_context.has("is_spell") and String(action.element_id).is_empty():
@@ -4062,6 +4156,13 @@ func forecast_context(
 		ability_context["mundane"] = true
 	# A weapon attack is the branch whose power is the actor's attack: no spell, no cast.
 	var weapon_terms := arms_terms(actor, skill_check_service) if not ability_context.has("is_spell") else {}
+	# Character build (owner 2026-12-21): Heavy Hand and Company Brat add flat damage to a landed
+	# weapon hit. Resolution adds it after scaling, beside Debt of Arms.
+	if not ability_context.has("is_spell") and not action.no_damage:
+		var member := BuildEffects.member_of(actor)
+		var trait_damage := BuildEffects.weapon_damage_bonus(member, _ally_beside_target(actor, target))
+		if trait_damage > 0:
+			ability_context["trait_damage"] = trait_damage
 	if ability_context.has("is_spell"):
 		var consonance := consonance_bonus(actor)
 		if consonance > 0:
@@ -4232,7 +4333,8 @@ func forecast_action(
 	if gate.has("object"):
 		return _allowed({
 			"action_id": action.id, "object": (gate["object"] as Dictionary).duplicate(true),
-			"ap_cost": action.ap_cost, "ct_cost": action.ct_cost, "breath_cost": action.breath_cost,
+			"ap_cost": action.ap_cost, "ct_cost": action.ct_cost,
+			"breath_cost": _breath_cost_for(actor, action.breath_cost),
 			"damage": 0, "resolution": gate.get("resolution", {}),
 			"fizzle_percent": float((gate.get("resolution", {}) as Dictionary).get("fizzle_percent", 0.0)),
 			"description": action.description,
@@ -4256,7 +4358,7 @@ func forecast_action(
 			"damage": 0,
 			"cells": FireField.cells_to_data(gate.get("cells", [] as Array[Vector2i])),
 			"fizzle_percent": float(cell_resolution.get("fizzle_percent", 0.0)),
-			"breath_cost": action.breath_cost,
+			"breath_cost": _breath_cost_for(actor, action.breath_cost),
 			"soul_cost": _forecast_soul_cost(gate.get("context", {})),
 			"soul_on_fizzle": _forecast_soul_on_fizzle(gate.get("context", {}), cell_resolution),
 			"description": action.description,
@@ -4274,7 +4376,7 @@ func forecast_action(
 			"fizzle_tone_relief": float(card_resolution.get("fizzle_tone_relief", 0.0)),
 			"hush_fizzle_tax": float(card_resolution.get("hush_fizzle_tax", 0.0)),
 			"fizzle_resonance": float(card_resolution.get("fizzle_resonance", 0.0)),
-			"breath_cost": action.breath_cost,
+			"breath_cost": _breath_cost_for(actor, action.breath_cost),
 			"soul_cost": _forecast_soul_cost(gate["context"]),
 			"soul_on_fizzle": _forecast_soul_on_fizzle(gate["context"], card_resolution),
 			"resolution": card_resolution,
@@ -5428,7 +5530,7 @@ func _query_cell_action(
 		result["resolution"] = cast["resolution"]
 		result["context"] = cast["context"]
 		result["soul_cost"] = soul_cost
-		result["breath_cost"] = action.breath_cost
+		result["breath_cost"] = _breath_cost_for(actor, action.breath_cost)
 	return _allowed(result)
 
 
@@ -7154,6 +7256,7 @@ func class_resources_to_dict() -> Dictionary:
 		"table_fed": _table_fed, "used": _signature_used, "ready": _signature_ready,
 		"settled": _settled, "palm_wards": _palm_wards, "greed": _greed_marks, "fading": _fading_spent,
 		"doors": _door_holds, "faces": _another_face, "scar": _scar_spent, "shape": _shape_spent,
+		"build": _build_spent,
 	}
 	for part: String in ancestry_state.keys():
 		if (ancestry_state[part] as Dictionary).is_empty():
@@ -7230,6 +7333,7 @@ func restore_class_resources(data: Dictionary) -> void:
 		_another_face = (saved.get("faces", {}) as Dictionary).duplicate(true)
 		_scar_spent = (saved.get("scar", {}) as Dictionary).duplicate(true)
 		_shape_spent = (saved.get("shape", {}) as Dictionary).duplicate(true)
+		_build_spent = (saved.get("build", {}) as Dictionary).duplicate(true)
 	for actor: BattleActor in allies + enemies:
 		actor.signature_defense_bonus = (
 			AncestryKits.SETTLE_DEFENSE if _settled.has(String(actor.combat_id)) else 0
