@@ -52,6 +52,12 @@ Also part of Wave 0 (documentation, lands with Wave 1's PR):
    fed by the same `peek_order`/snapshot channel (payload keys additive; CT rendering
    preserved for CT battles in tests/NG history).
 
+> **2026-12-13 (#604, Roadmap P3.2):** identity ruling 6 (same-map combat; mobs join the CT
+> order) superseded the AP promotion in play, and #604 retired the AP round scheduler, the
+> `use_charge_time` flag, full-AP enemies (Wave 0 ruling 1) and the forfeited-AP payoff (Wave 0
+> ruling 3). Region E renders charge time only (item 6's AP rendering is gone). Item 5's Gate T
+> wording is owner item 85. The rows below are the 2026-08-28 record.
+
 ## Keep / Evolve / Replace map
 
 | System | Verdict | What changes |

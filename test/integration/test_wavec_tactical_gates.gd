@@ -3,39 +3,21 @@ extends GdUnitTestSuite
 ## they do not author encounter/map content.
 
 
-func test_gate_t10_ap_compatibility_paths_are_characterized_and_documented() -> void:
-	var rules := CombatRules.new()
-	rules.base_action_points = 4
-	rules.attribute_points_per_ap = 2
-	var actor := _actor("legacy", 4)
-	actor.side = &"ally"
-	var scheduler: TurnScheduler = preload("res://globals/combat/ap_round_scheduler.gd").new()
-	scheduler.configure(rules)
-	scheduler.setup([actor])
-	assert_bool(scheduler.advance()["allowed"]).is_true()
-	assert_int(actor.action_points).is_equal(6)
-
-	var action := CombatAction.new()
-	action.ap_cost = 3
-	assert_int(scheduler.quote(actor, action)).is_equal(3)
-	assert_bool(scheduler.commit(actor, action)["allowed"]).is_true()
-	assert_int(actor.action_points).is_equal(3)
-	assert_int(scheduler.cancel_committed(actor, true)["ct_refunded"]).is_equal(3)
-	assert_int(actor.action_points).is_equal(6)
-	assert_bool(scheduler.yield_turn(actor)["allowed"]).is_true()
-	assert_int(actor.action_points).is_equal(0)
-
-	var roots: Array[String] = ["res://globals", "res://ui"]
+## Gate T-10 after #604 (ruling 6): charge time is the only scheduler. No flag selects another,
+## the AP round scheduler is gone, and no source outside tests reads or sets the retired flag.
+func test_gate_t10_charge_time_is_the_only_scheduler() -> void:
+	var scheduler := TurnScheduler.create_default(CombatRules.new())
+	assert_str(scheduler.get_script().resource_path).ends_with("charge_time_scheduler.gd")
+	assert_bool(ResourceLoader.exists("res://globals/combat/ap_round_scheduler.gd")).is_false()
+	var has_flag := false
+	for property: Dictionary in CombatRules.new().get_property_list():
+		has_flag = has_flag or str(property.get("name", "")) == "use_charge_time"
+	assert_bool(has_flag).is_false()
+	var roots: Array[String] = ["res://globals", "res://ui", "res://world", "res://actors", "res://weftlumin", "res://tools"]
 	for path in _gdscript_files(roots):
 		var source := FileAccess.get_file_as_string(path)
-		if not source.contains("action_points") and not source.contains("ap_cost"):
-			continue
-		assert_bool(
-			source.contains("AP COMPATIBILITY SHIM")
-			or source.contains("AP compatibility")
-			or source.contains("AP round economy")
-			or source.contains("AP block above is retained")
-		).override_failure_message("Undocumented AP reference in %s" % path).is_true()
+		assert_bool(source.contains(".use_charge_time") or source.contains("ap_round_scheduler.gd"))\
+			.override_failure_message("AP scheduler selection path in %s" % path).is_false()
 
 
 func test_force_pass_has_a_bounded_zero_refund_exit_when_action_gates_are_closed() -> void:
@@ -261,7 +243,6 @@ func _actor(id: String, edge: int = 0) -> BattleActor:
 
 func _ct_rules() -> CombatRules:
 	var rules := CombatRules.new()
-	rules.use_charge_time = true
 	rules.base_charge_speed = 25
 	rules.attribute_points_per_speed = 2
 	return rules

@@ -11,12 +11,6 @@ extends Resource
 @export var context_resolution_ap_cost: int = 2
 @export var cover_defense_bonus: int = 2
 @export var flank_power_bonus: int = 2
-## PROVISIONAL Wave 1 placeholder. This is balance data, not canon; tune only with
-## encounter-sweep evidence. The hard cap prevents banking AP from outvaluing an action.
-@export_range(0, 10) var unused_ap_defense_per_ap: int = 1
-@export_range(0, 10) var unused_ap_defense_cap: int = 1
-## OFF until the documented enemy-AP balance pass authorizes shipping the new rhythm.
-@export var enemy_full_ap_turns: bool = false
 
 ## FR-105a seam (architecture doc §1.5). Selects which BattlefieldModel
 ## `create_default()` builds. False keeps the zone model live; grid support
@@ -25,8 +19,9 @@ extends Resource
 @export var use_grid_battlefield: bool = false
 
 # ---- FR-102a charge time (amendment §2.1: CT values are balance data, never controller
-# literals). The AP block above is retained deliberately — amendment §8.1 forbids removing AP
-# compatibility in the same change that first makes CT authoritative. ----
+# literals). Charge time is the only scheduler since #604. The AP block above is no longer a
+# turn economy: `ap_cost` still prices actions through `charge_cost_for()`, and the pool
+# derivation is read only by a Defining Strike clamp that never fires while pools are 0. ----
 
 ## Charge gained per tick: `5 + Reason` (DRAMGID §3.9 F3b; owner 2026-10-10 chose this curve
 ## from docs/dramgid-numbers.md §7 over `6 + Reason/2`, which gave only two distinct speeds
@@ -52,15 +47,6 @@ extends Resource
 ## it the newcomer would be seated ALREADY ready, which reads to the controller as a
 ## continuation of the previous turn. DeepSeek sweeps the number in F2.
 @export var admission_delay: int = 40
-
-## Selects which TurnScheduler `create_default()` builds, exactly as `use_grid_battlefield` does
-## for the battlefield. False keeps the AP round economy authoritative.
-##
-## This flag IS the abort path amendment §8 requires: reverting charge time must be a flag flip,
-## not a revert of a controller rewrite. That only holds while `ApRoundScheduler` stays behind the
-## seam, which is why §8.1 forbids deleting AP compatibility in the same change that makes CT
-## authoritative. Gate T criterion 10 retires both the flag and the AP scheduler together.
-@export var use_charge_time: bool = false
 
 
 func action_points_for(actor: BattleActor) -> int:

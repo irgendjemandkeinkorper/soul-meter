@@ -80,25 +80,15 @@ func refresh() -> void:
 			marker = _make_marker()
 			markers.add_child(marker)
 		var display_name := actor.display_name if actor != null else str(entry.get("display_name", "?"))
-		var status := ""
-		if StringName(entry.get("scheduler_mode", &"")) == &"ap_round":
-			var remaining := int(entry.get("ap_remaining", entry.get("charge", 0)))
-			var maximum := maxi(remaining, int(entry.get("max_ap", remaining)))
-			var pips := "●".repeat(remaining) + "○".repeat(maximum - remaining)
-			var state := "ACTED" if bool(entry.get("acted", false)) else "PENDING"
-			if bool(entry.get("active", false)):
-				state = "ACTIVE"
-			status = "%s · %s" % [state, pips]
-		else:
-			var wait_cap := ""
-			if (
-				actor != null
-				and _scheduler != null
-				and not bool(_scheduler.can_act(actor).get("allowed", true))
-				and _scheduler.charge_of(actor) >= TurnScheduler.READY_AT
-			):
-				wait_cap = " · WAIT CAP"
-			status = "CT %d → 100%s" % [int(entry.get("charge", 0)), wait_cap]
+		var wait_cap := ""
+		if (
+			actor != null
+			and _scheduler != null
+			and not bool(_scheduler.can_act(actor).get("allowed", true))
+			and _scheduler.charge_of(actor) >= TurnScheduler.READY_AT
+		):
+			wait_cap = " · WAIT CAP"
+		var status := "CT %d → 100%s" % [int(entry.get("charge", 0)), wait_cap]
 		var intent: Dictionary = entry.get("intent", {})
 		if not intent.is_empty():
 			status += "\n" + intent_line(intent)

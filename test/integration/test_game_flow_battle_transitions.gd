@@ -564,7 +564,7 @@ func test_ambient_ally_turn_offers_reachable_cells_under_charge_time() -> void:
 	await get_tree().process_frame
 	assert_bool(Battle.session_active).is_true()
 	var controller := Battle.controller
-	assert_bool(controller.rules.use_charge_time).is_true()
+	assert_str(controller.scheduler.get_script().resource_path).ends_with("charge_time_scheduler.gd")
 	for _step: int in 20:
 		while controller.turns_pending():
 			await get_tree().process_frame

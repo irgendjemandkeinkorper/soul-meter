@@ -21,7 +21,7 @@ func test_enemy_prefers_a_useful_arm_shot_when_ordinary_damage_is_small() -> voi
 
 ## Every live fight runs charge time, where action points stay 0 and priced out every aim.
 func test_enemy_aims_under_charge_time() -> void:
-	var controller := _controller(4, true)
+	var controller := _controller(4)
 	var enemy := controller.enemies[0]
 	var strike := controller.action_by_id(&"enemy-strike")
 	assert_dict(controller.choose_enemy_aim(enemy, controller.allies[0], strike)).is_equal({"aim_location": "arm"})
@@ -59,7 +59,9 @@ func test_enemy_round_commits_the_aimed_strike_with_its_surcharge() -> void:
 	var controller := _controller(4)
 	var enemy := controller.enemies[0]
 	controller.event_emitted.connect(func(event: CombatEvent) -> void: _events.append(event))
-	var ap_before := enemy.action_points
+	var aimed_quote := controller.scheduler.quote(
+		enemy, CalledShot.priced_action(controller.action_by_id(&"enemy-strike"), &"arm")
+	)
 	controller.end_turn()
 	var resolved: Dictionary = {}
 	for event: CombatEvent in _events:
@@ -69,13 +71,13 @@ func test_enemy_round_commits_the_aimed_strike_with_its_surcharge() -> void:
 	assert_dict(resolved).is_not_empty()
 	assert_str(str(resolved.get("aim_location", ""))).is_equal("arm")
 	assert_int(int(resolved["ap_cost"])).is_equal(5)
-	assert_int(int(resolved["ap_remaining"])).is_equal(ap_before - 5)
+	assert_int(int(resolved["ct_spent"])).is_equal(aimed_quote)
+	assert_int(aimed_quote).is_greater(controller.scheduler.quote(enemy, controller.action_by_id(&"enemy-strike")))
 	assert_bool(resolved["resolution"].has("injury")).is_true()
 
 
-func _controller(enemy_attack: int, charge_time := false) -> CombatController:
+func _controller(enemy_attack: int) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = charge_time
 	var tile_set := TileSet.new()
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(64, 32, false, Image.FORMAT_RGBA8))

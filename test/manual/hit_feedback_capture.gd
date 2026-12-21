@@ -5,7 +5,6 @@ const UnitArtScript := preload("res://globals/unit_art.gd")
 
 func test_confirmed_hit_and_miss_render_distinct_feedback() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var tile_set := TileSet.new()
 	tile_set.tile_size = Vector2i(64, 32)
 	var source := TileSetAtlasSource.new()

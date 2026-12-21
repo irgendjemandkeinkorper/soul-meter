@@ -23,8 +23,8 @@ const READY_AT := 100
 ## Ticks in one full measure — the weather/global-bias cadence.
 const TICKS_PER_MEASURE := 16
 
-## Lifecycle of a committed action. The AP round model had an implicit "resolve the turn, then
-## check end conditions" boundary; a continuous queue has none, so the states are explicit.
+## Lifecycle of a committed action. A continuous queue has no "resolve the turn, then check end
+## conditions" boundary, so the states are explicit.
 enum Phase {
 	IDLE,        ## nothing committed
 	COMMITTED,   ## CT spent, action pending resolution
@@ -34,23 +34,12 @@ enum Phase {
 }
 
 
-## `use_charge_time` is the only activation path for charge time, mirroring
-## `use_grid_battlefield` on the battlefield seam. It stays a one-line switch on data so that
-## reverting to the AP round economy is a flag flip (amendment §8), never a code change.
+## Charge time is the only scheduler (#604, ruling 6). The AP round model that once sat behind
+## this seam as amendment §8's abort path retired with the `use_charge_time` flag; the seam stays,
+## so a future turn-order change still costs a subclass, not a controller rewrite.
 static func create_default(rules: CombatRules) -> TurnScheduler:
-	const AP_PATH := "res://globals/combat/ap_round_scheduler.gd"
-	const CHARGE_PATH := "res://globals/combat/charge_time_scheduler.gd"
-	var path := AP_PATH
-	if rules != null and rules.use_charge_time:
-		path = CHARGE_PATH
-	var script := load(path) as Script
-	# Fall back loudly rather than returning null and crashing on `.new()`. §8.1 requires the AP
-	# model to remain the working fallback, and a fallback that only works in one direction is not
-	# a fallback.
-	if script == null:
-		push_warning("TurnScheduler: %s is missing; falling back to the AP round model." % path)
-		script = load(AP_PATH) as Script
-	var scheduler := script.new() as TurnScheduler
+	# Loaded by path: the base class naming its subclass would make the two scripts cyclic.
+	var scheduler := (load("res://globals/combat/charge_time_scheduler.gd") as Script).new() as TurnScheduler
 	scheduler.configure(rules)
 	return scheduler
 

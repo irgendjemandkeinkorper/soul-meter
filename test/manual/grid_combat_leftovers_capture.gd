@@ -89,7 +89,7 @@ func test_dock_and_hover_quote_on_the_grid() -> void:
 	var wight := _field_scene.get_node("BogWight") as Hostile
 	await _open_session(wight, Vector2i(4, 0))
 	await _until_ally_turn()
-	print("USE_CHARGE_TIME ", Battle.controller.rules.use_charge_time)
+	print("SCHEDULER ", Battle.controller.scheduler.get_script().resource_path)
 	var buttons: Array = _hud.get("_action_buttons")
 	for button: Button in buttons:
 		print("CARD '", button.text, "' visible=", button.is_visible_in_tree(), " disabled=", button.disabled,

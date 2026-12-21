@@ -46,6 +46,7 @@ func test_a_read_spends_one_clarity_and_shows_target_aim_and_odds() -> void:
 	var stuid := controller.allies[0]
 	var enemy := controller.enemies[0]
 	var clarity := stuid.class_resource as StuidClarity
+	_keep_the_turn(controller, stuid)
 	assert_bool(controller.submit_action(&"sacred-clarity", enemy).allowed).is_true()
 	assert_int(clarity.clarity).is_equal(StuidClarity.MAX_CLARITY - 1)
 	assert_bool(clarity.reveal_armed).override_failure_message("a read never arms the cast reveal").is_false()
@@ -72,6 +73,7 @@ func test_the_scan_names_and_discovers_weaknesses_and_shows_resistances() -> voi
 	enemy.discovered_weakness_ids.clear()
 	var authored := CombatIdentityCatalog.weaknesses_for(&"bog-wight")
 	assert_bool(authored.is_empty()).is_false()
+	_keep_the_turn(controller, controller.allies[0])
 	assert_bool(controller.submit_action(&"sacred-clarity", enemy).allowed).is_true()
 
 	assert_int(enemy.discovered_weakness_ids.size()).is_equal(authored.size())
@@ -152,9 +154,17 @@ func test_read_aloud_shares_an_armed_reveal_with_allies_spells_for_that_round_on
 	assert_dict(plain_clarity.on_ally_cast_forecast(plain.allies[1].combat_id, spell)).is_empty()
 
 
-func _battle(party: Array[BattleActor], use_charge_time: bool = false) -> CombatController:
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
+## look at the board between the ally's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
+
+
+func _battle(party: Array[BattleActor]) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = use_charge_time
 	var controller := CombatController.new()
 	controller.configure(CombatActionCatalog.all(), BattlefieldModel.create_default(rules), rules)
 	controller.start(party, [_actor("Target")], &"enemy-intents")
