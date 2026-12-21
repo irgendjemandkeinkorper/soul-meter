@@ -59,7 +59,6 @@ Themka Gaath: You brought the road back to us. Sit a moment before you decide th
 	Themka Gaath: You came back with a count. That is more than the benches managed.
 	=> carry_out
 - "Here is the number, and what I set beside it." [if QuestRegistry.is_active(QuestRegistry.UNANSWERED_ROAR) and GameState.get_flag("chapter_roar_measured") and not GameState.get_flag("chapter_roar_carried") /]
-	do QuestRegistry.carry_roar_measure()
 	=> readings
 - "Say it plainly, where the Arms can hear." [#tag=KORD-RITE] [#consequence=Dom hears the shortfall out loud; the Lip Shrines fill.] [if QuestRegistry.is_active(QuestRegistry.UNANSWERED_ROAR) and QuestRegistry.flags_met(QuestRegistry.UNANSWERED_ROAR) /]
 	do QuestRegistry.resolve_unanswered_roar("sound-the-shortfall")
@@ -114,7 +113,10 @@ else
 
 ~ exposure
 # DRAFT (#713). One wrong reading, the first in route order, is exposed here in front of the
-# benches. Any other wrong reading stays unspoken.
+# benches. Any other wrong reading stays unspoken. The read-back is committed here, not on the
+# choice, so its Trial Council cost reaches the ledger strip on the exposure line itself; a
+# conversation closed before this point carries nothing and can be read back again.
+do QuestRegistry.carry_roar_measure()
 if QuestRegistry.roar_reading_exposed() == "long_verge"
 	Themka Gaath: The Companies send their own count to this hall. Five bands, not two. You stood here with a kinder number than the road gave.
 	Themka Gaath: Misread, not lied. The benches will not care which. They will remember it.

@@ -164,6 +164,7 @@ func test_a_concealed_check_shows_no_roll_and_no_result() -> void:
 	assert_object(log_column).is_not_null()
 	var text := (log_column.get_child(0) as Label).text
 	assert_str(text).contains("result not known")
+	assert_str(text).not_contains("%")
 	assert_str(text).not_contains("rolled")
 	assert_str(text).not_contains("success")
 	assert_str(text).not_contains("failure")

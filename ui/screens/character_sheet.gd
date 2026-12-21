@@ -512,11 +512,11 @@ func _build_skills(page: VBoxContainer, member: PartyMember) -> void:
 				var entry: Dictionary = checks[index]
 				var line := Label.new()
 				if bool(entry.get("concealed", false)):
-					# #713: the check is listed, its roll and result are not.
-					line.text = "%s — %s %d%% — result not known" % [
+					# #713: the check is listed; its odds (owner 2026-12-21), roll and result
+					# are not, here as on the choice that rolled it.
+					line.text = "%s — %s — result not known" % [
 						str(entry.get("subject", "")),
 						str(entry.get("skill", "")).capitalize(),
-						int(entry.get("effective_percent", 0)),
 					]
 					line.modulate = Color(1, 1, 1, 0.85)
 					line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

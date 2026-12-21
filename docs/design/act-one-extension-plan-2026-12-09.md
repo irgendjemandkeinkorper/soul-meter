@@ -252,6 +252,21 @@ clock comes first.
   little hope, no jokes. Claude drafts; the owner reviews. Every new line is PROVISIONAL/DRAFT until
   then.
 
+- **N4 follow-ups, asked on PR #729** (owner, in session, multiple choice; every answer was the
+  recommendation):
+  1. A concealed check hides its odds. The choice shows its skill chip ("[WAYFINDING]") and no
+     percentage; every other check is unchanged.
+  2. Being exposed by Gaath costs one step of Trial Council standing, once per exposure, through
+     the Reputation ledger. The codebase defines no standing "step", so the step is −5,
+     PROVISIONAL.
+  3. The Hollowmere reading waits for nothing until set-piece 3 is designed. The hook
+     (`RoarReadings.set_piece_3_encounter`) stays, unset.
+  4. Mender Ivo Threnlow keeps the Kesselford ford register.
+
 **Built in #713 (N4):** set-piece 3 has no encounter yet (roadmap Phase 5 names only a PROVISIONAL
 working title). N4 builds the bridge (`RoarReadings.set_piece_3_encounter`, empty until an
 encounter is authored) and leaves the encounter itself to the owner.
+
+**Claude's default, not asked:** while the Hollowmere reading is open it borrows Mender Corrin
+Vell's conversation, except while his own quest, The Instrument Stake, is under way; then the
+quest keeps him and the reading waits.

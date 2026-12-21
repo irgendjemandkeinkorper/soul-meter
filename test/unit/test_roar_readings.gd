@@ -25,6 +25,7 @@ func before_test() -> void:
 	GameState._seed_demo_data()
 	QuestRegistry.reset()
 	SkillCheck._check_log.clear()
+	Reputation.from_dict({})
 	RoarReadings.set_piece_3_encounter = &""
 
 
@@ -178,6 +179,43 @@ func test_gaath_exposes_the_first_wrong_reading_and_only_one() -> void:
 	assert_bool(QuestRegistry.carry_roar_measure()).override_failure_message(
 		"the read-back ran twice"
 	).is_false()
+
+
+## Owner, 2026-12-21: the exposure costs one step of Trial Council standing, once per exposure,
+## however many readings were wrong, written through the ledger's append API.
+func test_the_exposure_costs_one_step_of_trial_council_standing_once() -> void:
+	_measure_the_roar()
+	RoarReadings.record(RoarReadings.LONG_VERGE, false)
+	RoarReadings.record(RoarReadings.KESSELFORD, false)
+	assert_float(Reputation.standing(FactionIds.TRIAL_COUNCIL)).override_failure_message(
+		"a wrong reading cost standing before anyone heard it"
+	).is_equal(0.0)
+
+	assert_bool(QuestRegistry.carry_roar_measure()).is_true()
+	var events := Reputation.events_for(FactionIds.TRIAL_COUNCIL)
+	assert_int(events.size()).override_failure_message(
+		"two wrong readings were charged as two exposures"
+	).is_equal(1)
+	assert_float(events[0].delta).is_equal(RoarReadings.EXPOSURE_STANDING_DELTA)
+	assert_float(RoarReadings.EXPOSURE_STANDING_DELTA).is_less(0.0)
+	assert_str(events[0].actor).is_equal("player")
+	assert_str(events[0].cause).is_equal(RoarReadings.EXPOSURE_CAUSE)
+	assert_float(Reputation.standing(FactionIds.TRIAL_COUNCIL)).is_equal(
+		RoarReadings.EXPOSURE_STANDING_DELTA
+	)
+
+	assert_bool(QuestRegistry.carry_roar_measure()).is_false()
+	assert_int(Reputation.events_for(FactionIds.TRIAL_COUNCIL).size()).override_failure_message(
+		"a second read-back charged the exposure again"
+	).is_equal(1)
+
+
+func test_no_exposure_costs_no_standing() -> void:
+	_measure_the_roar()
+	RoarReadings.record(RoarReadings.LONG_VERGE, true)
+	assert_bool(QuestRegistry.carry_roar_measure()).is_true()
+	assert_str(String(RoarReadings.exposed())).is_empty()
+	assert_int(Reputation.event_count()).is_equal(0)
 
 
 func test_nothing_is_exposed_when_every_held_reading_is_true_or_none_is_held() -> void:

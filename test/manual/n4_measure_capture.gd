@@ -29,6 +29,7 @@ func before_test() -> void:
 	GameState.party.clear()
 	GameState._seed_demo_data()
 	QuestRegistry.reset()
+	Reputation.from_dict({})
 	GameState.set_flag("chapter_one_resolution", "hold-both")
 	QuestRegistry.offer(QuestRegistry.UNANSWERED_ROAR)
 	GameState.set_flag("chapter_roar_measured", true)
@@ -62,6 +63,14 @@ func test_the_cairn_record_scene_renders() -> void:
 	await runner.simulate_frames(35)
 	var with_choices: DialogueLine = balloon.get("dialogue_line")
 	assert_array(with_choices.responses).is_not_empty()
+	# Owner, 2026-12-21: the concealed check shows its skill chip and no chance.
+	var check_rows := 0
+	for row: Node in (balloon.get("_choices_box") as Node).get_children():
+		if row is SMDialogueChoice and not (row as SMDialogueChoice).tag.is_empty():
+			check_rows += 1
+			assert_int((row as SMDialogueChoice).odds).is_equal(-1)
+			assert_object(row.find_child("Odds", true, false)).is_null()
+	assert_int(check_rows).is_equal(1)
 	await _shoot(field, "02-cairn-record-concealed-check-choice.png")
 	balloon.free()
 
@@ -69,7 +78,6 @@ func test_the_cairn_record_scene_renders() -> void:
 func test_gaaths_exposure_line_renders() -> void:
 	RoarReadings.record(RoarReadings.LONG_VERGE, false)
 	RoarReadings.record(RoarReadings.KESSELFORD, true)
-	assert_bool(QuestRegistry.carry_roar_measure()).is_true()
 	var runner := scene_runner("res://world/interiors/council_chamber.tscn")
 	var room := runner.scene() as Node2D
 	await runner.simulate_frames(20)
@@ -79,6 +87,11 @@ func test_gaaths_exposure_line_renders() -> void:
 	await runner.simulate_frames(35)
 	var line: DialogueLine = balloon.get("dialogue_line")
 	assert_str(line.text).contains("Five bands, not two.")
+	# The read-back is committed as the exposure is spoken, so its cost lands on this line.
+	assert_bool(RoarReadings.carried()).is_true()
+	var recorded := str(balloon.call("ledger_text"))
+	print("N4-CAPTURE: ledger %s" % recorded)
+	assert_str(recorded).contains("−5")
 	await _shoot(room, "03-gaath-exposes-the-wrong-reading.png")
 	balloon.free()
 

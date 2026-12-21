@@ -29,6 +29,7 @@ func before_test() -> void:
 	GameState.party.clear()
 	GameState._seed_demo_data()
 	QuestRegistry.reset()
+	Reputation.from_dict({})
 	SaveGame._apply_runtime_feature_flags()
 
 
@@ -55,6 +56,7 @@ func _round_trip() -> void:
 	assert_bool(SaveGame.save()).is_true()
 	GameState.flags.clear()
 	QuestRegistry.reset()
+	Reputation.from_dict({})
 	var prepared: Dictionary = SaveGame._prepare_for_load(SaveGame._read_payload(SaveGame.save_path))
 	assert_bool(bool(prepared.get("ok", false))).override_failure_message(
 		"the save did not reload: %s" % prepared.get("error", "")
@@ -63,6 +65,7 @@ func _round_trip() -> void:
 	assert_bool(GameState.from_dict(payload["game_state"])).is_true()
 	SaveGame._apply_runtime_feature_flags()
 	QuestRegistry.from_dict(payload["quests"])
+	Reputation.from_dict(payload["reputation"])
 
 
 func test_held_wrong_and_not_held_readings_survive_a_save() -> void:
@@ -122,6 +125,33 @@ func test_a_save_past_the_old_recap_still_loads_and_finishes() -> void:
 	assert_bool(ChapterOneProgress.awaiting_recap()).override_failure_message(
 		"a save already past the recap was shown it again"
 	).is_false()
+
+
+## The exposure's Trial Council cost survives a save, and a loaded game neither charges it again
+## nor loses it; a save made before the read-back charges it once, after the load.
+func test_the_exposure_cost_survives_a_save_and_is_charged_once() -> void:
+	_measure_the_roar()
+	RoarReadings.record(RoarReadings.KESSELFORD, false)
+	_round_trip()
+	assert_int(Reputation.events_for(FactionIds.TRIAL_COUNCIL).size()).is_equal(0)
+
+	assert_bool(QuestRegistry.carry_roar_measure()).is_true()
+	assert_float(Reputation.standing(FactionIds.TRIAL_COUNCIL)).is_equal(
+		RoarReadings.EXPOSURE_STANDING_DELTA
+	)
+
+	_round_trip()
+	var events := Reputation.events_for(FactionIds.TRIAL_COUNCIL)
+	assert_int(events.size()).is_equal(1)
+	assert_str(events[0].cause).is_equal(RoarReadings.EXPOSURE_CAUSE)
+	assert_float(Reputation.standing(FactionIds.TRIAL_COUNCIL)).is_equal(
+		RoarReadings.EXPOSURE_STANDING_DELTA
+	)
+	assert_str(String(RoarReadings.exposed())).is_equal("kesselford")
+	assert_bool(QuestRegistry.carry_roar_measure()).override_failure_message(
+		"the loaded game read the measure back a second time"
+	).is_false()
+	assert_int(Reputation.events_for(FactionIds.TRIAL_COUNCIL).size()).is_equal(1)
 
 
 ## A save made between the Muster ruling and its recap (the old recap was due but not yet seen)

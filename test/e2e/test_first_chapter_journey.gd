@@ -797,6 +797,8 @@ func test_the_measure_is_carried_out_and_gaath_exposes_the_wrong_reading() -> vo
 	assert_str(RoarReadings.state(&"long_verge")).is_equal(RoarReadings.HELD_WRONG)
 
 	# Back in Dom: Gaath reads the readings held to the benches and exposes the wrong one.
+	var council_events_before := Reputation.events_for(FactionIds.TRIAL_COUNCIL).size()
+	var council_before := Reputation.standing(FactionIds.TRIAL_COUNCIL)
 	var read_back := PackedStringArray()
 	var line := await _line_with_responses(roar, "start")
 	var carried: DialogueResponse = null
@@ -815,6 +817,11 @@ func test_the_measure_is_carried_out_and_gaath_exposes_the_wrong_reading() -> vo
 	assert_str(spoken).contains("The water remembered the wrong sky again.")
 	assert_str(spoken).contains("Five bands, not two. You stood here with a kinder number than the road gave.")
 	assert_str(String(RoarReadings.exposed())).is_equal("long_verge")
+	# Owner, 2026-12-21: the exposure costs one step of Trial Council standing, once.
+	assert_int(Reputation.events_for(FactionIds.TRIAL_COUNCIL).size()).is_equal(council_events_before + 1)
+	assert_float(Reputation.standing(FactionIds.TRIAL_COUNCIL)).is_equal_approx(
+		council_before + RoarReadings.EXPOSURE_STANDING_DELTA, 0.001
+	)
 
 	await _choose_response(roar, "start", "The number is yours alone.")
 	assert_str(str(GameState.get_flag("chapter_roar_resolution"))).is_equal("seal-the-measure")

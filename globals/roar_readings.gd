@@ -64,12 +64,21 @@ const CARRIED_FLAG := "chapter_roar_carried"
 const EXPOSED_FLAG := "chapter_roar_reading_exposed"
 const MEASURED_FLAG := "chapter_roar_measured"
 
+## Owner, 2026-12-21: being exposed before the benches costs one step of Trial Council standing,
+## once per exposure (never per wrong reading), written through the Reputation ledger's append
+## API. The codebase defines no standing "step"; -5 is PROVISIONAL, the size of the smaller
+## Trial Council and Kord Rite entries the Roar's own rulings write (-4, -6).
+const EXPOSURE_STANDING_DELTA := -5.0
+## Player-facing (the ledger's `why()`): DRAFT, the owner's to edit.
+const EXPOSURE_CAUSE := "Stood before the benches holding a misread number"
+
 ## Set-piece 3 (plan §4 N4: "Hollowmere hosts set-piece 3"). The roadmap's Phase 5 names it only as
 ## a PROVISIONAL working title; no encounter exists in code or in the vault, and #713 does not
 ## invent one. This is the bridge: once an encounter id is named here, the mere's reading opens
 ## only after that encounter's defeated flag is set. Empty means no set-piece is authored and the
-## reading is open as soon as the measure is taken. A static var rather than a const so the
-## seam itself can be tested; nothing in play assigns it.
+## reading is open as soon as the measure is taken. Owner, 2026-12-21: the mere waits for nothing
+## until set-piece 3 is designed, so this stays unset; the hook stays. A static var rather than a
+## const so the seam itself can be tested; nothing in play assigns it.
 static var set_piece_3_encounter: StringName = &""
 
 
@@ -153,8 +162,9 @@ static func exposed() -> StringName:
 
 
 ## Gaath's read-back (beat C): the measure is carried, whatever is held is read to the benches, and
-## one wrong reading, if there is any, is exposed (`exposed()` names it). Once only; refused before
-## the measure is taken.
+## one wrong reading, if there is any, is exposed (`exposed()` names it) at the cost of one step of
+## Trial Council standing. Once only, so the cost is paid once; refused before the measure is taken.
+## The dialogue calls this as the exposure is spoken, so the ledger strip lands on that line.
 static func carry() -> bool:
 	if (
 		not QuestRegistry.is_active(QuestRegistry.UNANSWERED_ROAR)
@@ -165,6 +175,9 @@ static func carry() -> bool:
 	var wrong := first_wrong()
 	if not wrong.is_empty():
 		GameState.set_flag(EXPOSED_FLAG, String(wrong))
+		Reputation.record(
+			"player", FactionIds.TRIAL_COUNCIL, EXPOSURE_STANDING_DELTA, EXPOSURE_CAUSE, "dom"
+		)
 	GameState.set_flag(CARRIED_FLAG, true)
 	return true
 
