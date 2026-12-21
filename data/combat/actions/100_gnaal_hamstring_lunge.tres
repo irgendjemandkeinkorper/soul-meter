@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"gnaal-hamstring-lunge"
+display_name = "Hamstring Lunge"
+kind = 0
+verb = 1
+ap_cost = 4
+ct_cost = 40
+target_profile = &"melee"
+center_pull = 0
+player_available = false
+effect_payload = {"enemy_move": "hamstring_lunge"}
+description = "DRAFT. Breach-hound. Leaps in from up to two steps and bites a leg; a bite that lands always hobbles it."
+aim_profiles = {
+"leg": {
+"accuracy_penalty": 5,
+"ap_surcharge": 1,
+"ct_surcharge": 5,
+"injury": {
+"chance_on_hit": 100,
+"effects": {
+"move_cost_percent": 50
+},
+"id": "leg-hobbled",
+"min_damage": 1,
+"serious": {
+"effects": {
+"move_cost_percent": 100
+},
+"id": "leg-lamed",
+"min_damage": 9
+},
+"severity": "minor"
+}
+}
+}
