@@ -105,8 +105,9 @@ facilitator's eyes only:
 - [ ] Attempt or use a Defining Strike. *(Refused with a named reason until a weakness is
   discovered.)*
 - [ ] Move the Balance axis and observe weather/board feedback. *(Dorthkor Road weather: tham.)*
-- [ ] Observe tile charge, residue, hush, or detonation feedback. *(Needs an element cast;
-  no location sets Hush.)*
+- [ ] Observe tile charge, residue, hush, or detonation feedback. *(Needs a spell landing on a
+  creature: weapon strikes do not charge tiles (owner item 74 a). The facilitator asks once,
+  "Please cast a spell at an enemy." (owner item 83 a). No location sets Hush.)*
 - [ ] Use or attempt combat speech. *(The Bloodbellow's "Speak Its Muster-Name" or "Release the
   Bound Soldier" count: owner item 48e, #654. Offered in the field fight.)*
 - [ ] Encounter one blocked cast with a named reason and unblock condition.
