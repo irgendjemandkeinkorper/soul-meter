@@ -206,6 +206,12 @@ const JAMS_SAVE_KEY := "__jams__"
 ## reads this for its windows; it is data the controller already emitted as `action_cancelled`.
 var _jam_log: Dictionary = {}
 const IMPOSITIONS_SAVE_KEY := "__impositions__"
+## #606 part 2 Grave Grip (owner 2026-12-21): the Tham Imposition a wight's grip leaves. Nothing
+## read Weighted before; while a grip holds it, the gripped one's walks cost more
+## (`_grip_move_modifiers`). The row lives in `impositions`, so it saves with them. PROVISIONAL.
+const IMPOSITION_WEIGHTED := "weighted"
+## The Weighted row a Grave Grip writes carries this `until`, its turn count and source.
+const GRIP_UNTIL := "grave_grip"
 ## Vekh preparations: {combat_id: {"until_round", "bite"}} for armed Blindsides and
 ## {combat_id: field_id} for an Eclipse Feast waiting on its checkpoint.
 var _blindside: Dictionary = {}
@@ -250,6 +256,13 @@ var _held_loot: Dictionary = {}
 var _snatched: Dictionary = {}
 ## #606: stolen items whose holder fell before it got away; a won fight's spoils return them.
 var _recovered_loot: Array[Dictionary] = []
+## #606 part 2 Hold the Line: Jawbrace combat ids whose `_door_holds` entry is a held line, not a
+## Ghorr's Hold the Door (the redirect is the same rule; the words and events differ).
+var _line_holders: Dictionary = {}
+## #606 part 2 War Bellow: combat ids of Bloodbellows that have roared this fight (once each)...
+var _bellowed: Dictionary = {}
+## ...and of enemies a roar has hastened since their last turn began (a roar never stacks on them).
+var _roused: Dictionary = {}
 ## #605: every enemy's coarse plan (kind, target), cached until the next combat event.
 var intent_planner := EnemyIntentPlanner.new()
 ## #605 call intent: `func(enemy: BattleActor, dry_run: bool) -> int`, the idle hostiles a call
@@ -542,6 +555,9 @@ func start(
 	_held_loot.clear()
 	_snatched.clear()
 	_recovered_loot.clear()
+	_line_holders.clear()
+	_bellowed.clear()
+	_roused.clear()
 	intent_planner.reset()
 	for combatant: BattleActor in allies + enemies:
 		combatant.impositions.clear()
@@ -1993,6 +2009,9 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		EnemyIntentPlanner.GUARD_ALLY:
 			_resolve_enemy_guard_ally(actor, plan)
 			return
+		EnemyIntentPlanner.BELLOW:
+			_resolve_enemy_bellow(actor)
+			return
 	# #606: the plan names the action, a special move or the plain strike.
 	var enemy_action := action_by_id(StringName(str(plan.get("action_id", "enemy-strike"))))
 	if enemy_action == null:
@@ -2003,7 +2022,8 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		# that commits nothing leaves the enemy ready, and the driver would seat it forever.
 		_force_pass(actor)
 		return
-	# #606 Hamstring Lunge from beyond reach: leap to the planned step, then bite, as one order.
+	# #606 Hamstring Lunge (and part 2's Gore Charge) from beyond reach: leap to the planned step,
+	# then strike, as one order.
 	# The leap is the enemy's own walk (holds and hazards included) under a turn hold, as the
 	# party's walk-and-act (owner item 59 (a)); the bite is then queried from where it landed.
 	var leaped := false
@@ -2079,6 +2099,13 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		and actor.is_alive()
 	):
 		outcome.merge(_snatch(actor, target, int(outcome.get("damage", 0))), true)
+	# #606 part 2: Grave Grip and Gore Charge land their after-effects on a hit, before the event.
+	if bool((outcome.get("resolution", {}) as Dictionary).get("hit", false)) and target.is_alive():
+		match EnemyIntentPlanner.move_of(enemy_action):
+			EnemyIntentPlanner.MOVE_GRAVE_GRIP:
+				outcome.merge(_grave_grip(actor, target, str(outcome.get("message", ""))), true)
+			EnemyIntentPlanner.MOVE_GORE_CHARGE:
+				outcome.merge(_gore_knockback(actor, target, str(outcome.get("message", ""))), true)
 	outcome["action_id"] = enemy_action.id
 	outcome["verb"] = enemy_action.verb
 	if aim_options.has("aim_location"):
@@ -2161,9 +2188,223 @@ func _resolve_enemy_guard_ally(actor: BattleActor, plan: Dictionary) -> void:
 	var threat := actor_by_id(StringName(str(plan.get("target_id", ""))))
 	if friend == null or threat == null or _cell_distance(actor, friend) <= 1:
 		_resolve_enemy_guard(actor)
-		return
-	if not _enemy_walk(actor, threat, _guard_ally_position.bind(actor, friend, threat)):
+	elif not _enemy_walk(actor, threat, _guard_ally_position.bind(actor, friend, threat)):
 		_resolve_enemy_guard(actor)
+	# #606 part 2 Hold the Line: a Jawbrace whose guard-ally turn ends beside its friend stands
+	# its post there until its next turn.
+	_hold_the_line(actor, friend)
+
+
+## #606 part 2 Hold the Line (owner 2026-12-21): the Jawbrace's mirror of the Ghorr's Hold the
+## Door, on the same rule (`_door_warden`): until the Jawbrace's next turn, the next weapon blow a
+## foe aims at `friend` lands on the Jawbrace. Only beside the friend, and only for an archetype
+## whose special move this is. PROVISIONAL.
+func _hold_the_line(actor: BattleActor, friend: BattleActor) -> void:
+	if actor == null or friend == null or not actor.is_alive() or not friend.is_alive():
+		return
+	if EnemyIntentPlanner.move_of(intent_planner.ability_of(actor)) != EnemyIntentPlanner.MOVE_HOLD_THE_LINE:
+		return
+	var steps := _cell_distance(actor, friend)
+	if steps < 0 or steps > 1 or state == State.FINISHED:
+		return
+	var key := String(actor.combat_id)
+	_door_holds[key] = String(friend.combat_id)
+	_line_holders[key] = true
+	intent_planner.invalidate()
+	# DRAFT (owner review, 2026-12-21 "grim and specific").
+	_emit_event(&"line_held", actor, friend, {
+		"move": String(EnemyIntentPlanner.MOVE_HOLD_THE_LINE), "guarded_id": String(friend.combat_id),
+		"message": "%s plants itself before %s. Empty plate, still at its post." % [
+			actor.display_name, friend.display_name,
+		],
+	})
+
+
+## #606 part 2 War Bellow: whether `enemy` would roar now: its archetype's move, not yet roared
+## this fight, a voice to roar with, charge time to hasten by, and at least
+## `enemy_bellow_min_fellows` fellows in reach that no roar has roused since their last turn.
+func can_bellow(enemy: BattleActor) -> bool:
+	if enemy == null or not enemy.is_alive() or not enemies.has(enemy) or rules == null:
+		return false
+	if EnemyIntentPlanner.move_of(intent_planner.ability_of(enemy)) != EnemyIntentPlanner.MOVE_WAR_BELLOW:
+		return false
+	if _bellowed.has(String(enemy.combat_id)) or not CombatInjury.voice_block(enemy).is_empty():
+		return false
+	if not bool(scheduler.can_hasten(enemy).get("allowed", false)):
+		return false
+	return _bellow_fellows(enemy).size() >= maxi(1, rules.enemy_bellow_min_fellows)
+
+
+## The fellows a roar from `enemy` would rouse: living, seated in the turn order, within
+## `enemy_bellow_reach` steps, and not already roused since their last turn. Roster order.
+func _bellow_fellows(enemy: BattleActor) -> Array[BattleActor]:
+	var fellows: Array[BattleActor] = []
+	var from: Variant = _actor_cell(enemy)
+	if not (from is Vector2i):
+		return fellows
+	for friend: BattleActor in enemies:
+		if friend == enemy or not friend.is_alive() or _roused.has(String(friend.combat_id)):
+			continue
+		if not bool(scheduler.can_hasten(friend).get("allowed", false)):
+			continue
+		var at: Variant = _actor_cell(friend)
+		if at is Vector2i and GridMetric.distance(from as Vector2i, at as Vector2i) <= rules.enemy_bellow_reach:
+			fellows.append(friend)
+	return fellows
+
+
+## #606 part 2 War Bellow (owner 2026-12-21): the Bloodbellow spends its turn roaring, and every
+## fellow it reaches takes its next turn `enemy_bellow_ct` charge sooner. Once a fight.
+func _resolve_enemy_bellow(actor: BattleActor) -> void:
+	var bellow := intent_planner.ability_of(actor)
+	var fellows := _bellow_fellows(actor)
+	if bellow == null or not can_bellow(actor):
+		# The board changed since the plan (a fellow fell): it Guards instead.
+		_resolve_enemy_guard(actor)
+		return
+	var commit_result := scheduler.commit(actor, bellow)
+	if not bool(commit_result.get("allowed", false)):
+		_force_pass(actor)
+		return
+	_bellowed[String(actor.combat_id)] = true
+	var roused: Array[String] = []
+	var names: PackedStringArray = []
+	for fellow: BattleActor in fellows:
+		if bool(scheduler.hasten(fellow, rules.enemy_bellow_ct).get("allowed", false)):
+			_roused[String(fellow.combat_id)] = true
+			roused.append(String(fellow.combat_id))
+			names.append(fellow.display_name)
+	_finish_hold_turn(actor)
+	intent_planner.invalidate()
+	# DRAFT (owner review, 2026-12-21 "grim and specific").
+	var message := "%s bellows a muster-name no one living remembers. %s %s forward." % [
+		actor.display_name, " and ".join(names), "surges" if names.size() == 1 else "surge",
+	]
+	_emit_event(&"action_resolved", actor, null, {
+		"action_id": String(bellow.id), "verb": bellow.verb, "ap_cost": bellow.ap_cost,
+		"ct_spent": int(commit_result.get("ct_spent", 0)), "ap_remaining": actor.action_points,
+		"charge_remaining": int(commit_result.get("charge", 0)), "intent": _enemy_turn_intent,
+		"move": String(EnemyIntentPlanner.MOVE_WAR_BELLOW), "roused": roused,
+		"hastened_ct": rules.enemy_bellow_ct, "message": message,
+	})
+	scheduler.release(actor)
+
+
+## #606 part 2 Grave Grip, on a landed grip: the target is Weighted through its own next turn
+## (its walks cost `enemy_grip_move_percent` more), and that turn comes `enemy_grip_delay_ct`
+## later. The grip lets go when the gripped one's following turn begins, or when the wight falls.
+## Settle refuses it, as any Imposition. PROVISIONAL.
+func _grave_grip(actor: BattleActor, target: BattleActor, message: String) -> Dictionary:
+	var refused := _imposition_refused(target, IMPOSITION_WEIGHTED, actor.combat_id)
+	if not refused.is_empty():
+		return {"gripped": false}
+	target.impositions[IMPOSITION_WEIGHTED] = {
+		"source_id": String(actor.combat_id), "until": GRIP_UNTIL, "turns": 1, "started": 0,
+	}
+	# Ancestry Inheritances: a Kaan's "Weighted ends sooner" meets the one-turn floor here.
+	_adjust_by_ancestry(target, IMPOSITION_WEIGHTED, "turns")
+	var delayed := scheduler.delay(target, rules.enemy_grip_delay_ct)
+	intent_planner.invalidate()
+	_emit_event(&"gripped", actor, target, {
+		"imposition_id": IMPOSITION_WEIGHTED, "delay_ct": rules.enemy_grip_delay_ct,
+		"delayed": bool(delayed.get("allowed", false)),
+	})
+	# DRAFT (owner review, 2026-12-21).
+	return {
+		"gripped": true, "imposition_id": IMPOSITION_WEIGHTED,
+		"message": "%s %s is Weighted." % [message, target.display_name],
+	}
+
+
+## The Grave Grip a combatant is held in (its Weighted row), or {} when none.
+func _grip_of(actor: BattleActor) -> Dictionary:
+	if actor == null:
+		return {}
+	var row: Variant = actor.impositions.get(IMPOSITION_WEIGHTED, null)
+	if row is Dictionary and str((row as Dictionary).get("until", "")) == GRIP_UNTIL:
+		return row as Dictionary
+	return {}
+
+
+## A gripped combatant's turn begins: the grip holds through it, and lets go when the next begins.
+func _grip_turn_started(actor: BattleActor) -> void:
+	var grip := _grip_of(actor)
+	if grip.is_empty():
+		return
+	if int(grip.get("started", 0)) >= int(grip.get("turns", 1)):
+		_release_grip(actor)
+	else:
+		grip["started"] = int(grip.get("started", 0)) + 1
+
+
+func _release_grip(actor: BattleActor) -> void:
+	var grip := _grip_of(actor)
+	if grip.is_empty():
+		return
+	actor.impositions.erase(IMPOSITION_WEIGHTED)
+	intent_planner.invalidate()
+	_emit_event(&"grip_released", actor, null, {
+		"imposition_id": IMPOSITION_WEIGHTED, "source_id": str(grip.get("source_id", "")),
+	})
+
+
+## A wight that falls lets go of whoever it held. Checked after every event.
+func _release_fallen_grips() -> void:
+	for actor: BattleActor in allies + enemies:
+		var grip := _grip_of(actor)
+		if grip.is_empty():
+			continue
+		var holder := _actor_by_id(str(grip.get("source_id", "")))
+		if holder == null or not holder.is_alive():
+			_release_grip(actor)
+
+
+## Grave Grip's walk price: a gripped (Weighted) combatant's walks cost more while the grip holds.
+func _grip_move_modifiers(actor: BattleActor) -> Array[Dictionary]:
+	var modifiers: Array[Dictionary] = []
+	if rules == null or _grip_of(actor).is_empty():
+		return modifiers
+	modifiers.append({
+		"id": "weighted", "label": "Weighted (movement)", "percent": rules.enemy_grip_move_percent,
+	})
+	return modifiers
+
+
+## #606 part 2 Gore Charge, on a landed gore: the target is thrown up to `enemy_gore_knockback`
+## steps straight back along the charge line, stopping before anything solid or standing. Settle
+## holds it in place, as against a push. PROVISIONAL.
+func _gore_knockback(actor: BattleActor, target: BattleActor, message: String) -> Dictionary:
+	if _settled.has(String(target.combat_id)):
+		return {"knocked_back": false, "held": String(AncestryKits.SIGNATURE_SETTLE)}
+	var from: Variant = _actor_cell(actor)
+	var at: Variant = _actor_cell(target)
+	if not (from is Vector2i) or not (at is Vector2i):
+		return {"knocked_back": false}
+	var step := GridMetric.straight_step(from as Vector2i, at as Vector2i)
+	if step == Vector2i.ZERO:
+		step = GridMetric.step_toward(from as Vector2i, at as Vector2i)
+	var landing: Vector2i = at as Vector2i
+	var thrown := 0
+	for passed: int in range(1, rules.enemy_gore_knockback + 1):
+		var next: Vector2i = (at as Vector2i) + step * passed
+		if not _open_cell(next):
+			break
+		landing = next
+		thrown = passed
+	if thrown == 0:
+		return {"knocked_back": false}
+	var shoved := battlefield.displace(target, landing)
+	if not bool(shoved.get("allowed", false)):
+		return {"knocked_back": false}
+	var cell := {"x": landing.x, "y": landing.y}
+	_emit_event(&"combatant_pushed", actor, target, {"cell": cell})
+	var out := {
+		"knocked_back": true, "knocked_to": cell, "knocked_steps": thrown,
+		"hazard": _apply_hazard(target, landing),
+		# DRAFT (owner review, 2026-12-21).
+		"message": "%s %s is thrown back %s." % [message, target.display_name, GridMetric.steps_text(thrown)],
+	}
+	return out
 
 
 ## #606 Hamstring Lunge's leap: walk the planned step under a turn hold so the bite that follows
@@ -2213,7 +2454,28 @@ func _enemy_special_plan(actor: BattleActor, target: BattleActor) -> Dictionary:
 		EnemyIntentPlanner.MOVE_SNATCH:
 			if can_snatch(actor) and intent_planner.in_reach(actor, target):
 				return {"action_id": String(ability.id), "aim_location": ""}
+		EnemyIntentPlanner.MOVE_GRAVE_GRIP:
+			# One grip at a time: a Weighted target gets the plain strike.
+			if intent_planner.in_reach(actor, target) and not target.impositions.has(IMPOSITION_WEIGHTED):
+				return {"action_id": String(ability.id), "aim_location": ""}
+		EnemyIntentPlanner.MOVE_GORE_CHARGE:
+			return _gore_charge_plan(actor, target, ability)
 	return {}
+
+
+## #606 part 2 Gore Charge: from 2 to `enemy_gore_reach` steps out on a clear straight line, the
+## boar charges to the step before its target and gores, as one order. Adjacent, it strikes.
+func _gore_charge_plan(actor: BattleActor, target: BattleActor, ability: CombatAction) -> Dictionary:
+	if intent_planner.in_reach(actor, target):
+		return {}
+	var cell: Variant = intent_planner.gore_cell(actor, target)
+	if not (cell is Vector2i):
+		return {}
+	var leap := _leap_fields(actor, target, ability, cell as Vector2i, &"")
+	if leap.is_empty():
+		return {}
+	leap.merge({"action_id": String(ability.id), "aim_location": ""}, true)
+	return leap
 
 
 func _hamstring_lunge_plan(actor: BattleActor, target: BattleActor, ability: CombatAction) -> Dictionary:
@@ -2224,33 +2486,44 @@ func _hamstring_lunge_plan(actor: BattleActor, target: BattleActor, ability: Com
 	if intent_planner.in_reach(actor, target):
 		return bite if _enemy_aim_open(actor, target, ability, location) else {}
 	var cell: Variant = intent_planner.lunge_cell(actor, target)
-	if not (cell is Vector2i) or not battlefield.has_method("elevation_at"):
+	if not (cell is Vector2i):
 		return {}
-	var landing := cell as Vector2i
+	var leap := _leap_fields(actor, target, ability, cell as Vector2i, location)
+	if leap.is_empty():
+		return {}
+	bite.merge(leap, true)
+	return bite
+
+
+## A leaping move's plan fields (`leap_to`, `leap_cell`) for landing on `landing` and striking
+## `target` with `ability` (aimed at `location`, or plain for `&""`), or `{}` when the walk is
+## not open, the strike has no line from there, or the banked charge cannot pay both.
+func _leap_fields(
+	actor: BattleActor, target: BattleActor, ability: CombatAction, landing: Vector2i, location: StringName
+) -> Dictionary:
+	if not battlefield.has_method("elevation_at"):
+		return {}
 	var handle := StringName("c:%d,%d,%d" % [landing.x, landing.y, int(battlefield.call("elevation_at", landing))])
 	var path := battlefield.path_query(actor, handle)
 	if not bool(path.get("allowed", false)):
 		return {}
 	# The party's walk-in rule (owner item 59 (a)): one order only when the banked charge covers
-	# the walk and the bite; otherwise the hound walks in and bites next turn. Read off its turn
-	# (a Sacred Clarity reveal), the charge it will hold is at least ready.
+	# the walk and the strike; otherwise the enemy walks in and strikes next turn. Read off its
+	# turn (a Sacred Clarity reveal), the charge it will hold is at least ready.
 	var leap_ct := _injured_move_ct(actor, int(path.get("ct_cost", rules.move_ct_cost)))
-	var bite_ct := rules.charge_cost_for(CalledShot.priced_action(ability, location))
+	var strike_ct := rules.charge_cost_for(CalledShot.priced_action(ability, location))
 	if scheduler.has_method("charge_of"):
 		var banked := maxi(int(scheduler.call("charge_of", actor)), TurnScheduler.READY_AT)
-		if banked < leap_ct + bite_ct:
+		if banked < leap_ct + strike_ct:
 			return {}
 	battlefield.probe_cell(actor, landing)
-	var open := (
-		bool(battlefield.target_query(actor, target, ability.target_profile).get("allowed", false))
-		and _enemy_aim_open(actor, target, ability, location)
-	)
+	var open := bool(battlefield.target_query(actor, target, ability.target_profile).get("allowed", false))
+	if open and not location.is_empty():
+		open = _enemy_aim_open(actor, target, ability, location)
 	battlefield.clear_probe(actor)
 	if not open:
 		return {}
-	bite["leap_to"] = String(handle)
-	bite["leap_cell"] = {"x": landing.x, "y": landing.y}
-	return bite
+	return {"leap_to": String(handle), "leap_cell": {"x": landing.x, "y": landing.y}}
 
 
 ## #606 Snatch: whether `enemy` may snatch now: it has not snatched this fight, holds nothing, and
@@ -2752,13 +3025,24 @@ func shown_intent(enemy: BattleActor) -> Dictionary:
 	shown["element"] = String(enemy.element_id)
 	shown["resists"] = _scanned_resistances(enemy)
 	var kind := str(shown["kind"])
+	var ability := intent_planner.ability_of(enemy)
 	# #605: a call and a flee name no one; guard-ally names the friend it stands by.
 	if kind in [EnemyIntentPlanner.CALL, EnemyIntentPlanner.FLEE]:
+		return shown
+	if kind == EnemyIntentPlanner.BELLOW:
+		# #606 part 2: the roar names itself and how many it would rouse now.
+		shown["move_name"] = ability.display_name if ability != null else "War Bellow"
+		shown["action_id"] = String(ability.id) if ability != null else ""
+		shown["rouses"] = _bellow_fellows(enemy).size()
 		return shown
 	if kind == EnemyIntentPlanner.GUARD_ALLY:
 		var friend := actor_by_id(StringName(str(shown.get("friend_id", ""))))
 		if friend != null:
 			shown["target_name"] = friend.display_name
+		if EnemyIntentPlanner.move_of(ability) == EnemyIntentPlanner.MOVE_HOLD_THE_LINE:
+			# #606 part 2: the Jawbrace's guard-ally ends by holding the line for that friend.
+			shown["move_name"] = ability.display_name
+			shown["action_id"] = String(ability.id)
 		return shown
 	var target := actor_by_id(StringName(str(shown.get("target_id", ""))))
 	if target == null:
@@ -3202,6 +3486,7 @@ func _injured_move_ct(actor: BattleActor, path_ct: int) -> int:
 func _move_cost_modifiers(actor: BattleActor) -> Array[Dictionary]:
 	var modifiers := CombatInjury.move_cost_modifiers(actor)
 	modifiers.append_array(DisciplineProfile.move_cost_modifiers(actor))
+	modifiers.append_array(_grip_move_modifiers(actor))
 	return modifiers
 
 
@@ -3933,7 +4218,14 @@ func _expire_signature_holds(actor: BattleActor) -> void:
 	if _palm_wards.erase(key):
 		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_PALM_TO_SOIL)})
 	if _door_holds.erase(key):
-		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_HOLD_THE_DOOR)})
+		if _line_holders.erase(key):
+			_emit_event(&"line_released", actor, null, {"move": String(EnemyIntentPlanner.MOVE_HOLD_THE_LINE)})
+		else:
+			_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_HOLD_THE_DOOR)})
+	# #606 part 2: a roar's haste is spent once the roused one's turn begins; a grip holds through
+	# the gripped one's next turn.
+	_roused.erase(key)
+	_grip_turn_started(actor)
 	if _another_face.has(key) and not _another_face_holds(actor):
 		_another_face.erase(key)
 		_emit_event(&"signature_ended", actor, null, {"signature": String(AncestryKits.SIGNATURE_ANOTHER_FACE)})
@@ -3959,6 +4251,15 @@ func _door_warden(attacker: BattleActor, target: BattleActor, action: CombatActi
 ## Closes the door once it has taken its attack.
 func _take_the_door(attacker: BattleActor, guarded: BattleActor, warden: BattleActor) -> void:
 	_door_holds.erase(String(warden.combat_id))
+	if _line_holders.erase(String(warden.combat_id)):
+		# #606 part 2 Hold the Line: the Jawbrace's post, not a Ghorr's Signature. DRAFT line.
+		_emit_event(&"line_taken", warden, attacker, {
+			"move": String(EnemyIntentPlanner.MOVE_HOLD_THE_LINE), "guarded_id": String(guarded.combat_id),
+			"message": "%s steps into the blow meant for %s. Steel rings on empty plate." % [
+				warden.display_name, guarded.display_name,
+			],
+		})
+		return
 	_emit_event(&"signature_fired", warden, attacker, {
 		"signature": String(AncestryKits.SIGNATURE_HOLD_THE_DOOR), "guarded_id": String(guarded.combat_id),
 		"message": "%s takes the blow meant for %s." % [warden.display_name, guarded.display_name],
@@ -4263,7 +4564,8 @@ func _resolve_attack(
 	}
 
 
-## #606 (owner 2026-12-21, "grim and specific"): the log lines of the enemy special moves, short and
+## #606 (owner 2026-12-21, "grim and specific"): the log lines of the enemy special moves (part 2
+## adds Grave Grip and Gore Charge; their after-effects append to these lines), short and
 ## bleak, naming the body part. DRAFT until the owner approves the wording. "" for any other action.
 func _grim_attack_message(
 	actor: BattleActor, target: BattleActor, action: CombatAction, resolution: Dictionary, damage: int
@@ -4288,6 +4590,24 @@ func _grim_attack_message(
 			return "%s claws at %s and finds nothing worth taking: %d damage." % [
 				actor.display_name, target.display_name, damage,
 			]
+		EnemyIntentPlanner.MOVE_GRAVE_GRIP:
+			if missed:
+				return "%s claws at %s's ankle and comes up with mud." % [actor.display_name, target.display_name]
+			if critical:
+				return "%s wrenches %s's ankle down into the mud: critical, %d damage." % [
+					actor.display_name, target.display_name, damage,
+				]
+			return "%s's hand closes on %s's ankle from the mud: %d damage." % [
+				actor.display_name, target.display_name, damage,
+			]
+		EnemyIntentPlanner.MOVE_GORE_CHARGE:
+			if missed:
+				return "%s thunders past %s and ploughs into the mud." % [actor.display_name, target.display_name]
+			if critical:
+				return "%s's tusks open %s's side: critical, %d damage." % [
+					actor.display_name, target.display_name, damage,
+				]
+			return "%s gores %s in the gut: %d damage." % [actor.display_name, target.display_name, damage]
 	return ""
 
 
@@ -4673,27 +4993,44 @@ func forecast_action(
 			"description": action.description,
 			"signature_effect": _signature_preview(actor, target, action),
 		})
-	var context := forecast_context(actor, target, action, options)
+	# #606 part 2: a blow a held line (or a held door) will take is forecast where it lands, as the
+	# commit resolves it: on the warden, as a plain blow. The aim's price is still paid.
+	var hit_target := target
+	var hit_options := options
+	var redirect := {}
+	var warden := _door_warden(actor, target, action)
+	if warden != target:
+		hit_target = warden
+		hit_options = options.duplicate(true)
+		hit_options.erase("aim_location")
+		redirect = {
+			"redirected_from": String(target.combat_id), "redirected_to": String(warden.combat_id),
+			"redirected_name": warden.display_name,
+			"redirected_by": "Hold the Line" if _line_holders.has(String(warden.combat_id)) else "Hold the Door",
+		}
+	var context := forecast_context(actor, hit_target, action, hit_options)
 	var resolution := _finalize_resolution_damage(
-		Resolution.resolve(context), target,
+		Resolution.resolve(context), hit_target,
 		int((context.get("positioning", {}) as Dictionary).get("cover_bonus", 0)),
 		int(context.get("defense_bypass", 0)),
 		bool(context.get("target_guarded", false)),
 	)
 	var damage := int(resolution.get("damage", 0))
 	var priced_action := CalledShot.priced_action(action, StringName(str(options.get("aim_location", ""))))
-	return _allowed({
+	var forecast := {
 		"action_id": action.id,
 		"ap_cost": priced_action.ap_cost,
 		"ct_cost": priced_action.ct_cost,
-		"aim_location": str(options.get("aim_location", "")),
+		"aim_location": str(hit_options.get("aim_location", "")),
 		"damage": damage,
 		"resolution": resolution,
 		"context": context,
-		"damage_on_hit": _forecast_damage_on_hit(context, target),
+		"damage_on_hit": _forecast_damage_on_hit(context, hit_target),
 		"positioning": (context.get("positioning", {}) as Dictionary).duplicate(true),
-		"injury_forecast": _injury_forecast(resolution, _forecast_damage_on_hit(context, target)),
-	})
+		"injury_forecast": _injury_forecast(resolution, _forecast_damage_on_hit(context, hit_target)),
+	}
+	forecast.merge(redirect, true)
+	return _allowed(forecast)
 
 
 ## The Soul a cast spends whatever it rolls: its overreach past Breath. The gate's own number
@@ -5149,6 +5486,7 @@ func _emit_event(
 	if resolving_window:
 		_resolving = false
 	_settle_held_loot()
+	_release_fallen_grips()
 
 
 ## A read-only deep copy of a resolved action's payload, built once per action and shared by
@@ -7519,6 +7857,7 @@ func class_resources_to_dict() -> Dictionary:
 		"table_fed": _table_fed, "used": _signature_used, "ready": _signature_ready,
 		"settled": _settled, "palm_wards": _palm_wards, "greed": _greed_marks, "fading": _fading_spent,
 		"doors": _door_holds, "faces": _another_face, "scar": _scar_spent, "shape": _shape_spent,
+		"lines": _line_holders,
 	}
 	for part: String in ancestry_state.keys():
 		if (ancestry_state[part] as Dictionary).is_empty():
@@ -7592,6 +7931,7 @@ func restore_class_resources(data: Dictionary) -> void:
 		_greed_marks = (saved.get("greed", {}) as Dictionary).duplicate(true)
 		_fading_spent = (saved.get("fading", {}) as Dictionary).duplicate(true)
 		_door_holds = (saved.get("doors", {}) as Dictionary).duplicate(true)
+		_line_holders = (saved.get("lines", {}) as Dictionary).duplicate(true)
 		_another_face = (saved.get("faces", {}) as Dictionary).duplicate(true)
 		_scar_spent = (saved.get("scar", {}) as Dictionary).duplicate(true)
 		_shape_spent = (saved.get("shape", {}) as Dictionary).duplicate(true)

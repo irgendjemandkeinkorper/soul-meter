@@ -43,10 +43,10 @@ func after_test() -> void:
 
 func test_the_rules_carry_the_two_road_demon_moves() -> void:
 	var rules := load("res://data/combat/combat_rules.tres") as CombatRules
-	assert_dict(rules.enemy_abilities).is_equal({
-		"gnaal-breach-hound": "gnaal-hamstring-lunge",
-		"gnaal-rift-scavenger": "gnaal-snatch",
-	})
+	# Part 2 adds the four road foes' rows (test_enemy_road_foes_moves.gd).
+	assert_str(str(rules.enemy_abilities.get("gnaal-breach-hound", ""))).is_equal("gnaal-hamstring-lunge")
+	assert_str(str(rules.enemy_abilities.get("gnaal-rift-scavenger", ""))).is_equal("gnaal-snatch")
+	assert_int(rules.enemy_abilities.size()).is_equal(6)
 	assert_int(rules.enemy_lunge_reach).is_equal(2)
 	assert_int(rules.enemy_escape_distance).is_equal(8)
 	var lunge := CombatActionCatalog.by_id(&"gnaal-hamstring-lunge")

@@ -78,6 +78,9 @@ func test_enemy_round_commits_the_aimed_strike_with_its_surcharge() -> void:
 
 func _controller(enemy_attack: int) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
+	# This suite pins the plain aimed strike; the bog wight's #606 Grave Grip would take its place
+	# (that move is test_enemy_road_foes_moves.gd's).
+	rules.enemy_abilities = {}
 	var tile_set := TileSet.new()
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(64, 32, false, Image.FORMAT_RGBA8))

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"jawbrace-hold-the-line"
+display_name = "Hold the Line"
+kind = 1
+verb = 5
+ap_cost = 2
+target_profile = &"self"
+center_pull = 0
+player_available = false
+effect_payload = {"enemy_move": "hold_the_line"}
+no_damage = true
+description = "DRAFT. Jawbrace guard. Steps in front of a threatened fellow and stands its post: until its next turn, the next weapon blow aimed at that fellow lands on the Jawbrace instead."
