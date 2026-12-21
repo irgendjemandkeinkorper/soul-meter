@@ -59,6 +59,7 @@ One page per session. Print or split-screen this next to
 | First failed cast | Ask once, immediately | **"Why did that cast fail?"** |
 | Gauge visibly moves | Ask once, immediately | **"What does this gauge do?"** |
 | Mid/late battle (≥3 combatants queued) | Ask once | **"Who acts next, and why?"** |
+| Dorthkor Road field fight, the tester's first turn there with a spell card offered, if they have not yet cast a spell at an enemy | Ask once (owner item 83 a): weapon strikes do not charge tiles (item 74 a), so only a spell landing on a creature does | **"Please cast a spell at an enemy."** |
 | After a charge/residue/detonation resolves on a tile | Ask once | **"Explain what just happened on that tile."** |
 | Mid-slice, out of combat | Ask only | "Please save, then load that save, and continue." |
 | Chapter-complete screen before 45 min | Nothing else: the tester keeps playing in free roam (Continue Exploring) until 45 min (owner item 48a) | **"Keep playing as you like."** |
