@@ -22,6 +22,8 @@ static func lines(attribute_id: String, value: int, class_id: String = "") -> Ar
 	match attribute_id:
 		"doctrine":
 			result.append(_line("karma", "Karma moves ×%.1f" % karma_scale(value)))
+			# Owner 2026-12-21 (character-build §4): Doctrine adds skill points per level.
+			result.append(_line("points", TranslationServer.translate("Skill points per level %d") % points_per_level(value)))
 		"reason":
 			result.append(_line("speed", "Turn speed %d" % turn_speed(value)))
 		"alacrity":
@@ -108,6 +110,11 @@ static func _readout(class_id: String, value: int) -> String:
 
 
 ## Owner item 51 (e): the flat spell damage Decorum adds in a fight (CombatController owns it).
+## `3 + max(0, Doctrine − 3)`, read off XpCurve so the readout and a level-up agree.
+static func points_per_level(value: int) -> int:
+	return XpCurve.points_for_doctrine(value)
+
+
 static func consonance_points(value: int) -> int:
 	return maxi(value - CombatController.CONSONANCE_BASELINE, 0) * CombatController.CONSONANCE_PER_POINT
 

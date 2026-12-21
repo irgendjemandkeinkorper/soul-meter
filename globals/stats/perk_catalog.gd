@@ -8,6 +8,11 @@ extends RefCounted
 ## each. Owner item 22 (2026-10-24): the lists in docs/perks-draft-285.md are approved; a
 ## level-6 capstone pair offers one gated and one ungated perk. A pick is a pick: no respec in
 ## Chapter 1.
+##
+## Owner ruling 2026-12-21 (docs/design/character-build-2026-12-21.md §5): each pick is from the
+## class list OR the shared pool (`GeneralPerks`), each general perk once. The k-th pick a member
+## makes belongs to PICK_LEVELS[k], so a general pick at level 2 spends the level-2 pick and the
+## class's level-2 perk is no longer offered.
 
 const DATA_PATH := "res://data/generated/perks.json"
 const PICK_LEVELS: Array[int] = [2, 4, 6]
@@ -58,9 +63,21 @@ static func all() -> Array[Dictionary]:
 	return _rows.duplicate(true)
 
 
+## A class perk or a general one (`GeneralPerks`); {} for an unknown id.
 static func definition(perk_id: String) -> Dictionary:
 	_ensure_loaded()
-	return (_by_id.get(perk_id, {}) as Dictionary).duplicate(true)
+	if _by_id.has(perk_id):
+		return (_by_id[perk_id] as Dictionary).duplicate(true)
+	return GeneralPerks.definition(perk_id)
+
+
+## The shared pool, in table order (owner 2026-12-21).
+static func general() -> Array[Dictionary]:
+	return GeneralPerks.all()
+
+
+static func is_general(perk_id: String) -> bool:
+	return GeneralPerks.is_general(perk_id)
 
 
 ## The class's perks in sheet order: level, then id.
@@ -74,6 +91,8 @@ static func for_class(class_id: String) -> Array[Dictionary]:
 
 
 static func is_in_play(perk_id: String) -> bool:
+	if GeneralPerks.is_general(perk_id):
+		return GeneralPerks.is_in_play(perk_id)
 	return IN_PLAY.has(perk_id) or not str(definition(perk_id).get("effect_op", "")).is_empty()
 
 
@@ -89,35 +108,37 @@ static func effect_total(perk_ids: PackedStringArray, op: String) -> int:
 
 
 ## The perks a member has picked, in pick-level order. Ids the catalog no longer knows are
-## skipped, not dropped from the save.
+## skipped, not dropped from the save. Each row carries `pick_level`: the class row's own level,
+## or for a general perk the level whose pick it spent.
 static func picked(member: PartyMember) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if member == null:
 		return result
 	for perk_id: String in member.perk_ids:
 		var row := definition(perk_id)
-		if not row.is_empty():
-			result.append(row)
+		if row.is_empty():
+			continue
+		var slot := mini(result.size(), PICK_LEVELS.size() - 1)
+		row["pick_level"] = PICK_LEVELS[slot] if GeneralPerks.is_general(perk_id) else int(row["level"])
+		result.append(row)
 	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a["level"]) < int(b["level"])
+		return int(a["pick_level"]) < int(b["pick_level"])
 	)
 	return result
 
 
 ## The lowest pick level the member has reached and not yet spent, or 0. Levels are taken in
-## order, so a member who jumps from 1 to 5 picks the level-2 perk before the level-4 one.
+## order, so a member who jumps from 1 to 5 picks the level-2 perk before the level-4 one. The
+## k-th pick spends PICK_LEVELS[k], whether it came from the class list or the shared pool. A
+## member with no class perks (no patron class) has no picks at all.
 static func pending_level(member: PartyMember) -> int:
 	if member == null or for_class(member.class_id).is_empty():
 		return 0
-	var spent := {}
-	for row: Dictionary in picked(member):
-		spent[int(row["level"])] = true
-	for level: int in PICK_LEVELS:
-		if level > member.level:
-			return 0
-		if not spent.has(level):
-			return level
-	return 0
+	var spent := picked(member).size()
+	if spent >= PICK_LEVELS.size():
+		return 0
+	var level: int = PICK_LEVELS[spent]
+	return level if level <= member.level else 0
 
 
 ## What the member may choose from right now: every perk at the pending level, gated or not.
@@ -131,6 +152,24 @@ static func offers(member: PartyMember) -> Array[Dictionary]:
 		if int(row["level"]) == level:
 			result.append(row)
 	return result
+
+
+## The shared pool on offer at the open pick: every general perk the member has not taken yet,
+## met or not. The caller dims one whose `general_refusal()` is not empty.
+static func general_offers(member: PartyMember) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if pending_level(member) == 0:
+		return result
+	for row: Dictionary in GeneralPerks.all():
+		if not member.perk_ids.has(str(row["id"])):
+			result.append(row)
+	return result
+
+
+## Empty when the member meets the general perk's requirements; otherwise why not, in the
+## dialogue lock's voice. A class perk has no requirements here (its gate is `gate_refusal`).
+static func general_refusal(member: PartyMember, perk: Dictionary) -> String:
+	return GeneralPerks.requirement_refusal(member, perk)
 
 
 ## Empty when the perk's gate is open, otherwise the sentence the sheet shows. Reads the
@@ -149,7 +188,8 @@ static func gate_refusal(perk: Dictionary) -> String:
 	return ""
 
 
-## Records a pick. Refuses anything but one of `offers(member)` whose gate is open.
+## Records a pick. Refuses anything but one of `offers(member)` whose gate is open, or a
+## general perk the member has not taken and whose requirements it meets.
 static func pick(member: PartyMember, perk_id: String) -> Dictionary:
 	var refused := func(reason: StringName, message: String) -> Dictionary:
 		return {"allowed": false, "reason": reason, "message": message}
@@ -158,9 +198,17 @@ static func pick(member: PartyMember, perk_id: String) -> Dictionary:
 	var row := definition(perk_id)
 	if row.is_empty():
 		return refused.call(&"unknown_perk", "No such perk.")
+	var level := pending_level(member)
+	if GeneralPerks.is_general(perk_id):
+		if level == 0 or member.perk_ids.has(perk_id):
+			return refused.call(&"not_offered", "%s is not on offer now." % row["display_name"])
+		var unmet := general_refusal(member, row)
+		if not unmet.is_empty():
+			return refused.call(&"requirements", unmet)
+		member.perk_ids.append(perk_id)
+		return {"allowed": true, "reason": &"", "message": "%s learned %s." % [member.display_name, row["display_name"]]}
 	if str(row["class_id"]) != member.class_id:
 		return refused.call(&"wrong_class", "%s is not a %s perk." % [row["display_name"], member.class_id])
-	var level := pending_level(member)
 	if level == 0 or int(row["level"]) != level:
 		return refused.call(&"not_offered", "%s is not on offer now." % row["display_name"])
 	var gate := gate_refusal(row)
@@ -184,6 +232,10 @@ static func blurb(perk: Dictionary) -> String:
 
 
 static func _text(perk: Dictionary, field: String, fallback: String) -> String:
+	# The shared pool is not generated from Pandora, so it has no PERK_* key: its English line is
+	# the msgid (locale/project.pot, DRAFT).
+	if GeneralPerks.is_general(str(perk.get("id", ""))):
+		return TranslationServer.translate(fallback)
 	var key := key_for(str(perk.get("id", "")), field)
 	return ItemLocalization.with_fallback(TranslationServer.translate(key), key, fallback)
 

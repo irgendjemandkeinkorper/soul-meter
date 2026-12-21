@@ -74,7 +74,12 @@ func action_points_for(actor: BattleActor) -> int:
 ## Charge gained per tick. Deterministic — no RNG anywhere in the CT path, which is what makes
 ## replay and the forecast the same code path.
 func charge_speed_for(actor: BattleActor) -> int:
-	return charge_speed_at(actor.attribute_value(charge_speed_attribute))
+	var speed := charge_speed_at(actor.attribute_value(charge_speed_attribute))
+	# Lean Years (owner 2026-12-21, character-build §2): a party member's trait, inside the clamp.
+	var delta := BuildEffects.charge_speed_delta(BuildEffects.member_of(actor))
+	if delta == 0:
+		return speed
+	return clampi(speed + delta, maximum_of(minimum_charge_speed, 1), maximum_charge_speed)
 
 
 ## Charge gained per tick at `value` of `charge_speed_attribute` — chargen and the sheet read the

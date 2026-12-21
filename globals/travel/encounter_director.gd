@@ -45,10 +45,13 @@ static func build_schedule(route: Dictionary, seed: int) -> Array[Dictionary]:
 
 static func avoidance_chance(route: Dictionary, party: Array[PartyMember]) -> float:
 	var best_chance := 0.0
+	# Roadwise (owner 2026-12-21, character-build §5): +20 on this check while anyone in the
+	# party holds it, as a situational term inside the skill's own cap.
+	var roadwise := BuildEffects.roadwise_points(party)
 	for member: PartyMember in party:
 		if member == null:
 			continue
-		best_chance = maxf(best_chance, SkillCheck.preview("wayfinding", member))
+		best_chance = maxf(best_chance, SkillCheck.preview("wayfinding", member, roadwise))
 	var risk_modifier := maxf(float(route.get("risk_modifier", 0.0)), 0.0)
 	return maxf(minf(best_chance, SkillCheckService.MAX_EFFECTIVE_PERCENT) - risk_modifier, 0.0)
 

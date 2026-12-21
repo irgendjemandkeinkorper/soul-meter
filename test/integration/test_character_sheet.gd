@@ -424,12 +424,11 @@ func test_a_gated_capstone_is_shown_disabled_with_its_refusal() -> void:
 	assert_object(open).is_not_null()
 	assert_bool(gated.disabled).is_true()
 	assert_bool(open.disabled).is_false()
-	var column := runner.find_child("PerksColumn", true, false) as VBoxContainer
-	var texts: Array[String] = []
-	for child: Node in column.get_children():
-		if child is Label:
-			texts.append((child as Label).text)
-	assert_bool(texts.any(func(t: String) -> bool: return t.contains("Needs Fame: Known or more."))).is_true()
+	# The open pick sits at the head of the sheet (#726: CLASS beside GENERAL); the refusal is
+	# the label under the gated button.
+	var refusal := runner.find_child("Refusal_mirrorblade-known-edge", true, false) as Label
+	assert_object(refusal).is_not_null()
+	assert_str(refusal.text).contains("Needs Fame: Known or more.")
 	Renown.from_dict(renown_before)
 
 
@@ -455,3 +454,38 @@ func test_the_sheet_names_the_patron_measure_and_what_it_buys() -> void:
 	var grid := runner.find_child("AttributeGrid", true, false) as GridContainer
 	var grit_cell := grid.get_child(DramgidSchema.ATTRIBUTE_IDS.find("grit")) as Label
 	assert_str(grit_cell.tooltip_text).contains("HP %d" % DramgidDerived.max_hp(5))
+
+
+## #726 (owner 2026-12-21): the open pick shows CLASS beside GENERAL; a general perk whose
+## requirements are unmet is dimmed with its reason, a met one is taken and spends the pick.
+func test_the_pick_offers_class_or_general_and_dims_an_unmet_general_perk() -> void:
+	var vex := _vex()
+	vex.class_id = "mirrorblade"
+	vex.attributes = {"doctrine": 4, "grit": 3, "alacrity": 3, "decorum": 3, "muster": 3, "reason": 3, "intuition": 3}
+	vex.traits = PackedStringArray([CharacterTraits.HARD_NAME])
+	vex.background = "verlossen-miner"
+	vex.tagged_skills = PackedStringArray(["strain", "wayfinding", "keen"])
+	GameState.party = [vex]
+	var runner := scene_runner("res://ui/screens/character_sheet.tscn")
+	await runner.simulate_frames(2)
+	assert_object(runner.find_child("ClassPerks", true, false)).is_not_null()
+	assert_object(runner.find_child("GeneralPerks", true, false)).is_not_null()
+	var hard := runner.find_child("Perk_%s" % GeneralPerks.HARD_TO_KILL, true, false) as Button
+	assert_object(hard).is_not_null()
+	assert_bool(hard.disabled).is_true()
+	var reason := runner.find_child("Refusal_%s" % GeneralPerks.HARD_TO_KILL, true, false) as Label
+	assert_str(reason.text).contains("Grit 4 needed — you have 3.")
+	assert_str(reason.theme_type_variation).is_equal("DialogueLockReasonLabel")
+	var grim := runner.find_child("Perk_%s" % GeneralPerks.GRIM_RESOLVE, true, false) as Button
+	assert_bool(grim.disabled).is_false()
+	assert_object(runner.find_child("Refusal_%s" % GeneralPerks.GRIM_RESOLVE, true, false)).is_null()
+	# Traits and tags are on the page.
+	assert_str((runner.find_child("Traits", true, false) as Label).text).contains("Hard Name")
+	assert_bool((runner.find_child("Tag_keen", true, false) as Label).visible).is_true()
+	grim.pressed.emit()
+	await runner.simulate_frames(1)
+	assert_array(Array(vex.perk_ids)).is_equal([GeneralPerks.GRIM_RESOLVE])
+	assert_object(runner.find_child("PerkPick", true, false)).is_null()
+	assert_str((runner.find_child("Picked_%s" % GeneralPerks.GRIM_RESOLVE, true, false) as Label).text) \
+		.contains("Grim Resolve")
+	assert_str((runner.find_child("NextPerk", true, false) as Label).text).is_equal("Next pick at level 4.")

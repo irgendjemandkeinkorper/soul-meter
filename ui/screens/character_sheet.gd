@@ -231,6 +231,9 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait_frame.add_child(portrait)
 
+	# Owner 2026-12-21 (character-build §5): an open perk pick leads the page, CLASS beside
+	# GENERAL, because the shared pool is too long for the side column.
+	_render_perk_pick(main_column, member)
 	main_column.add_child(_condition(member))
 
 	# --- Attributes (fixed after creation, owner 2026-08-24) ---
@@ -284,6 +287,17 @@ func _build_summary(page: VBoxContainer, member: PartyMember) -> void:
 		calling.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		calling.theme_type_variation = "MutedLabel"
 		main_column.add_child(calling)
+
+	if not member.traits.is_empty():
+		var traits_lbl := Label.new()
+		traits_lbl.name = "Traits"
+		traits_lbl.theme_type_variation = "MutedLabel"
+		traits_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var trait_lines := PackedStringArray()
+		for trait_id: String in member.traits:
+			trait_lines.append("%s — %s" % [CharacterTraits.display_name(trait_id), CharacterTraits.summary(trait_id)])
+		traits_lbl.text = tr("Traits: %s") % "  •  ".join(trait_lines)
+		main_column.add_child(traits_lbl)
 
 	_render_inheritance(main_column, member)
 	_render_equipped(main_column, member)
@@ -454,10 +468,22 @@ func _build_skills(page: VBoxContainer, member: PartyMember) -> void:
 		block.add_child(skill_grid)
 
 		for skill_id: String in group_skills:
+			var name_cell := HBoxContainer.new()
+			name_cell.theme_type_variation = "LedgerRow"
+			name_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var label := Label.new()
 			label.text = DramgidSchema.skill_label(skill_id)
-			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			skill_grid.add_child(label)
+			name_cell.add_child(label)
+			# Owner 2026-12-21 (character-build §3): a tagged skill's step costs half.
+			if Advancement.is_tagged(member, skill_id):
+				var tag := Label.new()
+				tag.name = "Tag_%s" % skill_id
+				tag.theme_type_variation = "BadgeLabel"
+				tag.text = tr("TAG")
+				tag.tooltip_text = tr("Tagged: each +5% costs half, rounded up.")
+				tag.mouse_filter = Control.MOUSE_FILTER_PASS
+				name_cell.add_child(tag)
+			skill_grid.add_child(name_cell)
 
 			var effective := SkillCheck.preview(skill_id, member, 0.0)
 			var percent_label := Label.new()
@@ -517,7 +543,9 @@ func _build_skills(page: VBoxContainer, member: PartyMember) -> void:
 					int(entry.get("effective_percent", 0)),
 					int(entry.get("roll", 0)),
 					"success" if bool(entry.get("success", false)) else "failure",
-					"  (Expert reroll)" if bool(entry.get("rerolled", false)) else "",
+					"  (Expert reroll)" if bool(entry.get("rerolled", false)) else (
+						"  " + tr("(Silver Tongue)") if bool(entry.get("silver_tongue", false)) else ""
+					),
 				]
 				line.modulate = (
 					Color(1, 1, 1, 0.85) if bool(entry.get("success", false))
@@ -579,7 +607,7 @@ func _render_injuries(column: VBoxContainer, patient: PartyMember) -> void:
 	if rows.is_empty():
 		return
 	for row: Dictionary in rows:
-		for card_id: String in InjuryTreatment.field_cards():
+		for card_id: String in InjuryTreatment.field_cards(GameState.party):
 			_add_injury_row(column, patient, str(row["location"]), row["record"], card_id)
 
 
@@ -627,10 +655,14 @@ func _add_injury_row(column: VBoxContainer, patient: PartyMember, location: Stri
 	var supply := str(card["supply_item"])
 	var button := Button.new()
 	button.name = "FieldTreat_%s" % location
-	button.text = "%s\n%d × %s  (carry %d)" % [
-		str(card.get("display_name", card_id)), int(card["supply_quantity"]),
-		ItemLocalization.text(supply, "name", supply.get_file().capitalize()), GameState.item_count(supply),
-	]
+	if int(card["supply_quantity"]) > 0:
+		button.text = "%s\n%d × %s  (carry %d)" % [
+			str(card.get("display_name", card_id)), int(card["supply_quantity"]),
+			ItemLocalization.text(supply, "name", supply.get_file().capitalize()), GameState.item_count(supply),
+		]
+	else:
+		# Field Mender (owner 2026-12-21): no supplies, once a day.
+		button.text = "%s\n%s" % [str(card.get("display_name", card_id)), tr("No supplies  ·  once a day")]
 	button.disabled = not bool(quoted["allowed"])
 	button.pressed.connect(_on_field_treat.bind(patient, location, card_id))
 	controls.add_child(button)
@@ -713,8 +745,8 @@ func _derivation_tooltip(member: PartyMember, skill_id: String, effective: float
 	)
 
 
-## Picked perks first, then the open pick (if any) as one button per offer. A gated capstone
-## stays visible with its refusal so the player can see what the ledger would open.
+## Picked perks, then when the next pick opens. The open pick itself is `_render_perk_pick()`,
+## at the head of the summary.
 func _render_perks(column: VBoxContainer, member: PartyMember) -> void:
 	column.add_child(_section("Perks"))
 	var perks_column := VBoxContainer.new()
@@ -725,45 +757,105 @@ func _render_perks(column: VBoxContainer, member: PartyMember) -> void:
 		perks_column.add_child(_perk_label("NoPerks", "(no patron-class perks)", "MutedLabel"))
 		return
 	for perk: Dictionary in PerkCatalog.picked(member):
-		var title := "Lv %d  %s" % [int(perk["level"]), PerkCatalog.display_name(perk)]
+		var title := "Lv %d  %s" % [int(perk["pick_level"]), PerkCatalog.display_name(perk)]
+		if PerkCatalog.is_general(str(perk["id"])):
+			title += "  " + tr("(general)")
 		if not PerkCatalog.is_in_play(str(perk["id"])):
 			title += "  (planned)"
 		perks_column.add_child(_perk_label("Picked_%s" % perk["id"], title, ""))
 		perks_column.add_child(_perk_label("", PerkCatalog.blurb(perk), "MutedLabel"))
 	var pending := PerkCatalog.pending_level(member)
-	if pending == 0:
-		var next_level := 0
-		for level: int in PerkCatalog.PICK_LEVELS:
-			if level > member.level:
-				next_level = level
-				break
-		if next_level > 0:
-			perks_column.add_child(
-				_perk_label("NextPerk", "Next pick at level %d." % next_level, "MutedLabel")
-			)
+	if pending > 0:
+		perks_column.add_child(
+			_perk_label("PerkWaiting", tr("A level-%d pick is open on this page.") % pending, "MutedLabel")
+		)
 		return
-	perks_column.add_child(
+	var next_level := 0
+	for level: int in PerkCatalog.PICK_LEVELS:
+		if level > member.level:
+			next_level = level
+			break
+	if next_level > 0:
+		perks_column.add_child(
+			_perk_label("NextPerk", "Next pick at level %d." % next_level, "MutedLabel")
+		)
+
+
+## The open pick (owner 2026-12-21): the CLASS list beside the GENERAL pool. A gated class
+## capstone and a general perk whose requirements are not met stay visible, dimmed, with the
+## reason, the same as an earnable dialogue lock (owner, 2026-11-01).
+func _render_perk_pick(column: VBoxContainer, member: PartyMember) -> void:
+	var pending := PerkCatalog.pending_level(member)
+	if pending == 0:
+		return
+	var block := VBoxContainer.new()
+	block.name = "PerkPick"
+	block.theme_type_variation = "JournalEntry"
+	column.add_child(block)
+	block.add_child(
 		_perk_label("PerkChoice", "Choose a level-%d perk:" % pending, "HeadingLabel")
 	)
+	var lists := HBoxContainer.new()
+	lists.name = "PerkLists"
+	lists.theme_type_variation = "MirrorPairRow"
+	block.add_child(lists)
 	var in_combat := _combat_active()
+
+	var class_list := VBoxContainer.new()
+	class_list.name = "ClassPerks"
+	class_list.theme_type_variation = "LedgerColumn"
+	class_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	class_list.size_flags_stretch_ratio = 1.0
+	lists.add_child(class_list)
+	class_list.add_child(_perk_label("ClassPerksHeading", tr("CLASS"), "EyebrowLabel"))
 	for perk: Dictionary in PerkCatalog.offers(member):
-		var button := Button.new()
-		button.name = "Perk_%s" % perk["id"]
-		button.text = PerkCatalog.display_name(perk)
-		button.tooltip_text = PerkCatalog.blurb(perk)
-		var refusal := PerkCatalog.gate_refusal(perk)
-		button.disabled = in_combat or not refusal.is_empty()
-		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		button.pressed.connect(_on_perk_pressed.bind(str(perk["id"])))
-		perks_column.add_child(button)
-		var note := PerkCatalog.blurb(perk)
-		if not refusal.is_empty():
-			note += "  " + refusal
-		perks_column.add_child(_perk_label("", note, "MutedLabel"))
+		_add_perk_offer(class_list, perk, PerkCatalog.gate_refusal(perk), in_combat)
+
+	var general_list := VBoxContainer.new()
+	general_list.name = "GeneralPerks"
+	general_list.theme_type_variation = "LedgerColumn"
+	general_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	general_list.size_flags_stretch_ratio = 2.0
+	lists.add_child(general_list)
+	general_list.add_child(_perk_label("GeneralPerksHeading", tr("GENERAL"), "EyebrowLabel"))
+	var grid := GridContainer.new()
+	grid.name = "GeneralPerkGrid"
+	grid.columns = 2
+	grid.theme_type_variation = "LedgerGrid"
+	general_list.add_child(grid)
+	for perk: Dictionary in PerkCatalog.general_offers(member):
+		var cell := VBoxContainer.new()
+		cell.theme_type_variation = "LedgerColumn"
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(cell)
+		_add_perk_offer(cell, perk, PerkCatalog.general_refusal(member, perk), in_combat)
 	if in_combat:
-		perks_column.add_child(
+		block.add_child(
 			_perk_label("PerkCombatNote", "Choose after the fight.", "MutedLabel")
 		)
+
+
+## One offer: the button, the blurb, and for a general perk its requirements. When `refusal` is
+## not empty the button is disabled and the reason shows in the dialogue lock's style.
+func _add_perk_offer(parent: VBoxContainer, perk: Dictionary, refusal: String, in_combat: bool) -> void:
+	var perk_id := str(perk["id"])
+	var button := Button.new()
+	button.name = "Perk_%s" % perk_id
+	button.text = PerkCatalog.display_name(perk)
+	if not PerkCatalog.is_in_play(perk_id):
+		button.text += "  (planned)"
+	button.tooltip_text = PerkCatalog.blurb(perk)
+	button.disabled = in_combat or not refusal.is_empty()
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.pressed.connect(_on_perk_pressed.bind(perk_id))
+	parent.add_child(button)
+	var note := PerkCatalog.blurb(perk)
+	if PerkCatalog.is_general(perk_id):
+		note += "  " + tr("Requires %s.") % GeneralPerks.requirement_text(perk)
+	parent.add_child(_perk_label("", note, "MutedLabel"))
+	if not refusal.is_empty():
+		parent.add_child(_perk_label("Refusal_%s" % perk_id, refusal, "DialogueLockReasonLabel"))
 
 
 func _perk_label(node_name: String, text: String, variation: String) -> Label:

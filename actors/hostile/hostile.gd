@@ -289,7 +289,8 @@ func _configure_sensor() -> void:
 	var shape_node := sensor.get_node_or_null("CollisionShape2D") as CollisionShape2D
 	var circle := shape_node.shape as CircleShape2D if shape_node != null else null
 	if circle != null:
-		circle.radius = alert_radius
+		# Quiet Step (owner 2026-12-21, character-build §5): the party is noticed from closer.
+		circle.radius = alert_radius * BuildEffects.notice_radius_scale(GameState.party)
 	if not sensor.body_entered.is_connected(_on_alert_body_entered):
 		sensor.body_entered.connect(_on_alert_body_entered)
 	_check_initial_overlap.call_deferred()

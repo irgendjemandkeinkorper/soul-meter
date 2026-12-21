@@ -518,7 +518,8 @@ func _on_journey_battle_ended(result: BattleResult) -> void:
 		# Closing that transient panel forfeits leftovers: there is no world container
 		# to revisit while the route resumes, and the exactly-once bit prevents rerolls.
 		result.spoils = SpoilsTable.roll(
-			StringName(slot["encounter_id"]), travel_plan.rng_seed, slot_index
+			StringName(slot["encounter_id"]), travel_plan.rng_seed, slot_index,
+			BuildEffects.extra_loot_rolls(GameState.party)
 		)
 		slot["spoils_granted"] = true
 	travel_plan.state = TravelPlan.State.EN_ROUTE

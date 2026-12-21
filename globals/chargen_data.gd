@@ -56,37 +56,39 @@ const CULTURES: Array[Dictionary] = [
 ]
 
 ## The five worked-example Backgrounds (character-creation.md). Skill packages are set
-## Trained; `feature` is metadata (not yet wired, same boundary as the canon's "expansion
+## Trained and are two of the member's three tag skills (owner 2026-12-21); `suggested_tag` is
+## the free third tag RANDOMIZE, QUICK START and a fresh Background pick start from
+## (PROVISIONAL, docs/design/character-build-2026-12-21.md §6); `feature` is metadata (not yet wired, same boundary as the canon's "expansion
 ## point"); the starting Mastery is a Root Note of the player's choice among the held
 ## elements (ChargenBuild.mastery_element).
 const BACKGROUNDS: Array[Dictionary] = [
 	{
 		"id": "sarkhollow-scavenger", "name": "Sarkhollow Scavenger",
-		"skills": ["recall", "unweave"],
+		"skills": ["recall", "unweave"], "suggested_tag": "varlore",
 		"feature": "Advantage identifying relic function.",
 		"mastery": "Root Note of choice",
 	},
 	{
 		"id": "verlossen-miner", "name": "Verlossen Miner",
-		"skills": ["strain", "wayfinding"],
+		"skills": ["strain", "wayfinding"], "suggested_tag": "brace",
 		"feature": "Resistance to Feedback-tier Discord (mining-deep conditioning).",
 		"mastery": "Root Note of choice",
 	},
 	{
 		"id": "vervulling-kes-reth", "name": "Vervulling Kes'reth",
-		"skills": ["sounding", "recall"],
+		"skills": ["sounding", "recall"], "suggested_tag": "undertone",
 		"feature": "+1 Intuition-linked fizzle reduction inside city Gauge-net zones.",
 		"mastery": "Root Note of choice",
 	},
 	{
 		"id": "wintervast-rimewalker", "name": "Wintervast Rimewalker-adjacent",
-		"skills": ["undertone", "recall"],
+		"skills": ["undertone", "recall"], "suggested_tag": "tread",
 		"feature": "Immune to the first Dissonance hit per encounter (\"unbothered stillness\").",
 		"mastery": "Root Note of choice",
 	},
 	{
 		"id": "dom-storm-coast", "name": "Dom Storm-Coast",
-		"skills": ["wayfinding", "slip"],
+		"skills": ["wayfinding", "slip"], "suggested_tag": "loose",
 		"feature": "Bonus vs. Ofshütje-flavored environmental hazards.",
 		"mastery": "Root Note of choice",
 	},
@@ -170,6 +172,36 @@ static func background_by_id(id: String) -> Dictionary:
 		if entry["id"] == id:
 			return entry
 	return {}
+
+
+## Tag skills (owner 2026-12-21, character-build §3): the Background's two plus one free pick.
+const FREE_TAGS := 1
+
+
+## A skill the player may tag freely: any field or arms skill. Tones follow the class and SR9.
+static func is_taggable(skill_id: String) -> bool:
+	return DramgidSchema.is_skill(skill_id) and not DramgidSchema.is_tone_skill(skill_id)
+
+
+## The Background's Trained skills — the tags every member of that Background holds. Empty for
+## an unknown Background (an authored companion's free-text history).
+static func background_tags(background_id: String) -> PackedStringArray:
+	var result := PackedStringArray()
+	for skill_id: Variant in background_by_id(background_id).get("skills", []):
+		if not result.has(str(skill_id)):
+			result.append(str(skill_id))
+	return result
+
+
+## A saved tag list kept to known, taggable, unique skills. A Background skill that is a tone
+## would never appear; anything unknown is dropped so a hand-edited save still loads.
+static func sanitized_tags(raw: Variant) -> PackedStringArray:
+	var result := PackedStringArray()
+	if raw is Array or raw is PackedStringArray:
+		for entry: Variant in raw:
+			if entry is String and is_taggable(entry) and not result.has(entry):
+				result.append(entry)
+	return result
 
 
 static func ancestry_by_id(id: String) -> Dictionary:

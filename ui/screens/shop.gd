@@ -132,12 +132,18 @@ func _update_barter_readout() -> void:
 	var subject := GameState.protagonist()
 	var subject_name := subject.display_name if subject != null else tr("NO LEADER")
 	var percent := String.num(ratio * SkillCheck.MAX_EFFECTIVE_PERCENT, 2).trim_suffix(".0")
+	# Character build (owner 2026-12-21): Haggler and Company Brat scale the trader's prices.
+	var scales := GameState.barter_scales()
+	var buy_scale := float(scales.get("buy_scale", 1.0))
+	var sell_scale := float(scales.get("sell_scale", 1.0))
 	_barter_label.text = tr("BARTER  ·  %s  ·  SWAY %s%%  ·  BUY ×%.2f / SELL ×%.2f") % [
 		subject_name, percent,
-		VendorData.barter_multiplier(true, ratio), VendorData.barter_multiplier(false, ratio),
+		VendorData.barter_multiplier(true, ratio) * buy_scale,
+		VendorData.barter_multiplier(false, ratio) * sell_scale,
 	]
 	_barter_hint.text = tr("NO BARTER ADJUSTMENT")
-	_barter_hint.visible = is_zero_approx(ratio)
+	_barter_hint.visible = is_zero_approx(ratio) and is_equal_approx(buy_scale, 1.0) \
+		and is_equal_approx(sell_scale, 1.0)
 
 
 ## Keeps the two existing starting-town doors compatible without hardcoded stock.

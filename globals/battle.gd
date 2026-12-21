@@ -705,7 +705,9 @@ func _resolve_group(
 		var levels := GameState.award_party_kill_xp(foes, "Cleared %s" % String(group_id))
 		for member_id: Variant in levels:
 			_session_levels[member_id] = int(_session_levels.get(member_id, 0)) + int(levels[member_id])
-	_session_spoils.append_array(EncounterCatalog.roll_spoils(group_id))
+	_session_spoils.append_array(
+		EncounterCatalog.roll_spoils(group_id, BuildEffects.extra_loot_rolls(GameState.party))
+	)
 	var group_result := BattleResult.new()
 	group_result.state = BattleResult.State.VICTORY
 	group_result.encounter_id = group_id
@@ -1656,7 +1658,9 @@ func _session_location_id() -> StringName:
 
 
 func _apply_victory(result: BattleResult) -> void:
-	result.spoils = EncounterCatalog.roll_spoils(encounter_id)
+	result.spoils = EncounterCatalog.roll_spoils(
+		encounter_id, BuildEffects.extra_loot_rolls(GameState.party)
+	)
 	var outcome := EncounterCatalog.outcome(encounter_id, result.outcome_id)
 	result.message = str(outcome.get("message", "The opposition is defeated."))
 	result.cause = str(outcome.get("cause", _definition.get("win_cause", "Won a field encounter")))
@@ -1902,6 +1906,9 @@ func _prepare_enemy_knowledge(joining: Array[BattleActor] = []) -> void:
 	var lore_percent := 0.0
 	for member: PartyMember in GameState.party:
 		lore_percent = maxf(lore_percent, SkillCheck.preview("recall", member))
+	# Lore-Hoarder (owner 2026-12-21, character-build §5): the first fight against a creature
+	# type marks its defining weaknesses discovered, as Sacred Clarity's scan does.
+	var hoarder := GeneralPerks.party_holds(GameState.party, GeneralPerks.LORE_HOARDER)
 	var recorded_archetypes := {}
 	var arriving := enemies if joining.is_empty() else joining
 	if not joining.is_empty():
@@ -1920,6 +1927,11 @@ func _prepare_enemy_knowledge(joining: Array[BattleActor] = []) -> void:
 				GameState.discover_weakness(
 					target.archetype_id, StringName(weakness.get("id", ""))
 				)
+			if hoarder and prior_encounters == 0:
+				for weakness: Dictionary in CombatIdentityCatalog.weaknesses_for(target.archetype_id):
+					GameState.discover_weakness(
+						target.archetype_id, StringName(str(weakness.get("id", "")))
+					)
 			GameState.record_archetype_encounter(target.archetype_id)
 			recorded_archetypes[archetype_key] = true
 		target.discovered_weakness_ids = GameState.discovered_weaknesses(target.archetype_id)

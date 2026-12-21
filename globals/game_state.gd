@@ -738,6 +738,12 @@ func barter_ratio() -> float:
 	)
 
 
+## The trader's own price scales (Haggler, Company Brat), read off the same subject as
+## `barter_ratio()`: the protagonist. Owner 2026-12-21, character-build §2 and §5.
+func barter_scales() -> Dictionary:
+	return BuildEffects.barter_scales(protagonist())
+
+
 func available_vendor_stock(vendor_id: String) -> Array[Dictionary]:
 	var status := vendor_trade_status(vendor_id)
 	if not bool(status.get("allowed", false)):
@@ -745,11 +751,12 @@ func available_vendor_stock(vendor_id: String) -> Array[Dictionary]:
 	_ensure_vendor_stock(vendor_id)
 	var result: Array[Dictionary] = []
 	var barter := barter_ratio()
+	var scales := barter_scales()
 	for row: Dictionary in VendorData.stock_for(vendor_id):
 		var item_id := str(row.get("id", ""))
 		row["quantity"] = vendor_item_quantity(vendor_id, item_id)
-		row["buy_price"] = VendorData.price_for(vendor_id, item_id, true, &"", barter)
-		row["sell_price"] = VendorData.price_for(vendor_id, item_id, false, &"", barter)
+		row["buy_price"] = VendorData.price_for(vendor_id, item_id, true, &"", barter, scales)
+		row["sell_price"] = VendorData.price_for(vendor_id, item_id, false, &"", barter, scales)
 		# Keep the vendor and reputation band; remove only the Sway modifier.
 		row["base_buy_price"] = VendorData.price_for(vendor_id, item_id, true)
 		row["base_sell_price"] = VendorData.price_for(vendor_id, item_id, false)
@@ -776,7 +783,7 @@ func buy_from_vendor(vendor_id: String, item_id: String) -> Dictionary:
 		return _trade_failure("stock_unavailable")
 	if vendor_item_quantity(vendor_id, item_id) <= 0:
 		return _trade_failure("sold_out")
-	var price := VendorData.price_for(vendor_id, item_id, true, &"", barter_ratio())
+	var price := VendorData.price_for(vendor_id, item_id, true, &"", barter_ratio(), barter_scales())
 	if price <= 0:
 		return _trade_failure("invalid_price")
 	if not can_afford(price):
@@ -808,7 +815,7 @@ func sell_to_vendor(vendor_id: String, item_id: String) -> Dictionary:
 		return _trade_failure("sales_not_accepted")
 	if item_count(item_id) <= 0:
 		return _trade_failure("item_missing")
-	var price := VendorData.price_for(vendor_id, item_id, false, &"", barter_ratio())
+	var price := VendorData.price_for(vendor_id, item_id, false, &"", barter_ratio(), barter_scales())
 	if price <= 0:
 		return _trade_failure("invalid_price")
 	if not remove_items(item_id, 1):
@@ -826,6 +833,16 @@ func restock_vendors(day: int) -> int:
 		if restock_vendor(str(row.get("id", "")), day):
 			restocked += 1
 	return restocked
+
+
+## The in-game day (WorldClock), 0 when there is no clock (a bare test harness).
+func current_day() -> int:
+	if not is_inside_tree():
+		return 0
+	var clock: Node = get_node_or_null(^"/root/WorldClock")
+	if clock == null or not clock.has_method("day_index"):
+		return 0
+	return int(clock.call("day_index"))
 
 
 func _connect_world_clock_restock() -> void:

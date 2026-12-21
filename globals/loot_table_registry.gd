@@ -239,8 +239,10 @@ static func modifier_for_skill(table_id: StringName, skill: String) -> float:
 ## every time and on every machine. Drawing WITHOUT replacement is deliberate —
 ## with replacement, a 30-weight row would routinely fill a two-roll container
 ## with two loaves, which reads as a bug rather than as luck.
+## `extra_rolls` (Scavenger's Eye, owner 2026-12-21) draws that many more times after the
+## table's own draws, from the same stream, so the base contents never change.
 static func roll(
-	table_id: StringName, rng_seed: int, skill_outcomes: Dictionary = {}
+	table_id: StringName, rng_seed: int, skill_outcomes: Dictionary = {}, extra_rolls: int = 0
 ) -> Array[Dictionary]:
 	var contents: Array[Dictionary] = []
 	var pool: Array[Dictionary] = []
@@ -257,7 +259,7 @@ static func roll(
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed
-	var draws: int = mini(int(table(table_id).get("rolls", 0)), pool.size())
+	var draws: int = mini(int(table(table_id).get("rolls", 0)) + maxi(extra_rolls, 0), pool.size())
 	for _draw in draws:
 		var total := 0
 		for row: Dictionary in pool:

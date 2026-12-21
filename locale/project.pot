@@ -145,3 +145,399 @@ msgstr ""
 #: ui/screens/character_creation.gd
 msgid "RANDOMIZE"
 msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Company Brat"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Quiet Ears"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Lean Years"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Heavy Hand"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Deep Breath"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Oath-Kept"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Thin-Souled"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Grave-Patient"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Hard Name"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Light Fingers"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "+1 damage on a weapon hit while another party member stands beside the same target."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Immune to Muted."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "+1 charge speed: your turns come sooner."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "+2 damage on weapon hits."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "+3 max Breath."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Good Karma you earn counts ×1.5."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Spells cost 1 less Breath, never below 1."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "+15 on Tread."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "+15 on Bellow."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "+15 on Slip."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Barter prices 10% worse, buying and selling."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "−15 on Sway and Bellow."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "−6 max HP."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Aimed attacks take 10 more accuracy penalty."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "+5 fizzle."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "−20 on Falsetto."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Soul from acts of Agreement is halved."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "Starts every fight with 20 less charge: you act later."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "−15 on Sway."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "A caught Slip attempt costs double the Reputation."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/character_traits.gd
+msgid "%s Cost: %s"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Steady Aim"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Bonebreaker"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Hard to Kill"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Grim Resolve"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Haggler"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Silver Tongue"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Roadwise"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Ear for Trouble"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+#: globals/injury_treatment.gd
+msgid "Field Mender"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Scavenger's Eye"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Lore-Hoarder"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Quiet Step"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Aimed attacks take 5 less accuracy penalty."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Aimed hits are 15 more likely to injure."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Once per fight, a blow that would down you leaves you at 1 HP."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Once per fight, the first Muted or Weighted that would land on you does not."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Barter prices 10% better."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Once per conversation, retry one failed Sway check."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "+20 on the journey check to slip past an encounter."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "An ambush never catches the party unaware: the party acts first."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Once per day, treat one injury anywhere, no healer needed."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "One extra roll on a container's loot and on battle spoils."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "The first fight against a creature type marks its defining weaknesses discovered."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "Wandering enemies notice the party from 25% closer."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "%s %d needed — you have %d."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/general_perks.gd
+msgid "%s or %s"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_creation.gd
+msgid "TRAITS  ·  UP TO TWO, EACH WITH A COST"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_creation.gd
+msgid "TAG  ·  ONE MORE SKILL, HALF PRICE TO RAISE"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_creation.gd
+msgid "Tagged: %s. Each +5%% on a tagged skill costs half."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_creation.gd
+msgid "No traits. Each one gives and takes; none is required."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_creation.gd
+msgid "Two traits at most. Drop one to take another."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_creation.gd
+msgid "TAG"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/chargen/chargen_build.gd
+msgid "Choose one more skill to tag."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "Traits: %s"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "Tagged: each +5% costs half, rounded up."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "(general)"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "A level-%d pick is open on this page."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "CLASS"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "GENERAL"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "Requires %s."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "No supplies  ·  once a day"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: ui/screens/character_sheet.gd
+msgid "(Silver Tongue)"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/stats/measure_effects.gd
+msgid "Skill points per level %d"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/combat/resolution.gd
+msgid "Traits"
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/combat/combat_controller.gd
+msgid "%s should be down, and is not."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/injury_treatment.gd
+msgid "Field mending with a poultice, or Root & Reed for a fee."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/injury_treatment.gd
+msgid "%s has not learned %s."
+msgstr ""
+
+#. DRAFT: owner item 89 (character build, #726, 2026-12-21).
+#: globals/injury_treatment.gd
+msgid "%s has already mended today."
+msgstr ""

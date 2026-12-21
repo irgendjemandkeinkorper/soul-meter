@@ -829,8 +829,11 @@ func resolve_side_quest(quest: DomSideQuest, outcome_id: StringName) -> bool:
 	var tags: PackedStringArray = outcome["tags"]
 	if tags.has(DomSideQuest.ACT_OF_AGREEMENT_TAG):
 		var soul_before := GameState.soul_meter
+		# Thin-Souled (owner 2026-12-21, character-build §2): Soul from an act of Agreement is
+		# halved, rounded down.
+		var agreement_soul := BuildEffects.agreement_soul(GameState.protagonist(), float(outcome["soul_delta"]))
 		GameState.set_soul_meter_with_cause(
-			soul_before + float(outcome["soul_delta"]), "quest:%s:%s" % [quest.id, outcome["id"]]
+			soul_before + agreement_soul, "quest:%s:%s" % [quest.id, outcome["id"]]
 		)
 		var soul_credited := GameState.soul_meter - soul_before
 		reward_entries.append(
@@ -963,7 +966,8 @@ func resolve_companion_quest(
 	# Through set_soul_meter, so a husked Gauge still stops at its recovery ceiling.
 	var soul_before := GameState.soul_meter
 	GameState.set_soul_meter_with_cause(
-		soul_before + COMPANION_AGREEMENT_SOUL, "quest:companion_agreement:%s" % companion_id
+		soul_before + BuildEffects.agreement_soul(GameState.protagonist(), float(COMPANION_AGREEMENT_SOUL)),
+		"quest:companion_agreement:%s" % companion_id
 	)
 	var soul_credited := GameState.soul_meter - soul_before
 	SaveGame.request_autosave("companion-quest-resolved")

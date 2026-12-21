@@ -548,3 +548,47 @@ func test_suggest_spreads_the_measures_the_way_the_class_leans() -> void:
 	var now := screen.find_child("Effects_intuition", true, false).get_node("Now") as Label
 	assert_str(now.text).contains("Stormbearer: Storm rows deal")
 	screen.queue_free()
+
+
+## #726 (owner 2026-12-21): the ORIGIN tab carries up to two traits (each with its cost shown)
+## and one free tag beside the Background's two; both reach the registered member.
+func test_origin_takes_up_to_two_traits_and_a_free_tag_and_the_member_keeps_them() -> void:
+	var screen := await _open_screen()
+	(screen.find_child("Tab_origin", true, false) as Button).pressed.emit()
+	var chips := screen.find_child("TraitChips", true, false) as Container
+	assert_object(chips).is_not_null()
+	assert_int(chips.get_child_count()).is_equal(CharacterTraits.ids().size())
+	var summary := screen.find_child("TraitSummary", true, false) as Label
+	assert_str(summary.text).is_equal("No traits. Each one gives and takes; none is required.")
+	var heavy := screen.find_child("Trait_heavy-hand", true, false) as Button
+	assert_str(heavy.tooltip_text).contains("+2 damage on weapon hits.")
+	assert_str(heavy.tooltip_text).contains("Aimed attacks take 10 more accuracy penalty.")
+	heavy.pressed.emit()
+	(screen.find_child("Trait_lean-years", true, false) as Button).pressed.emit()
+	assert_array(Array(screen.build.traits)).is_equal(["lean-years", "heavy-hand"])
+	assert_str(summary.text).contains("Heavy Hand")
+	assert_str(summary.text).contains("−6 max HP.")
+	# A third is refused and said so; the full row dims the rest.
+	var third := screen.find_child("Trait_oath-kept", true, false) as Button
+	assert_bool(third.disabled).is_true()
+	assert_bool(screen.toggle_trait("oath-kept")).is_false()
+	assert_str(screen._status_lbl.text).is_equal("Two traits at most. Drop one to take another.")
+	# The free tag: the Background's suggestion by default, any field or arms skill by choice.
+	screen.select_background("verlossen-miner")
+	var option := screen.find_child("FreeTag", true, false) as OptionButton
+	assert_object(option).is_not_null()
+	assert_str(screen.build.free_tag).is_equal("brace")
+	assert_bool(screen.select_free_tag("keen")).is_true()
+	assert_bool(screen.select_free_tag("tone_sul")).is_false()
+	assert_bool(screen.select_free_tag("wayfinding")).override_failure_message("a Background skill is tagged already").is_false()
+	var tagged := screen.find_child("TagSummary", true, false) as Label
+	assert_str(tagged.text).contains(DramgidSchema.skill_label("keen"))
+	assert_str(tagged.text).contains(DramgidSchema.skill_label("wayfinding"))
+	assert_array(Array(screen.build.tagged_skills())).is_equal(["strain", "wayfinding", "keen"])
+	var member := screen.build.to_party_member()
+	assert_array(Array(member.traits)).is_equal(["lean-years", "heavy-hand"])
+	assert_array(Array(member.tagged_skills)).is_equal(["strain", "wayfinding", "keen"])
+	var without := screen.build.copy()
+	without.clear_traits()
+	assert_int(member.max_hp).is_equal(without.to_party_member().max_hp - 6)
+	screen.queue_free()
