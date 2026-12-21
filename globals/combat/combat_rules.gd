@@ -54,7 +54,8 @@ extends Resource
 @export var enemy_intent_sets: Dictionary = {}
 ## Below this fraction of maximum HP, an archetype with "flee" breaks. #612 (owner 2026-12-21):
 ## it surrenders where it stands (`EnemyIntentPlanner.SURRENDER`); only a thief carrying stolen
-## loot still runs. Only thinking foes carry "flee": beasts, hounds and the undead never yield.
+## loot still runs. Only living, thinking foes carry "flee" (for now the Rift-Scavenger alone):
+## beasts, hounds and the dead, the Mustered Bloodbellow included, never yield.
 @export_range(0.0, 1.0) var enemy_flee_hp_fraction: float = 0.25
 ## A call alerts every idle hostile within this many times the caller's chain radius.
 @export var enemy_call_radius_scale: float = 2.0

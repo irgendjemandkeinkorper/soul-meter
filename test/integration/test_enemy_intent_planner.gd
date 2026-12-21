@@ -35,7 +35,7 @@ func test_the_rules_carry_the_owner_s_intent_sets() -> void:
 		"gnaal-breach-hound": ["flank"],
 		"gnaal-rift-scavenger": ["flank", "flee"],
 		"loam-maddened-boar": [],
-		"mustered-bloodbellow": ["call", "hold", "flee"],  # #612 (owner 2026-12-21)
+		"mustered-bloodbellow": ["call", "hold"],  # dead: never yields (owner 2026-12-21, item 88 a)
 	})
 	assert_float(rules.enemy_flee_hp_fraction).is_equal(0.25)
 	assert_float(rules.enemy_call_radius_scale).is_equal(2.0)

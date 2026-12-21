@@ -36,8 +36,9 @@ extends RefCounted
 ## both are the controller's to carry out.
 ##
 ## #612 (Roadmap P3.11, owner rulings 2026-12-21, numbers PROVISIONAL): flee becomes surrender.
-## An archetype with "flee" in its set (only thinking foes: the Rift-Scavenger and the
-## Bloodbellow) plans `surrender` below the flee line: on its turn it drops its weapon and kneels
+## An archetype with "flee" in its set (only living, thinking foes; for now the Rift-Scavenger
+## alone: the Mustered Bloodbellow is dead and never yields, owner 2026-12-21 item 88 (a)) plans
+## `surrender` below the flee line: on its turn it drops its weapon and kneels
 ## in place (`CombatController.surrender`). It shows the flee icon; the read names the surrender.
 ## A thief carrying stolen loot never surrenders: it keeps running for its escape (`flee`).
 

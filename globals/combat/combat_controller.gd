@@ -2652,12 +2652,16 @@ const SURRENDER_SOUL_CAUSE := "surrender:spared:%s"
 ## step on the board (`GridBattlefieldModel.kneel_combatant`). Like an escaped thief it leaves
 ## `enemies`, so it no longer counts as standing: the fight is won once no standing enemy is left.
 ## Unlike one it is not gone: the party spares or finishes it (`resolve_surrender`), and Battle
-## still pays it as a defeated foe. It alerts no one. A thief holding stolen loot never surrenders.
+## still pays it as a defeated foe. It alerts no one. A thief holding stolen loot never surrenders,
+## and neither does an archetype without "flee" in its set: beasts, hounds and the dead (the
+## Mustered Bloodbellow among them, owner 2026-12-21 item 88 (a)) fight to the death.
 func surrender(actor: BattleActor) -> Dictionary:
 	if state == State.IDLE or state == State.FINISHED:
 		return _blocked(&"battle_not_live", "No live battle to surrender in.", {})
 	if actor == null or not enemies.has(actor) or not actor.is_alive():
 		return _blocked(&"unknown_target", "Only a standing enemy in this fight can surrender.", {})
+	if not intent_planner.intents_of(actor).has(EnemyIntentPlanner.FLEE):
+		return _blocked(&"never_yields", "%s fights to the death." % actor.display_name, {})
 	if holds_loot(actor):
 		return _blocked(&"holds_loot", "%s is running with what it stole." % actor.display_name, {})
 	var cell: Variant = _actor_cell(actor)

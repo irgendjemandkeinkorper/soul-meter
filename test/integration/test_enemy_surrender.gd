@@ -1,7 +1,8 @@
 extends GdUnitTestSuite
-## #612 (Roadmap P3.11), owner rulings 2026-12-21: a fleeing thinking foe surrenders. Only the
-## Gnaal Rift-Scavenger and the Mustered Bloodbellow yield; beasts, hounds and the undead fight to
-## the death; a scavenger carrying stolen loot keeps running. A surrendered enemy drops its weapon,
+## #612 (Roadmap P3.11), owner rulings 2026-12-21: a fleeing thinking foe surrenders. For now only
+## the Gnaal Rift-Scavenger yields; beasts, hounds and the dead fight to the death, the Mustered
+## Bloodbellow among them (item 88 (a): a dead soldier the muster keeps standing); a scavenger
+## carrying stolen loot keeps running. A surrendered enemy drops its weapon,
 ## kneels in place, leaves charge time without being downed and never acts again; the party then
 ## spares it (+2 Soul, an act of Agreement) or finishes it (0 Soul), once, and GameState records
 ## the outcome durably. Numbers PROVISIONAL. Controller rules on a made-up square board; Battle's
@@ -12,6 +13,7 @@ const SCAVENGER := &"gnaal-rift-scavenger"
 const BLOODBELLOW := &"mustered-bloodbellow"
 const NEVER_YIELD: Array[StringName] = [
 	&"gnaal-breach-hound", &"loam-maddened-boar", &"bog-wight", &"cleaned-jawbrace-guard",
+	&"mustered-bloodbellow",
 ]
 
 var _grid_before: Variant
@@ -48,7 +50,7 @@ func after_test() -> void:
 func test_only_thinking_foes_carry_flee_and_sparing_pays_two() -> void:
 	var rules := load("res://data/combat/combat_rules.tres") as CombatRules
 	assert_array(rules.enemy_intent_sets[String(SCAVENGER)]).contains(["flee"])
-	assert_array(rules.enemy_intent_sets[String(BLOODBELLOW)]).contains(["call", "hold", "flee"])
+	assert_array(rules.enemy_intent_sets[String(BLOODBELLOW)]).contains_exactly(["call", "hold"])
 	for archetype: StringName in NEVER_YIELD:
 		assert_bool((rules.enemy_intent_sets.get(String(archetype), []) as Array).has("flee")).override_failure_message(
 			"%s must fight to the death" % archetype
@@ -59,15 +61,15 @@ func test_only_thinking_foes_carry_flee_and_sparing_pays_two() -> void:
 
 # --- Surrender ----------------------------------------------------------------------------------
 
-func test_a_broken_bloodbellow_plans_a_surrender_and_the_read_says_so() -> void:
+func test_a_broken_scavenger_plans_a_surrender_and_the_read_says_so() -> void:
 	var ally := _actor("Vex", 100)
-	var bellow := _enemy("Bloodbellow", BLOODBELLOW)
-	bellow.hp = 4  # 4 / 20 < 25%
-	var c := _fight([ally], [bellow], {ally: Vector2i(4, 4), bellow: Vector2i(5, 4)})
-	assert_str(str(c.plan_enemy_turn(bellow)["kind"])).is_equal("surrender")
-	assert_str(c.intent_kind_of(bellow)).override_failure_message("it shows the flee icon").is_equal("flee")
-	assert_bool(c.lock_enemy_intent(bellow.combat_id, ally.combat_id).allowed).is_true()
-	var shown := c.shown_intent(bellow)
+	var scavenger := _enemy("Scavenger", SCAVENGER)
+	scavenger.hp = 4  # 4 / 20 < 25%
+	var c := _fight([ally], [scavenger], {ally: Vector2i(4, 4), scavenger: Vector2i(5, 4)})
+	assert_str(str(c.plan_enemy_turn(scavenger)["kind"])).is_equal("surrender")
+	assert_str(c.intent_kind_of(scavenger)).override_failure_message("it shows the flee icon").is_equal("flee")
+	assert_bool(c.lock_enemy_intent(scavenger.combat_id, ally.combat_id).allowed).is_true()
+	var shown := c.shown_intent(scavenger)
 	assert_str(str(shown["kind"])).override_failure_message("Sacred Clarity's read names it").is_equal("surrender")
 	assert_str(CTTimelineRegion.intent_line(shown)).contains("surrender")
 	assert_bool(shown.has("hit_chance")).override_failure_message("a surrender has no strike odds").is_false()
@@ -136,7 +138,35 @@ func test_the_fight_ends_when_no_standing_enemy_is_left() -> void:
 	).is_true()
 
 
-func test_beasts_hounds_and_the_undead_never_surrender() -> void:
+## Item 88 (a), owner 2026-12-21: the Mustered Bloodbellow is dead, a soldier the chasm's muster
+## keeps standing. Broken, it fights on as before #612, and a forced surrender is refused.
+func test_a_broken_bloodbellow_fights_on() -> void:
+	var ally := _actor("Vex", 100)
+	var bellow := _enemy("Bloodbellow", BLOODBELLOW)
+	bellow.hp = 4  # 4 / 20 < 25%
+	var c := _fight([ally], [bellow], {ally: Vector2i(4, 4), bellow: Vector2i(5, 4)})
+	var kind := str(c.plan_enemy_turn(bellow)["kind"])
+	assert_bool(kind in ["surrender", "flee"]).override_failure_message("planned %s" % kind).is_false()
+	assert_str(c.intent_kind_of(bellow)).is_not_equal("flee")
+	var refused := c.surrender(bellow)
+	assert_str(str(refused.get("blocked_by", ""))).is_equal("never_yields")
+	var seen: Array[String] = []
+	c.event_emitted.connect(func(event: CombatEvent) -> void:
+		if event.actor_id == bellow.combat_id:
+			seen.append(String(event.type))
+	)
+	for step: int in 8:
+		_party_waits(c)
+	assert_bool(seen.has("combatant_surrendered")).is_false()
+	assert_bool(seen.has("action_resolved") or seen.has("enemy_called")).override_failure_message(
+		"it fought on: %s" % str(seen)
+	).is_true()
+	assert_bool(c.enemies.has(bellow)).is_true()
+	assert_bool(c.scheduler.to_dict().get("charge", {}).has(String(bellow.combat_id))).is_true()
+	assert_array(c.surrendered_ids()).is_empty()
+
+
+func test_beasts_hounds_and_the_dead_never_surrender() -> void:
 	for archetype: StringName in NEVER_YIELD:
 		var ally := _actor("Vex", 100)
 		var foe := _enemy(String(archetype), archetype)
@@ -264,7 +294,7 @@ func test_a_lost_fight_lapses_the_choice_and_records_nothing() -> void:
 func test_the_outcome_survives_a_save_round_trip() -> void:
 	var c := _knelt_scavenger()
 	c.resolve_surrender(c.pending_surrenders()[0], CombatController.SURRENDER_SPARED)
-	var other := _knelt_scavenger(BLOODBELLOW)
+	var other := _knelt_scavenger()
 	other.resolve_surrender(other.pending_surrenders()[0], CombatController.SURRENDER_FINISHED)
 	var expected := GameState.surrender_outcome_entries()
 	assert_int(expected.size()).is_equal(2)
@@ -294,7 +324,7 @@ func test_an_older_save_or_a_bad_row_loads_clean() -> void:
 		{"index": 2, "outcome": "befriended"},
 		"not a row",
 		{"index": 1, "outcome": "finished"},
-		{"index": 3, "outcome": "finished", "archetype_id": "mustered-bloodbellow"},
+		{"index": 3, "outcome": "finished", "archetype_id": "gnaal-rift-scavenger"},
 	]
 	assert_bool(GameState.from_dict(data)).is_true()
 	var rows := GameState.surrender_outcome_entries()
@@ -307,9 +337,9 @@ func test_an_older_save_or_a_bad_row_loads_clean() -> void:
 # --- Fixture ------------------------------------------------------------------------------------
 
 ## A fight whose only foe has just surrendered: the party's choice is all that is left.
-func _knelt_scavenger(archetype: StringName = SCAVENGER) -> CombatController:
+func _knelt_scavenger() -> CombatController:
 	var ally := _actor("Vex", 100)
-	var foe := _enemy("Scavenger" if archetype == SCAVENGER else "Bloodbellow", archetype)
+	var foe := _enemy("Scavenger", SCAVENGER)
 	foe.hp = 4
 	var c := _fight([ally], [foe], {ally: Vector2i(4, 4), foe: Vector2i(5, 4)}, &"surrender")
 	_run_until(c, foe, &"combatant_surrendered")

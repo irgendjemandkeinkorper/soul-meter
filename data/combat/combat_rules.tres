@@ -18,7 +18,7 @@ enemy_intent_sets = {
 "gnaal-breach-hound": ["flank"],
 "gnaal-rift-scavenger": ["flank", "flee"],
 "loam-maddened-boar": [],
-"mustered-bloodbellow": ["call", "hold", "flee"]
+"mustered-bloodbellow": ["call", "hold"]
 }
 enemy_flee_hp_fraction = 0.25
 enemy_call_radius_scale = 2.0
