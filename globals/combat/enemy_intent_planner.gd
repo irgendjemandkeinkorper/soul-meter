@@ -21,6 +21,12 @@ extends RefCounted
 ##
 ## The plan reads observable state only: positions, facing, HP, who has been seen casting this
 ## fight. No dice, no charge, nothing the player cannot see.
+##
+## #606 (Roadmap P3.4), owner rulings 2026-12-21, all PROVISIONAL: an archetype's special move
+## (`CombatRules.enemy_abilities`) rides on the strike kind and keeps the strike icon. The
+## breach-hound's Hamstring Lunge also reaches a target `enemy_lunge_reach` steps away when an
+## open step beside it lets the hound leap in, so a lunge in reach plans as a strike, not an
+## advance. An enemy holding a stolen item (Snatch) flees whatever its HP.
 
 const STRIKE := "strike"
 ## A strike whose target is out of reach this turn: the enemy walks toward it. It shows the
@@ -33,6 +39,12 @@ const CALL := "call"
 const FLEE := "flee"
 ## The six SR5 icon kinds, in the order #630 drew them.
 const COARSE_KINDS: Array[String] = [STRIKE, HOLD, FLANK, GUARD_ALLY, CALL, FLEE]
+## #606 special-move handlers, named by an enemy action's `effect_payload.enemy_move`
+## (`CombatRules.enemy_abilities`).
+const MOVE_HAMSTRING_LUNGE := &"hamstring_lunge"
+const MOVE_SNATCH := &"snatch"
+## The anatomy location a Hamstring Lunge bites.
+const LUNGE_LOCATION := "leg"
 
 ## Gate T-2 only (owner, 2026-12-15): its harness pins enemies to the AI the gate was ratified
 ## against, the first living party member. Never set in play; `reset()` leaves it alone.
@@ -158,13 +170,15 @@ func plan(enemy: BattleActor, locked: Dictionary = {}) -> Dictionary:
 		if not kept.is_empty():
 			return kept
 	var intents := intents_of(enemy)
-	if has_cells and intents.has(FLEE) and below_flee_line(enemy):
+	if has_cells and (_controller.holds_loot(enemy) or (intents.has(FLEE) and below_flee_line(enemy))):
 		return {"kind": FLEE, "target_id": _id(_nearest(enemy, party))}
 	if intents.has(CALL) and not has_called(enemy) and _controller.can_call(enemy):
 		return {"kind": CALL, "target_id": ""}
 	var target := best_target(enemy, party)
 	if in_reach(enemy, target) or not has_cells:
 		# Zone fights keep their attack-or-pass behaviour: there is nowhere to move.
+		return {"kind": STRIKE, "target_id": _id(target)}
+	if lunge_cell(enemy, target) != null:
 		return {"kind": STRIKE, "target_id": _id(target)}
 	if intents.has(GUARD_ALLY):
 		var friend := threatened_friend(enemy)
@@ -187,7 +201,8 @@ func _keep_locked(enemy: BattleActor, locked: Dictionary, party: Array[BattleAct
 		STRIKE, ADVANCE:
 			if not target_held:
 				return {}
-			return {"kind": STRIKE if in_reach(enemy, target) or not has_cells else ADVANCE, "target_id": _id(target)}
+			var strikes := in_reach(enemy, target) or not has_cells or lunge_cell(enemy, target) != null
+			return {"kind": STRIKE if strikes else ADVANCE, "target_id": _id(target)}
 		FLANK, HOLD:
 			return {"kind": kind, "target_id": _id(target)} if target_held and has_cells else {}
 		GUARD_ALLY:
@@ -200,6 +215,66 @@ func _keep_locked(enemy: BattleActor, locked: Dictionary, party: Array[BattleAct
 		FLEE:
 			return {"kind": FLEE, "target_id": _id(_nearest(enemy, party))} if has_cells else {}
 	return {}
+
+
+## #606: the archetype's special move, or null when it has none (or its action is not in play).
+func ability_of(enemy: BattleActor) -> CombatAction:
+	var rules := _controller.rules if _controller != null else null
+	if rules == null or enemy == null or enemy.archetype_id.is_empty():
+		return null
+	var action_id := str(rules.enemy_abilities.get(String(enemy.archetype_id), ""))
+	if action_id.is_empty():
+		return null
+	return _controller.action_by_id(StringName(action_id))
+
+
+## The handler a special-move action names (`effect_payload.enemy_move`), `&""` for none.
+static func move_of(action: CombatAction) -> StringName:
+	return StringName(str(action.effect_payload.get("enemy_move", ""))) if action != null else &""
+
+
+## #606 Hamstring Lunge: the open step beside `target` the enemy leaps to, when the target stands
+## beyond reach but within `enemy_lunge_reach` steps and still has an unhurt leg to bite. Null
+## when the move does not apply. Board reads only (cells, occupancy, anatomy, injuries); whether
+## the bite's aim is legal from that step is the controller's detail plan.
+func lunge_cell(enemy: BattleActor, target: BattleActor) -> Variant:
+	var action := ability_of(enemy)
+	if move_of(action) != MOVE_HAMSTRING_LUNGE or not lunge_bites(target):
+		return null
+	if not _cells.has(enemy.combat_id) or not _cells.has(target.combat_id):
+		return null
+	var board := _controller.battlefield
+	if not board.has_method("cell_query"):
+		return null
+	var origin: Vector2i = _cells[enemy.combat_id]
+	var aim: Vector2i = _cells[target.combat_id]
+	var reach := _controller.rules.enemy_lunge_reach if _controller.rules != null else 0
+	var distance := GridMetric.distance(origin, aim)
+	if distance <= 1 or distance > reach:
+		return null
+	var best: Variant = null
+	var best_steps := 0
+	for cell: Vector2i in GridMetric.ring(aim, 1):
+		var steps := GridMetric.distance(origin, cell)
+		if steps < 1 or steps > reach - 1:
+			continue
+		var query: Dictionary = board.call("cell_query", cell)
+		if not bool(query.get("allowed", false)) or not bool(query.get("passable", false)):
+			continue
+		if not StringName(str(query.get("occupant_id", ""))).is_empty():
+			continue
+		if best == null or steps < best_steps:
+			best = cell
+			best_steps = steps
+	return best
+
+
+## Whether `target` has a leg a Hamstring Lunge can still hurt: authored, and not injured yet.
+static func lunge_bites(target: BattleActor) -> bool:
+	return (
+		target != null and target.is_alive() and target.anatomy.has(LUNGE_LOCATION)
+		and not target.injuries.has(LUNGE_LOCATION)
+	)
 
 
 ## The archetype's intents beyond strike (`CombatRules.enemy_intent_sets`).

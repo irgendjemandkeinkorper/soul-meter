@@ -244,6 +244,12 @@ var _holds: Dictionary = {}
 ## #285 slice 5: intents locked by Sacred Clarity, {enemy combat_id: {action_id, target_id,
 ## aim_location, read_by}}. Battle-scoped; spent by that enemy's next turn.
 var _locked_intents: Dictionary = {}
+## #606 Snatch and run: combat_id -> {item_id, name, from_id} for each enemy holding a stolen item.
+var _held_loot: Dictionary = {}
+## #606: combat_id -> true for every enemy that has snatched this fight (once per fight each).
+var _snatched: Dictionary = {}
+## #606: stolen items whose holder fell before it got away; a won fight's spoils return them.
+var _recovered_loot: Array[Dictionary] = []
 ## #605: every enemy's coarse plan (kind, target), cached until the next combat event.
 var intent_planner := EnemyIntentPlanner.new()
 ## #605 call intent: `func(enemy: BattleActor, dry_run: bool) -> int`, the idle hostiles a call
@@ -533,6 +539,9 @@ func start(
 	material.reset()
 	_holds.clear()
 	_locked_intents.clear()
+	_held_loot.clear()
+	_snatched.clear()
+	_recovered_loot.clear()
 	intent_planner.reset()
 	for combatant: BattleActor in allies + enemies:
 		combatant.impositions.clear()
@@ -1962,6 +1971,10 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 	# #605: the turn reads the board as it stands, even if a fixture moved someone without an
 	# event; on an unchanged board this is the plan the last snapshot showed.
 	intent_planner.invalidate()
+	# #606 Snatch and run: a thief that starts its turn far enough from the whole party is gone.
+	if _held_loot.has(actor.combat_id) and _escape_distance() > 0 and _clear_of_party(actor) >= _escape_distance():
+		_escape_with_loot(actor)
+		return
 	# #285 slice 5: the turn executes the enemy's plan, so a locked (read) intent and an unread
 	# enemy run the same path. The lock is spent by this turn whatever it does.
 	var plan := plan_enemy_turn(actor)
@@ -1980,15 +1993,33 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		EnemyIntentPlanner.GUARD_ALLY:
 			_resolve_enemy_guard_ally(actor, plan)
 			return
-	var enemy_action := action_by_id(&"enemy-strike")
+	# #606: the plan names the action, a special move or the plain strike.
+	var enemy_action := action_by_id(StringName(str(plan.get("action_id", "enemy-strike"))))
+	if enemy_action == null:
+		enemy_action = action_by_id(&"enemy-strike")
 	var target := actor_by_id(StringName(str(plan.get("target_id", ""))))
 	if target == null:
 		# No plan (no living ally, or this fight has no enemy strike). Under charge time a turn
 		# that commits nothing leaves the enemy ready, and the driver would seat it forever.
 		_force_pass(actor)
 		return
+	# #606 Hamstring Lunge from beyond reach: leap to the planned step, then bite, as one order.
+	# The leap is the enemy's own walk (holds and hazards included) under a turn hold, as the
+	# party's walk-and-act (owner item 59 (a)); the bite is then queried from where it landed.
+	var leaped := false
+	if not str(plan.get("leap_to", "")).is_empty():
+		if not _enemy_leap(actor, target, plan):
+			return
+		leaped = true
 	var targeting := battlefield.target_query(actor, target, enemy_action.target_profile)
 	var has_cells := bool(battlefield.capabilities().get("cells", false))
+	if not bool(targeting.get("allowed", false)) and leaped:
+		# Landed, but the bite has no line from here: the leap was the turn.
+		_emit_event(
+			&"action_refused", actor, target, {"action_id": enemy_action.id, "reason": targeting}
+		)
+		_end_unacted_enemy_turn(actor, leaped)
+		return
 	if not bool(targeting.get("allowed", false)) and has_cells:
 		# One search serves the choice and the walk (#642 H3/H4): the memo's tree gives every
 		# stand `_best_enemy_position()` scores, the chosen stand's path and the move's own
@@ -2021,7 +2052,7 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		_emit_event(
 			&"action_refused", actor, target, {"action_id": enemy_action.id, "reason": resolution_gate}
 		)
-		_force_pass(actor)
+		_end_unacted_enemy_turn(actor, leaped)
 		return
 	var committed_action := CalledShot.priced_action(
 		enemy_action, StringName(str(aim_options.get("aim_location", "")))
@@ -2031,7 +2062,7 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		_emit_event(
 			&"action_refused", actor, target, {"action_id": enemy_action.id, "reason": commit_result}
 		)
-		_force_pass(actor)
+		_end_unacted_enemy_turn(actor, leaped)
 		return
 	if target != aimed_at:
 		_take_the_door(actor, aimed_at, target)
@@ -2041,6 +2072,13 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 	apply_options["_resolution_context"] = resolution_gate["context"]
 	var outcome := _apply_action(actor, target, committed_action, apply_options)
 	_finish_hold_turn(actor)
+	# #606 Snatch: a landed grab takes the party's best unit before the outcome is announced.
+	if (
+		EnemyIntentPlanner.move_of(enemy_action) == EnemyIntentPlanner.MOVE_SNATCH
+		and bool((outcome.get("resolution", {}) as Dictionary).get("hit", false))
+		and actor.is_alive()
+	):
+		outcome.merge(_snatch(actor, target, int(outcome.get("damage", 0))), true)
 	outcome["action_id"] = enemy_action.id
 	outcome["verb"] = enemy_action.verb
 	if aim_options.has("aim_location"):
@@ -2126,6 +2164,214 @@ func _resolve_enemy_guard_ally(actor: BattleActor, plan: Dictionary) -> void:
 		return
 	if not _enemy_walk(actor, threat, _guard_ally_position.bind(actor, friend, threat)):
 		_resolve_enemy_guard(actor)
+
+
+## #606 Hamstring Lunge's leap: walk the planned step under a turn hold so the bite that follows
+## is still this turn. False when the walk did not land there (refused, cut short, or it cost the
+## hound its life); the turn is then over, as after any walk.
+func _enemy_leap(actor: BattleActor, target: BattleActor, plan: Dictionary) -> bool:
+	var cell: Dictionary = plan.get("leap_cell", {})
+	var landing := Vector2i(int(cell.get("x", 0)), int(cell.get("y", 0)))
+	if scheduler.has_method("hold_turn"):
+		scheduler.call("hold_turn", actor)
+	_resolve_enemy_move(actor, target, StringName(str(plan["leap_to"])))
+	var landed: Variant = _actor_cell(actor)
+	if (
+		state == State.FINISHED or not actor.is_alive() or not (landed is Vector2i)
+		or landed != landing or not bool(scheduler.can_act(actor).get("allowed", false))
+	):
+		_release_enemy_leap(actor)
+		return false
+	return true
+
+
+func _release_enemy_leap(actor: BattleActor) -> void:
+	if scheduler.has_method("release_hold"):
+		scheduler.call("release_hold", actor)
+
+
+## An enemy turn that ends without its action. After a leap the walk already spent the charge, so
+## only the hold ends; otherwise the ordinary forced pass keeps the scheduler moving.
+func _end_unacted_enemy_turn(actor: BattleActor, leaped: bool) -> void:
+	if leaped:
+		_release_enemy_leap(actor)
+	else:
+		_force_pass(actor)
+
+
+## #606: the special move `actor` carries out against `target` this turn instead of the plain
+## strike, as plan fields (`action_id`, `aim_location`, and for a leap `leap_to` / `leap_cell`),
+## or `{}` for the plain strike. A pure read of the board: the turn and a Sacred Clarity reveal
+## get the same answer from the same state.
+func _enemy_special_plan(actor: BattleActor, target: BattleActor) -> Dictionary:
+	var ability := intent_planner.ability_of(actor)
+	if ability == null or target == null:
+		return {}
+	match EnemyIntentPlanner.move_of(ability):
+		EnemyIntentPlanner.MOVE_HAMSTRING_LUNGE:
+			return _hamstring_lunge_plan(actor, target, ability)
+		EnemyIntentPlanner.MOVE_SNATCH:
+			if can_snatch(actor) and intent_planner.in_reach(actor, target):
+				return {"action_id": String(ability.id), "aim_location": ""}
+	return {}
+
+
+func _hamstring_lunge_plan(actor: BattleActor, target: BattleActor, ability: CombatAction) -> Dictionary:
+	if not EnemyIntentPlanner.lunge_bites(target):
+		return {}
+	var location := StringName(EnemyIntentPlanner.LUNGE_LOCATION)
+	var bite := {"action_id": String(ability.id), "aim_location": String(location)}
+	if intent_planner.in_reach(actor, target):
+		return bite if _enemy_aim_open(actor, target, ability, location) else {}
+	var cell: Variant = intent_planner.lunge_cell(actor, target)
+	if not (cell is Vector2i) or not battlefield.has_method("elevation_at"):
+		return {}
+	var landing := cell as Vector2i
+	var handle := StringName("c:%d,%d,%d" % [landing.x, landing.y, int(battlefield.call("elevation_at", landing))])
+	var path := battlefield.path_query(actor, handle)
+	if not bool(path.get("allowed", false)):
+		return {}
+	# The party's walk-in rule (owner item 59 (a)): one order only when the banked charge covers
+	# the walk and the bite; otherwise the hound walks in and bites next turn. Read off its turn
+	# (a Sacred Clarity reveal), the charge it will hold is at least ready.
+	var leap_ct := _injured_move_ct(actor, int(path.get("ct_cost", rules.move_ct_cost)))
+	var bite_ct := rules.charge_cost_for(CalledShot.priced_action(ability, location))
+	if scheduler.has_method("charge_of"):
+		var banked := maxi(int(scheduler.call("charge_of", actor)), TurnScheduler.READY_AT)
+		if banked < leap_ct + bite_ct:
+			return {}
+	battlefield.probe_cell(actor, landing)
+	var open := (
+		bool(battlefield.target_query(actor, target, ability.target_profile).get("allowed", false))
+		and _enemy_aim_open(actor, target, ability, location)
+	)
+	battlefield.clear_probe(actor)
+	if not open:
+		return {}
+	bite["leap_to"] = String(handle)
+	bite["leap_cell"] = {"x": landing.x, "y": landing.y}
+	return bite
+
+
+## #606 Snatch: whether `enemy` may snatch now: it has not snatched this fight, holds nothing, and
+## the party carries something it could take.
+func can_snatch(enemy: BattleActor) -> bool:
+	if enemy == null or _snatched.has(enemy.combat_id) or _held_loot.has(enemy.combat_id):
+		return false
+	return not CombatLoot.most_valuable(_game_state()).is_empty()
+
+
+## #606: whether `enemy` is carrying a stolen item (the planner's flee rule reads this).
+func holds_loot(enemy: BattleActor) -> bool:
+	return enemy != null and _held_loot.has(enemy.combat_id)
+
+
+## #606: the item `enemy` holds, `{item_id, name, from_id}`, or `{}`.
+func held_loot(enemy: BattleActor) -> Dictionary:
+	return (_held_loot.get(enemy.combat_id, {}) as Dictionary).duplicate() if enemy != null else {}
+
+
+## #606: stolen items whose holder fell, `{item_id, quantity}` rows; Battle adds them to a won
+## fight's spoils.
+func recovered_spoils() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for row: Dictionary in _recovered_loot:
+		rows.append(row.duplicate())
+	return rows
+
+
+func _escape_distance() -> int:
+	return rules.enemy_escape_distance if rules != null else 0
+
+
+## Steps from `actor` to the nearest living party member on the board; -1 when either side has no
+## cell (zone fights have no distance, so nothing escapes there).
+func _clear_of_party(actor: BattleActor) -> int:
+	var from: Variant = _actor_cell(actor)
+	if not (from is Vector2i):
+		return -1
+	var nearest := -1
+	for ally: BattleActor in allies:
+		if not ally.is_alive():
+			continue
+		var at: Variant = _actor_cell(ally)
+		if not (at is Vector2i):
+			continue
+		var steps := GridMetric.distance(from as Vector2i, at as Vector2i)
+		if nearest < 0 or steps < nearest:
+			nearest = steps
+	return nearest
+
+
+## #606 Snatch, on a landed hit: one unit of the party's most valuable food, medicine or material
+## leaves the packs now and is held by the thief. Saving is refused while a fight is open
+## (`SaveGame.save_block_reason`), so quitting mid-fight reloads a save that still has the item.
+func _snatch(actor: BattleActor, target: BattleActor, damage: int) -> Dictionary:
+	_snatched[actor.combat_id] = true
+	var game_state := _game_state()
+	var pick := CombatLoot.most_valuable(game_state)
+	if pick.is_empty() or not CombatLoot.take(game_state, str(pick["item_id"])):
+		return {"snatched": false}
+	_held_loot[actor.combat_id] = {
+		"item_id": str(pick["item_id"]), "name": str(pick["name"]), "from_id": String(target.combat_id),
+	}
+	intent_planner.invalidate()
+	# DRAFT (owner review, 2026-12-21 "grim and specific").
+	return {
+		"snatched": true, "item_id": str(pick["item_id"]), "item_name": str(pick["name"]),
+		"message": "%s rips %s from %s's pack and bolts: %d damage." % [
+			actor.display_name, str(pick["name"]), target.display_name, damage,
+		],
+	}
+
+
+## #606: a thief that got clear leaves the fight with what it took. Not a defeat: no corpse, no
+## kill XP, and the rest of the fight goes on.
+func _escape_with_loot(actor: BattleActor) -> void:
+	var held: Dictionary = _held_loot.get(actor.combat_id, {})
+	_held_loot.erase(actor.combat_id)
+	# DRAFT (owner review, 2026-12-21).
+	withdraw_from_fight(actor, &"escaped", {
+		"item_id": str(held.get("item_id", "")), "item_name": str(held.get("name", "")),
+		"message": "%s slips away into the dark with your %s." % [actor.display_name, str(held.get("name", "loot"))],
+	})
+
+
+## An enemy leaves a running fight on its own feet (#606's escaped thief; #612's surrender may use
+## it too). The event goes out first, while the snapshot still shows it, so Battle can take its
+## body off the field; then `release()` seats it out of the board and the turn order. A withdrawn
+## enemy is not defeated: it pays no kill XP, and the fight is won when no living enemy is left.
+func withdraw_from_fight(actor: BattleActor, reason: StringName, payload: Dictionary = {}) -> Dictionary:
+	if actor == null or not enemies.has(actor):
+		return _blocked(&"unknown_target", "Only an enemy in this fight can leave it.", {})
+	var data := payload.duplicate(true)
+	data["reason"] = String(reason)
+	_emit_event(&"combatant_withdrew", actor, null, data)
+	_locked_intents.erase(actor.combat_id)
+	var released := release(actor.combat_id)
+	intent_planner.invalidate()
+	return released
+
+
+## #606: a thief that falls drops what it held; the fight's spoils give it back on a win. Runs
+## after every event, so a death from any source (a strike, a burn, a hazard) is caught.
+func _settle_held_loot() -> void:
+	if _held_loot.is_empty():
+		return
+	for holder_id: Variant in _held_loot.keys():
+		var holder := _actor_by_id(String(holder_id))
+		if holder != null and holder.is_alive():
+			continue
+		var held: Dictionary = _held_loot[holder_id]
+		_held_loot.erase(holder_id)
+		_recovered_loot.append({"item_id": str(held["item_id"]), "quantity": 1})
+		# DRAFT (owner review, 2026-12-21).
+		_emit_event(&"loot_dropped", holder, null, {
+			"item_id": str(held["item_id"]), "item_name": str(held["name"]),
+			"message": "%s falls. Your %s lies in the dirt beside it." % [
+				holder.display_name if holder != null else "The thief", str(held["name"]),
+			],
+		})
 
 
 ## Steps between two combatants on cells; -1 when either has no cell.
@@ -2394,6 +2640,15 @@ func plan_enemy_turn(actor: BattleActor) -> Dictionary:
 	)
 	if not strikes_now or target == null:
 		return plan
+	# #606: the archetype's special move, when its conditions hold on this board.
+	var special := _enemy_special_plan(actor, target)
+	if not special.is_empty():
+		plan.merge(special, true)
+		return plan
+	if not intent_planner.in_reach(actor, target):
+		# Planned as a lunge the bite cannot aim from the landing step: the hound walks in.
+		plan["kind"] = EnemyIntentPlanner.ADVANCE
+		return plan
 	var locked_aim := StringName(str(locked.get("aim_location", "")))
 	var held := str(locked.get("target_id", "")) == String(target.combat_id) and str(locked.get("kind", "")) == kind
 	if held and (locked_aim.is_empty() or _enemy_aim_open(actor, target, enemy_action, locked_aim)):
@@ -2524,10 +2779,19 @@ func shown_intent(enemy: BattleActor) -> Dictionary:
 	if not strikes_now:
 		return shown
 	var action := action_by_id(StringName(str(shown["action_id"])))
+	if action != null and action.id != &"enemy-strike":
+		# #606: a special move keeps the strike icon; the read names it.
+		shown["move_name"] = action.display_name
 	var options := {}
 	if not str(shown["aim_location"]).is_empty():
 		options["aim_location"] = str(shown["aim_location"])
+	var leap_cell: Dictionary = shown.get("leap_cell", {})
+	if not leap_cell.is_empty():
+		# A lunge's odds are the bite's, from the step it lands on.
+		battlefield.probe_cell(enemy, Vector2i(int(leap_cell["x"]), int(leap_cell["y"])))
 	var context := forecast_context(enemy, target, action, options)
+	if not leap_cell.is_empty():
+		battlefield.clear_probe(enemy)
 	if context.is_empty():
 		return shown
 	var breakdown := Resolution.accuracy_breakdown(context)
@@ -3999,12 +4263,43 @@ func _resolve_attack(
 	}
 
 
+## #606 (owner 2026-12-21, "grim and specific"): the log lines of the enemy special moves, short and
+## bleak, naming the body part. DRAFT until the owner approves the wording. "" for any other action.
+func _grim_attack_message(
+	actor: BattleActor, target: BattleActor, action: CombatAction, resolution: Dictionary, damage: int
+) -> String:
+	var missed := (
+		int(resolution.get("hit_roll", 0)) > 0 and not bool(resolution.get("hit", true))
+		and not bool(resolution.get("fizzled", false))
+	)
+	var critical := bool(resolution.get("critical", false))
+	match EnemyIntentPlanner.move_of(action):
+		EnemyIntentPlanner.MOVE_HAMSTRING_LUNGE:
+			if missed:
+				return "%s lunges for %s's leg and snaps on air." % [actor.display_name, target.display_name]
+			if critical:
+				return "%s lunges and tears %s's leg open: critical, %d damage." % [
+					actor.display_name, target.display_name, damage,
+				]
+			return "%s lunges and tears into %s's leg: %d damage." % [actor.display_name, target.display_name, damage]
+		EnemyIntentPlanner.MOVE_SNATCH:
+			if missed:
+				return "%s grabs at %s's pack and comes away empty." % [actor.display_name, target.display_name]
+			return "%s claws at %s and finds nothing worth taking: %d damage." % [
+				actor.display_name, target.display_name, damage,
+			]
+	return ""
+
+
 ## The log line for a committed attack. Owner 2026-11-02 (item 33): a rolled miss reads as a
 ## dodge and a critical says so; every other line is the historical wording.
 func _attack_message(
 	actor: BattleActor, target: BattleActor, action: CombatAction, resolution: Dictionary, damage: int
 ) -> String:
 	var rolled := int(resolution.get("hit_roll", 0)) > 0
+	var grim := _grim_attack_message(actor, target, action, resolution, damage)
+	if not grim.is_empty():
+		return grim
 	if rolled and not bool(resolution.get("hit", true)) and not bool(resolution.get("fizzled", false)):
 		return "%s uses %s; %s dodges." % [actor.display_name, action.display_name, target.display_name]
 	if bool(resolution.get("critical", false)):
@@ -4853,6 +5148,7 @@ func _emit_event(
 			observer_resource.on_any_action(event.actor_id, action_id, event.target_id, observer_payload)
 	if resolving_window:
 		_resolving = false
+	_settle_held_loot()
 
 
 ## A read-only deep copy of a resolved action's payload, built once per action and shared by

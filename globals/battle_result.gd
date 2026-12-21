@@ -11,6 +11,9 @@ var outcome_id: StringName = &""
 var message := ""
 var cause := ""
 var spoils: Array[Dictionary] = []
+## #606: items a thief stole this fight and dropped when it fell, `{item_id, quantity}` rows.
+## Already inside `spoils`; kept apart so a route that rerolls the spoils can add them back.
+var recovered_items: Array[Dictionary] = []
 ## #285: XP earned by this victory, and {member_id: new_level} for anyone it
 ## levelled. Both stay zero/empty on a defeat, a retreat, and on re-entering a
 ## fight the party has already resolved.

@@ -25,3 +25,9 @@ enemy_call_radius_scale = 2.0
 enemy_guard_ally_radius = 6
 enemy_threat_distance = 2
 enemy_isolation_distance = 2
+enemy_abilities = {
+"gnaal-breach-hound": "gnaal-hamstring-lunge",
+"gnaal-rift-scavenger": "gnaal-snatch"
+}
+enemy_lunge_reach = 2
+enemy_escape_distance = 8

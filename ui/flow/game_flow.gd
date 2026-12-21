@@ -520,6 +520,8 @@ func _on_journey_battle_ended(result: BattleResult) -> void:
 		result.spoils = SpoilsTable.roll(
 			StringName(slot["encounter_id"]), travel_plan.rng_seed, slot_index
 		)
+		# #606: what a fallen thief dropped is the party's own, whatever the route rolled.
+		result.spoils.append_array(result.recovered_items)
 		slot["spoils_granted"] = true
 	travel_plan.state = TravelPlan.State.EN_ROUTE
 	_persist_travel_plan()

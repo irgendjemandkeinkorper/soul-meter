@@ -63,6 +63,19 @@ extends Resource
 ## The threat score's "isolated": no other living party member within this many cells.
 @export var enemy_isolation_distance: int = 2
 
+## #606 (Roadmap P3.4), owner rulings 2026-12-21 — all PROVISIONAL. Each archetype's one special
+## move: archetype id -> the enemy-only action id it uses instead of the plain strike when the
+## move's own conditions hold (`EnemyIntentPlanner.ability_of`). The action's
+## `effect_payload.enemy_move` names the handler (`hamstring_lunge`, `snatch`); an archetype with
+## no row only strikes. (Not `effect_id`: an aimed attack must have none, `CalledShot.query`.)
+@export var enemy_abilities: Dictionary = {}
+## Hamstring lunge: the farthest a lunging enemy stands from its target and still leaps to an
+## open step beside it and bites, in one order (steps of the grid in play: hexes, or squares).
+@export var enemy_lunge_reach: int = 2
+## Snatch and run: an enemy holding a stolen item that starts its turn at least this many steps
+## from every living party member leaves the fight with it.
+@export var enemy_escape_distance: int = 8
+
 
 func action_points_for(actor: BattleActor) -> int:
 	var divisor := maxi(1, attribute_points_per_ap)
