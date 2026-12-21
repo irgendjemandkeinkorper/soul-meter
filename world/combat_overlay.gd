@@ -120,6 +120,15 @@ const SpellCastScript := preload("res://ui/hud/spell_cast_effect.gd")
 const CombatMotionScript := preload("res://ui/hud/combat_motion.gd")
 const CombatPosesScript := preload("res://world/combat_poses.gd")
 const ClassFlourishScript := preload("res://ui/hud/class_flourish.gd")
+## #605 SR5: the coarse intent glyph every living enemy shows (#630's six, 24 px, parchment).
+const INTENT_ICONS := {
+	"strike": preload("res://assets/icons/png/24/intents/strike.png"),
+	"hold": preload("res://assets/icons/png/24/intents/hold.png"),
+	"flank": preload("res://assets/icons/png/24/intents/flank.png"),
+	"guard-ally": preload("res://assets/icons/png/24/intents/guard-ally.png"),
+	"call": preload("res://assets/icons/png/24/intents/call.png"),
+	"flee": preload("res://assets/icons/png/24/intents/flee.png"),
+}
 ## Casts and flourishes on the field draw at this scale: bodies stand ~112 px tall at zoom 1
 ## (UnitArt), and a look sized for the HUD stage read as a speck beside them (2026-11-02).
 const FIELD_EFFECT_SCALE := 2.0
@@ -1247,6 +1256,7 @@ func _draw() -> void:
 	_draw_reach_ring()
 	# #281 G2: everything attached to a combatant is drawn at its body, so it travels with a
 	# move slide or lunge instead of waiting at the destination cell.
+	var intents: Array[Array] = []
 	for id: StringName in _actors:
 		var actor: Dictionary = _actors[id]
 		var cell: Variant = _actor_cell(actor)
@@ -1262,6 +1272,11 @@ func _draw() -> void:
 		_draw_hp(anchor, shown, ghost, maxi(1, int(actor.get("max_hp", int(actor.get("hp", 1))))))
 		if int(actor.get("hp", 0)) > 0:
 			_draw_facing(anchor, cell, str(actor.get("facing", "")))
+			if not str(actor.get("intent_kind", "")).is_empty():
+				intents.append([anchor, str(actor["intent_kind"])])
+	# #605: every intent glyph after every bar, so a neighbour's bar never cuts one.
+	for intent: Array in intents:
+		_draw_intent(intent[0], intent[1])
 	for id: StringName in [_active_id, _preview_id if not _preview_id.is_empty() else _target_id]:
 		if not _actors.has(id):
 			continue
@@ -1336,6 +1351,19 @@ func _draw_hp(anchor: Vector2, shown: float, ghost: float, max_hp: int) -> void:
 	var origin := bar.position + Vector2(bar.size.x + DS.SPACE_2, bar.size.y + 4)
 	draw_string_outline(NUMERIC_FONT, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, DS.STONE_0)
 	draw_string(NUMERIC_FONT, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DS.PARCHMENT)
+
+
+## #605 SR5: the enemy's coarse intent, left of its HP bar on a dark disc so the
+## parchment glyph reads on any ground. Nothing for allies (their rows carry no kind).
+func _draw_intent(anchor: Vector2, kind: String) -> void:
+	var icon: Texture2D = INTENT_ICONS.get(kind)
+	if icon == null:
+		return
+	# Left of the bar, level with it (the HP number takes the right): above the bar it would land
+	# on the neighbour's bar, as the HP number's note says.
+	var center := anchor + Vector2(-18 - DS.SPACE_1 - 13, -38 + 2.5)
+	draw_circle(center, 13.0, Color(DS.STONE_0, 0.78))
+	draw_texture(icon, center - Vector2(12, 12))
 
 
 ## #281 G7: the chevron points along the grid neighbour the facing names, at the cell's rim.

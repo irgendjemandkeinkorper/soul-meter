@@ -313,6 +313,7 @@ func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 	session_active = true
 	_ambient_session = true
 	_session_field = field
+	controller.call_alerter = _call_neighbours
 	_session_hostiles.clear()
 	_resolved_groups.clear()
 	_clear_group_context_actions()
@@ -495,6 +496,33 @@ func _propagate_session_alerts() -> void:
 	if not session_active or not _ambient_session or _session_field == null:
 		return
 	_session_field.propagate_alerts()
+
+
+## #605 call (owner 2026-12-15): the idle hostiles within the call radius of `enemy`'s body,
+## `CombatRules.enemy_call_radius_scale` times its chain radius. A dry run counts those that
+## would answer; otherwise each is asked through the chain alert's own `request_alert()`, so
+## admission (and invariant A1) runs exactly as a spreading alert's does.
+func _call_neighbours(enemy: BattleActor, dry_run: bool) -> int:
+	if not session_active or not _ambient_session or _session_field == null or controller == null:
+		return 0
+	var caller: Hostile = _session_hostiles.get(enemy.combat_id)
+	if caller == null or not is_instance_valid(caller):
+		return 0
+	var radius := caller.chain_radius * (controller.rules.enemy_call_radius_scale if controller.rules != null else 0.0)
+	var answering: Array[Hostile] = []
+	for hostile: Hostile in _session_field.hostiles():
+		# Distance first: `can_alert()` builds a hostile's battle actor on first ask.
+		if hostile != caller and hostile.state == Hostile.State.IDLE \
+				and caller.global_position.distance_to(hostile.global_position) <= radius \
+				and hostile.can_alert():
+			answering.append(hostile)
+	if dry_run:
+		return answering.size()
+	var called := 0
+	for hostile: Hostile in answering:
+		if hostile.request_alert():
+			called += 1
+	return called
 
 
 func _on_field_hostile_alerted(hostile: Hostile) -> void:
