@@ -62,6 +62,7 @@ The 2026-10-22 rulings are in §5. Two items block agent work as of 2026-12-11 (
 
 ## 5. Answered (log, newest first)
 
+- 2026-12-13 — ~~84. Phase 3 waits for Phase 2 acceptance~~ — answered in session with the recommendation, `Lift it, except Soul slices`. The 2026-11-08 planning answer held P3.2 onward until Phase 2 acceptance, which cannot come before Gate T-6 (item 78 holds #691). Enemy work now proceeds: #604 (retire the AP scheduler), #605 (the planner), #606, #607, #609–#611 and #613. Still behind Phase 2 acceptance: #608 (balance bands) and #612 (surrender writes Agreement Soul). Every number stays PROVISIONAL.
 - 2026-12-11 — Answered in session, three questions:
   - ~~83. T-6 tile evidence after item 74 (a)~~ — `a`. The run-of-show asks each tester once, during the Dorthkor Road field fight, **"Please cast a spell at an enemy."**, if they have not cast one yet. The packet's tile line says the same. One cast does not guarantee a charge: the #652 rerun's four Kindle casts gave two hits and one charge. The question's wording is the agent's draft (item 81 applies).
   - ~~#639's hold (item 43)~~ — lifted (`yes lift the hold`). Guard's 25% rule is built as item 43 ruled.
