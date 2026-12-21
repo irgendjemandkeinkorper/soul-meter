@@ -181,7 +181,7 @@ func _choice_for(response: DialogueResponse, locked: bool, reasons: PackedString
 	var tag := _tag_value(response.tags, "tag")
 	if tag.is_empty() and not skill.is_empty():
 		tag = DialogueChoiceInfo.skill_label(skill)
-	var chance := -1 if (locked or skill.is_empty()) else DialogueChoiceInfo.odds(skill)
+	var chance := DialogueChoiceInfo.shown_odds(dialogue_resource, response, locked)
 	var choice: SMDialogueChoice = DialogueChoiceScript.new()
 	choice.setup(
 		response.text,

@@ -146,6 +146,31 @@ func test_a_check_shows_the_chance_it_rolls() -> void:
 		roundi(SkillCheck.preview("undertone"))
 	)
 	assert_str(DialogueChoiceInfo.skill_label("undertone")).is_equal("Undertone")
+	assert_bool(DialogueChoiceInfo.check_concealed(council, response)).is_false()
+	assert_int(DialogueChoiceInfo.shown_odds(council, response, false)).is_equal(
+		DialogueChoiceInfo.odds("undertone")
+	)
+	assert_int(DialogueChoiceInfo.shown_odds(council, response, true)).is_equal(-1)
+
+
+## #713, owner 2026-12-21: a concealed check keeps its skill and shows no chance.
+func test_a_concealed_check_shows_no_chance() -> void:
+	var measure := load(RoarReadings.DIALOGUE_PATH) as DialogueResource
+	for title: String in ["cairn_record", "ford_register", "mere_reading"]:
+		var line: DialogueLine = await DialogueManager.get_next_dialogue_line(measure, title)
+		while line != null and line.responses.is_empty():
+			line = await DialogueManager.get_next_dialogue_line(measure, line.next_id)
+		assert_object(line).is_not_null()
+		var checks := 0
+		for response: DialogueResponse in line.responses:
+			if DialogueChoiceInfo.check_skill(measure, response).is_empty():
+				continue
+			checks += 1
+			assert_bool(DialogueChoiceInfo.check_concealed(measure, response)).is_true()
+			assert_int(DialogueChoiceInfo.shown_odds(measure, response, false)).override_failure_message(
+				"%s shows a chance on %s" % [title, response.text]
+			).is_equal(-1)
+		assert_int(checks).override_failure_message("%s offers no check" % title).is_greater(0)
 
 
 func test_runtime_ids_resolve_to_compiled_line_keys() -> void:

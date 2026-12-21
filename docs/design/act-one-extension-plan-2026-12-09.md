@@ -220,3 +220,53 @@ N3 → N1. If the measured gap is smaller, cut from the end of that list.
 
 Related, already on the owner list: item 78 (the T-6 tester path ends Chapter One husked under
 item 75). More route fights mean more casting, so N1 and N4 make item 78 likelier.
+
+### Answered 2026-12-19 (owner item 79: "all yes")
+
+All six questions above were answered with their recommendations: the spine and build order are
+approved; the recap moves to the end of the Roar for the extended chapter, and Gate T-6 stays on
+today's build; the Third Bloodbellows' column is staged on the Long Verge; the Contract Party and
+Wound-First benches have unnamed speakers; the Restoration's offer is held for Act II; the session
+clock comes first.
+
+### Answered 2026-12-21 (Act I rulings, owner)
+
+- **N1 The Column:** pull levers, then decide. Each of the five Verge people (the sergeant, the
+  paymaster, the recruit, the old soldier and the cairn-warden) gives one lever. The levers the
+  player gathers decide which of the three outcomes they can push for.
+- **N2 The Wound-Watch:** if the column came to Dom, the third calling is the recruit met on the
+  Verge. One try per calling. A soldier who fails walks into the dark; their cleaned armour is found
+  the next morning, and the loss count shows it.
+- **N3 The Petition, extra levers** (all three):
+  - lie about what you hold (a Deceit check; if caught, that bench turns);
+  - pay the Contract bench (gold);
+  - lean on a bench-holder (Bellow; the others remember you as a bully).
+
+  The petition still always passes.
+- **N3 echoes:** a lie or bribe that worked surfaces later. Coiljaw or Gaath learns of it in the
+  Deep Trial and says so, and one dialogue option there changes.
+- **N4 The Measure carried out:** a failed reading check hands the player a wrong number, and they
+  are not told. Gaath's ruling later exposes it in front of everyone. Each reading is recorded as
+  held, held-wrong or not held.
+- **Voice for new Act I lines:** terse and bleak. Plainspoken soldiers and clerks, short sentences,
+  little hope, no jokes. Claude drafts; the owner reviews. Every new line is PROVISIONAL/DRAFT until
+  then.
+
+- **N4 follow-ups, asked on PR #729** (owner, in session, multiple choice; every answer was the
+  recommendation):
+  1. A concealed check hides its odds. The choice shows its skill chip ("[WAYFINDING]") and no
+     percentage; every other check is unchanged.
+  2. Being exposed by Gaath costs one step of Trial Council standing, once per exposure, through
+     the Reputation ledger. The codebase defines no standing "step", so the step is −5,
+     PROVISIONAL.
+  3. The Hollowmere reading waits for nothing until set-piece 3 is designed. The hook
+     (`RoarReadings.set_piece_3_encounter`) stays, unset.
+  4. Mender Ivo Threnlow keeps the Kesselford ford register.
+
+**Built in #713 (N4):** set-piece 3 has no encounter yet (roadmap Phase 5 names only a PROVISIONAL
+working title). N4 builds the bridge (`RoarReadings.set_piece_3_encounter`, empty until an
+encounter is authored) and leaves the encounter itself to the owner.
+
+**Claude's default, not asked:** while the Hollowmere reading is open it borrows Mender Corrin
+Vell's conversation, except while his own quest, The Instrument Stake, is under way; then the
+quest keeps him and the reading waits.

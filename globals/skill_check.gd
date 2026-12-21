@@ -183,6 +183,17 @@ func resolve(
 	return result
 
 
+## A committed check whose result the player is not told (#713: the Roar's readings, where a
+## failure hands over a wrong number in silence). It rolls exactly as resolve() does and joins the
+## FR-205 log, so the check itself is never hidden, but its entry is marked `concealed` and the
+## log's readers show neither the roll nor the result.
+func resolve_concealed(skill_name: String, scene_id: String = "") -> Dictionary:
+	var result := resolve(skill_name, null, 0.0, scene_id)
+	if not _check_log.is_empty():
+		_check_log.back()["concealed"] = true
+	return result
+
+
 ## FR-205: most-recent-last list of committed checks (see _check_log above).
 func recent_checks() -> Array[Dictionary]:
 	return _check_log.duplicate(true)

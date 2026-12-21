@@ -79,6 +79,37 @@ func test_rows_show_effects_odds_and_only_earnable_locks() -> void:
 	balloon.free()
 
 
+## #713, owner 2026-12-21: a concealed check shows its skill and hides its odds; an open check
+## of the same skill still shows them.
+func test_a_concealed_check_shows_its_skill_and_no_chance() -> void:
+	var balloon := await _open("""~ start
+Nemo: Read it.
+- "Read it openly."
+	do SkillCheck.resolve("wayfinding", "u1-open")
+	Nemo: Open.
+	=> END
+- "Read it unseen."
+	do SkillCheck.resolve_concealed("wayfinding", "u1-concealed")
+	Nemo: Unseen.
+	=> END
+""")
+	var rows := _rows(balloon)
+	assert_int(rows.size()).is_equal(2)
+	var open_row: SMDialogueChoice = rows[0]
+	var concealed_row: SMDialogueChoice = rows[1]
+
+	assert_str(_label(open_row, "Tag")).is_equal("[WAYFINDING]")
+	assert_str(_label(open_row, "Odds")).is_equal("%d%%" % roundi(SkillCheck.preview("wayfinding")))
+
+	assert_str(_label(concealed_row, "Tag")).is_equal("[WAYFINDING]")
+	assert_int(concealed_row.odds).is_equal(-1)
+	assert_str(_label(concealed_row, "Odds")).is_empty()
+	assert_bool(_all_text(concealed_row).contains("%")).override_failure_message(
+		"the concealed check printed a chance: %s" % _all_text(concealed_row)
+	).is_false()
+	balloon.free()
+
+
 func test_the_promise_follows_focus() -> void:
 	var balloon := await _open(DIALOGUE)
 	var rows := _rows(balloon)

@@ -623,6 +623,8 @@ func _open_the_act_one_hook() -> void:
 	QuestRegistry.offer(QuestRegistry.UNANSWERED_ROAR)
 	GameState.set_flag("chapter_roar_measured", true)
 	QuestRegistry.UNANSWERED_ROAR.update()
+	# #713: the ruling also waits on Gaath's read-back of the readings (none held here).
+	assert_bool(QuestRegistry.carry_roar_measure()).is_true()
 
 
 ## The hook is the deliverable, not the ruling. Whichever way the player decides
@@ -716,6 +718,236 @@ func test_themka_gaath_only_routes_to_the_closer_while_it_is_live() -> void:
 	assert_str(str(after["source"])).override_failure_message(
 		"Gaath never gave his own dialogue back after the hook resolved"
 	).is_equal(COUNCIL_ELDER_DIALOGUE_PATH)
+
+
+## #713 acceptance (Act I extension N4, "The Measure carried out"). The measure is carried Dom →
+## Long Verge → Kesselford → Dom → Dorthkor Road → Hollowmere and back over the region map; every
+## leg is won or bypassed; every reading is taken in its own scene; Gaath's ruling reads the
+## readings held to the benches and exposes the wrong one; and the extended chapter's recap opens
+## after the Roar, not after the Broken Muster.
+const N4_LEGS: Array[Array] = [
+	[&"dom", &"long_verge"],
+	[&"long_verge", &"kesselford"],
+	[&"kesselford", &"dom"],
+	[&"dom", &"dorthkor_road"],
+	[&"dorthkor_road", &"hollowmere"],
+	[&"hollowmere", &"dorthkor_road"],
+	[&"dorthkor_road", &"dom"],
+]
+## The leg whose first ambush is fought (its route always schedules one); every other is bypassed.
+const N4_FOUGHT_LEG := 3
+const N4_READING_CHOICES := {
+	&"long_verge": "walk it and count",
+	&"kesselford": "read the register",
+	&"hollowmere": "read the needle",
+}
+
+
+func test_the_measure_is_carried_out_and_gaath_exposes_the_wrong_reading() -> void:
+	_reset_fixture()
+	var clock_before: Dictionary = WorldClock.to_dict()
+	SaveGame._apply_runtime_feature_flags()
+	assert_bool(ChapterOneProgress.extended_chapter()).is_true()
+	_select_companions()
+	GameState.set_flag("chapter_dorthkor_commissioned", true)
+	GameState.set_flag("tutorial_road_open", false)
+	GameState.set_flag("chapter_one_resolution", "hold-both")
+	assert_bool(ChapterOneProgress.awaiting_recap()).override_failure_message(
+		"the extended chapter opened its recap at the Broken Muster"
+	).is_false()
+
+	# Gaath gives the Roar and takes Dom's measure, as built.
+	var gaath: Dictionary = QuestRegistry.dialogue_route_for_actor(
+		"themka-gaath", COUNCIL_ELDER_DIALOGUE_PATH, "start"
+	)
+	assert_str(str(gaath["source"])).is_equal(UNANSWERED_ROAR_DIALOGUE_PATH)
+	var roar := gaath["resource"] as DialogueResource
+	await _choose_response(roar, "start", "What is the Council not saying out loud?")
+	assert_bool(QuestRegistry.is_active(QuestRegistry.UNANSWERED_ROAR)).is_true()
+	await _choose_response(roar, "start", "I'll count it the slow way.")
+	assert_bool(GameState.flag_is_true("chapter_roar_measured")).is_true()
+	assert_str(QuestRegistry.objective_for(QuestRegistry.UNANSWERED_ROAR)).contains(
+		"the Long Verge cairns"
+	)
+	await _assert_dom_roads_open_for_the_measure()
+
+	# The ambush field, as test_travel_flow.gd seats its journey fights.
+	var field := (load(WILDS_ROOM_SCENE) as PackedScene).instantiate() as Node2D
+	add_child(field)
+	var party_before: Array[PartyMember] = GameState.party.duplicate()
+	var outcomes: Array[String] = []
+	# Long Verge wrong, Kesselford and Hollowmere right.
+	var readings := {&"long_verge": false, &"kesselford": true, &"hollowmere": true}
+	for leg_index: int in N4_LEGS.size():
+		var leg: Array = N4_LEGS[leg_index]
+		outcomes.append_array(await _walk_leg(leg[0], leg[1], leg_index == N4_FOUGHT_LEG))
+		var arrived_at: StringName = leg[1]
+		if readings.has(arrived_at) and not RoarReadings.is_held(arrived_at):
+			await _take_reading(arrived_at, bool(readings[arrived_at]))
+	field.queue_free()
+	GameState.party = party_before
+	assert_array(outcomes).contains(["won"])
+	assert_int(outcomes.size()).override_failure_message(
+		"the seven legs met %d ambush prompts; the plan budgets 2-9" % outcomes.size()
+	).is_between(2, 9)
+	for site: StringName in RoarReadings.SITES:
+		assert_bool(RoarReadings.is_held(site)).override_failure_message(
+			"%s was never recorded" % site
+		).is_true()
+	assert_str(RoarReadings.state(&"long_verge")).is_equal(RoarReadings.HELD_WRONG)
+
+	# Back in Dom: Gaath reads the readings held to the benches and exposes the wrong one.
+	var council_events_before := Reputation.events_for(FactionIds.TRIAL_COUNCIL).size()
+	var council_before := Reputation.standing(FactionIds.TRIAL_COUNCIL)
+	var read_back := PackedStringArray()
+	var line := await _line_with_responses(roar, "start")
+	var carried: DialogueResponse = null
+	for response: DialogueResponse in line.responses:
+		if response.is_allowed and response.text.contains("what I set beside it"):
+			carried = response
+	assert_object(carried).is_not_null()
+	line = await DialogueManager.get_next_dialogue_line(roar, carried.next_id)
+	while line != null and line.responses.is_empty() and read_back.size() < 40:
+		read_back.append(line.text)
+		line = await DialogueManager.get_next_dialogue_line(roar, line.next_id)
+	var spoken := "\n".join(read_back)
+	assert_str(spoken).contains("The Long Verge. Two fresh bands since the thaw.")
+	assert_str(spoken).contains("Kesselford. Nine safe hours a day.")
+	assert_str(spoken).contains("Hollowmere. Fifty-five on the needle.")
+	assert_str(spoken).contains("The water remembered the wrong sky again.")
+	assert_str(spoken).contains("Five bands, not two. You stood here with a kinder number than the road gave.")
+	assert_str(String(RoarReadings.exposed())).is_equal("long_verge")
+	# Owner, 2026-12-21: the exposure costs one step of Trial Council standing, once.
+	assert_int(Reputation.events_for(FactionIds.TRIAL_COUNCIL).size()).is_equal(council_events_before + 1)
+	assert_float(Reputation.standing(FactionIds.TRIAL_COUNCIL)).is_equal_approx(
+		council_before + RoarReadings.EXPOSURE_STANDING_DELTA, 0.001
+	)
+
+	await _choose_response(roar, "start", "The number is yours alone.")
+	assert_str(str(GameState.get_flag("chapter_roar_resolution"))).is_equal("seal-the-measure")
+	assert_bool(ChapterOneProgress.awaiting_recap()).override_failure_message(
+		"the recap did not wait for the Roar's end"
+	).is_true()
+	GameFlow._on_chapter_complete_entered()
+	await get_tree().process_frame
+	assert_bool(UIManager.is_open()).is_true()
+	var recap: Control = UIManager._stack.back()
+	assert_str(recap.scene_file_path).is_equal("res://ui/screens/chapter_complete.tscn")
+	GameFlow._on_chapter_complete_exited()
+	WorldClock.from_dict(clock_before)
+
+
+## Dom's Moor and Ford roads open on the measure, with the field commission and free roam unset.
+func _assert_dom_roads_open_for_the_measure() -> void:
+	var runner := scene_runner(GameFlow.TOWN_SCENE)
+	await runner.simulate_frames(2)
+	for exit_name: String in ["MoorRoad", "FordRoad"]:
+		var exit_node: TravelExit = runner.find_child(exit_name, true, false)
+		assert_object(exit_node).is_not_null()
+		assert_bool(exit_node._is_unlocked()).override_failure_message(
+			"%s stays locked while the measure is out" % exit_name
+		).is_true()
+
+
+## One region-map leg, start to arrival. Each ambush prompt is bypassed, except the first on a
+## fought leg, which is won. The avoidance stream is seeded so the outcome is the one asked for.
+func _walk_leg(origin: StringName, destination: StringName, fight: bool) -> Array[String]:
+	var outcomes: Array[String] = []
+	assert_bool(GameFlow.start_journey(origin, destination)).override_failure_message(
+		"no route %s -> %s" % [origin, destination]
+	).is_true()
+	var route := WorldMapRegistry.route_between(origin, destination)
+	var protagonist := GameState.protagonist()
+	protagonist.skill_tiers["wayfinding"] = "untrained"
+	protagonist.skill_percentages["wayfinding"] = 95.0
+	var chance := EncounterDirector.avoidance_chance(route, GameState.party)
+	assert_float(chance).is_greater(0.0)
+	GameFlow.travel_plan.rng_seed = _avoidance_seed(
+		chance, GameFlow.travel_plan.encounter_schedule.size(), fight
+	)
+	for _step: int in 64:
+		var result: Dictionary = GameFlow.advance_journey(99)
+		var event := str(result.get("event", ""))
+		if event == "arrived":
+			return outcomes
+		if event != "encounter_prompt":
+			continue
+		var resolved: Dictionary = GameFlow.resolve_encounter_prompt(true)
+		match str(resolved.get("event", "")):
+			"avoided":
+				outcomes.append("bypassed")
+			"battle_started":
+				Battle.controller.force_finish(CombatController.ResultState.VICTORY, &"slain")
+				await get_tree().process_frame
+				assert_int(int(GameFlow.travel_plan.state)).is_equal(TravelPlan.State.EN_ROUTE)
+				outcomes.append("won")
+			_:
+				fail("leg %s -> %s: ambush %s could not be won or bypassed: %s" % [
+					origin, destination, result.get("encounter_id", ""), resolved
+				])
+				return outcomes
+	fail("leg %s -> %s never arrived" % [origin, destination])
+	return outcomes
+
+
+## A seed whose per-slot avoidance rolls pass every slot, except slot 0 when `fight` is set.
+func _avoidance_seed(chance: float, slots: int, fight: bool) -> int:
+	for candidate: int in range(1, 20000):
+		var fits := true
+		for slot: int in slots:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = candidate + slot
+			var avoided := rng.randf_range(0.0, 100.0) < chance
+			if avoided == (fight and slot == 0):
+				fits = false
+				break
+		if fits:
+			return candidate
+	fail("no avoidance seed for %d slots" % slots)
+	return 1
+
+
+## Talks to the NPC a reading borrows, takes its concealed check with the roll forced to pass or
+## fail, and says the one number the scene offers.
+func _take_reading(site: StringName, passes: bool) -> void:
+	var actor := str(RoarReadings.READING_ACTORS[site])
+	var route: Dictionary = QuestRegistry.dialogue_route_for_actor(actor, "res://dialogue/locations/long_verge.dialogue", "x")
+	assert_str(str(route["source"])).is_equal(RoarReadings.DIALOGUE_PATH)
+	var resource := route["resource"] as DialogueResource
+	var skill := str(RoarReadings.READING_SKILLS[site])
+	var protagonist := GameState.protagonist()
+	protagonist.skill_tiers[skill] = "untrained"
+	# A middling skill, so the forced roll can land either side of it.
+	protagonist.skill_percentages[skill] = 60.0
+	var effective := SkillCheck.preview(skill)
+	SkillCheck.random_number_generator.seed = _roll_seed(effective, passes)
+	var line := await _line_with_responses(resource, str(route["title"]))
+	var take: DialogueResponse = null
+	for response: DialogueResponse in line.responses:
+		if response.is_allowed and response.text.contains(str(N4_READING_CHOICES[site])):
+			take = response
+	assert_object(take).override_failure_message("%s offers no reading choice" % site).is_not_null()
+	var said: DialogueLine = await DialogueManager.get_next_dialogue_line(resource, take.next_id)
+	var offered: Array[DialogueResponse] = []
+	for response: DialogueResponse in said.responses:
+		if response.is_allowed:
+			offered.append(response)
+	assert_int(offered.size()).is_equal(1)
+	await DialogueManager.get_next_dialogue_line(resource, offered[0].next_id)
+	assert_str(RoarReadings.state(site)).is_equal(
+		RoarReadings.HELD if passes else RoarReadings.HELD_WRONG
+	)
+	assert_bool(bool(SkillCheck.recent_checks().back().get("concealed", false))).is_true()
+
+
+func _roll_seed(effective: float, passes: bool) -> int:
+	var probe := RandomNumberGenerator.new()
+	for candidate: int in range(1, 5000):
+		probe.seed = candidate
+		if (probe.randi_range(1, 100) <= effective) == passes:
+			return candidate
+	fail("no roll seed for %s at %s%%" % ["pass" if passes else "fail", effective])
+	return 1
 
 
 func _journey_response(

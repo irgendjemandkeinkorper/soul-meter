@@ -733,6 +733,40 @@ func chapter_two_hook_open() -> bool:
 	return GameState.flag_is_true("chapter_two_hook_open")
 
 
+## #713 (N4): the Roar's three readings, for dialogue, which calls only autoloads. The model and
+## its rules live in RoarReadings; these wrappers only take and give plain strings, which is what
+## a dialogue expression holds.
+func roar_reading_open(site: String) -> bool:
+	return RoarReadings.is_open(StringName(site))
+
+
+## HELD or HELD_WRONG or "". Dialogue reads it only to choose which number the player says; no
+## line ever names the state.
+func roar_reading_state(site: String) -> String:
+	return RoarReadings.state(StringName(site))
+
+
+func roar_readings_held_count() -> int:
+	return RoarReadings.held_count()
+
+
+func record_roar_reading(site: String, succeeded: bool) -> bool:
+	return RoarReadings.record(StringName(site), succeeded)
+
+
+## Gaath's read-back: carries the measure and exposes one wrong reading, if any.
+func carry_roar_measure() -> bool:
+	var carried := RoarReadings.carry()
+	if carried:
+		UNANSWERED_ROAR.update()
+	return carried
+
+
+## The site id of the wrong reading Gaath exposed, or "".
+func roar_reading_exposed() -> String:
+	return String(RoarReadings.exposed())
+
+
 func resolve_field_debt(reward_id: StringName) -> bool:
 	## Completes the tutorial commission exactly once, then records the selected
 	## faction consequences. Dialogue calls this single method so a double-click
@@ -1125,6 +1159,16 @@ func dialogue_route_for_actor(
 		):
 			return _resolved_dialogue_route(UNANSWERED_ROAR_DIALOGUE_PATH, "start")
 		return _resolved_dialogue_route(COUNCIL_ELDER_DIALOGUE_PATH, "start")
+	## #713: a Roar reading borrows its NPC the way the closer borrows Gaath, only while the
+	## reading is open. Hollowmere's Mender also gives The Instrument Stake: while that quest is
+	## under way it keeps him, so a reading never cuts across a quest the player is in.
+	var reading_site := RoarReadings.site_for_actor(actor_id)
+	if not reading_site.is_empty():
+		var own_quest: DomSideQuest = side_quest_for_giver(actor_id)
+		if own_quest == null or not is_active(own_quest):
+			return _resolved_dialogue_route(
+				RoarReadings.DIALOGUE_PATH, str(RoarReadings.READING_TITLES[reading_site])
+			)
 	## Generated roster prose remains the fallback for every townsfolk. The ten
 	## authored givers route through their quest resources at interaction time so
 	## generated data stays untouched and the quests cannot be orphaned by a stale

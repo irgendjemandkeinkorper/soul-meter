@@ -14,6 +14,13 @@
 # answered less. Nothing here names Maiiam, Rhea, or the Waning, and nothing here
 # offers a cause. If a later edit puts a name in Gaath's mouth, that edit has
 # moved Act II into Chapter One.
+#
+# #713 (Act I extension N4, "The Measure carried out"): the `carry_out`, `readings` and
+# `exposure` sections and the hub's read-back choice are DRAFT, the owner's to review; every
+# other line keeps its 2026-10-30 approval. After the measure, Gaath sends the player out to
+# three readings (dialogue/main/measure_carried.dialogue), then reads back what they hold to the
+# benches and exposes one wrong reading there. The ruling waits on that read-back
+# (`chapter_roar_carried`), which reads any reading never taken as "no count".
 
 ~ start
 Themka Gaath: You brought the road back to us. Sit a moment before you decide that was the hard part.
@@ -40,17 +47,19 @@ Themka Gaath: You brought the road back to us. Sit a moment before you decide th
 		do GameState.set_flag("chapter_roar_measured", true)
 		Themka Gaath: Well?
 		Themka Gaath: You walked all four and you are certain. Say the number.
-		=> hub
+		=> carry_out
 	else
 		do GameState.set_flag("chapter_roar_measured", true)
 		Themka Gaath: You have a number. You do not have a number you would sign.
 		Themka Gaath: I will take it. I would rather hold an honest doubt than a confident lie, and this city is running short of both kinds of honesty.
-		=> hub
+		=> carry_out
 - "I'll count it the slow way. Hammer by hammer." [if QuestRegistry.is_active(QuestRegistry.UNANSWERED_ROAR) and not GameState.get_flag("chapter_roar_measured") /]
 	do GameState.set_flag("chapter_roar_measured", true)
 	Themka Gaath: Days of it, then. Standing in four squares with your hands over your ears like a man learning to pray.
 	Themka Gaath: You came back with a count. That is more than the benches managed.
-	=> hub
+	=> carry_out
+- "Here is the number, and what I set beside it." [if QuestRegistry.is_active(QuestRegistry.UNANSWERED_ROAR) and GameState.get_flag("chapter_roar_measured") and not GameState.get_flag("chapter_roar_carried") /]
+	=> readings
 - "Say it plainly, where the Arms can hear." [#tag=KORD-RITE] [#consequence=Dom hears the shortfall out loud; the Lip Shrines fill.] [if QuestRegistry.is_active(QuestRegistry.UNANSWERED_ROAR) and QuestRegistry.flags_met(QuestRegistry.UNANSWERED_ROAR) /]
 	do QuestRegistry.resolve_unanswered_roar("sound-the-shortfall")
 	Themka Gaath: You will not be thanked for that. The Kord Rite will be, and they will deserve it — they are the only communion in Dom whose theology expected this.
@@ -67,6 +76,61 @@ Themka Gaath: You brought the road back to us. Sit a moment before you decide th
 	=> hook
 - "Later."
 	=> END
+
+~ carry_out
+# DRAFT (#713)
+Themka Gaath: One city's number is an opinion. Carry it out along the Menders' road.
+Themka Gaath: The cairns on the Verge. The ford register at Kesselford. The needle at Hollowmere. Set yours beside theirs and come back.
+=> hub
+
+~ readings
+# DRAFT (#713). Gaath reads what the player holds to the benches, in route order, then Dom's
+# own count. A held reading is read the same whether it is right or wrong; `exposure` follows.
+Themka Gaath: Benches. Quiet. This is read once.
+if QuestRegistry.roar_reading_state("long_verge") == "held"
+	Themka Gaath: The Long Verge. Five fresh bands since the thaw. Every one a stretch nearer Dom.
+elif QuestRegistry.roar_reading_state("long_verge") == "held-wrong"
+	Themka Gaath: The Long Verge. Two fresh bands since the thaw. Both where the old ones stood.
+else
+	Themka Gaath: The Long Verge. No count.
+if QuestRegistry.roar_reading_state("kesselford") == "held"
+	Themka Gaath: Kesselford. Nine safe hours a day. Fourteen, a year ago.
+elif QuestRegistry.roar_reading_state("kesselford") == "held-wrong"
+	Themka Gaath: Kesselford. Twelve safe hours a day. Fourteen, a year ago.
+else
+	Themka Gaath: Kesselford. No count.
+if QuestRegistry.roar_reading_state("hollowmere") == "held"
+	Themka Gaath: Hollowmere. Fifty-five on the needle. And the Watcher's sentence: "The water remembered the wrong sky again."
+elif QuestRegistry.roar_reading_state("hollowmere") == "held-wrong"
+	Themka Gaath: Hollowmere. Sixty-five on the needle. And the Watcher's sentence: "The water remembered the wrong sky again."
+else
+	Themka Gaath: Hollowmere. No count.
+if GameState.get_flag("chapter_roar_certain")
+	Themka Gaath: And Dom. Short. Taken by ear, and signed.
+else
+	Themka Gaath: And Dom. Short. Counted, not signed.
+=> exposure
+
+~ exposure
+# DRAFT (#713). One wrong reading, the first in route order, is exposed here in front of the
+# benches. Any other wrong reading stays unspoken. The read-back is committed here, not on the
+# choice, so its Trial Council cost reaches the ledger strip on the exposure line itself; a
+# conversation closed before this point carries nothing and can be read back again.
+do QuestRegistry.carry_roar_measure()
+if QuestRegistry.roar_reading_exposed() == "long_verge"
+	Themka Gaath: The Companies send their own count to this hall. Five bands, not two. You stood here with a kinder number than the road gave.
+	Themka Gaath: Misread, not lied. The benches will not care which. They will remember it.
+elif QuestRegistry.roar_reading_exposed() == "kesselford"
+	Themka Gaath: The Menders file their register here every month. Nine hours, not twelve. You stood here with a kinder number than the river gave.
+	Themka Gaath: Misread, not lied. The benches will not care which. They will remember it.
+elif QuestRegistry.roar_reading_exposed() == "hollowmere"
+	Themka Gaath: The Menders' filing from the mere reached this hall before you did. Fifty-five, not sixty-five. You stood here with a kinder number than the water gave.
+	Themka Gaath: Misread, not lied. The benches will not care which. They will remember it.
+if QuestRegistry.roar_readings_held_count() > 0
+	Themka Gaath: Set them in a row and they say one thing. It is worse the further you go from the forges.
+else
+	Themka Gaath: Dom's number and nothing beside it. It will have to do.
+=> hub
 
 ~ hook
 Themka Gaath: One more thing, and then I will let you go.
