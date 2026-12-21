@@ -66,10 +66,9 @@ func test_the_pool_is_the_twelve_ruled_perks() -> void:
 		"Haggler", "Silver Tongue", "Roadwise", "Ear for Trouble",
 		"Field Mender", "Scavenger's Eye", "Lore-Hoarder", "Quiet Step",
 	])
-	# Ear for Trouble has no ambush surprise to undo yet; every other effect is wired.
+	# Every effect is wired (Ear for Trouble since owner item 89 (a)), so none reads "(planned)".
 	for row: Dictionary in GeneralPerks.all():
-		var expected := str(row["id"]) != GeneralPerks.EAR_FOR_TROUBLE
-		assert_bool(PerkCatalog.is_in_play(str(row["id"]))).override_failure_message(str(row["id"])).is_equal(expected)
+		assert_bool(PerkCatalog.is_in_play(str(row["id"]))).override_failure_message(str(row["id"])).is_true()
 	# The class list is untouched by the pool.
 	assert_int(PerkCatalog.all().size()).is_equal(ClassCatalog.ids().size() * 4)
 
@@ -194,6 +193,22 @@ func test_roadwise_adds_twenty_to_the_journey_check_for_the_whole_party() -> voi
 	var after := EncounterDirector.avoidance_chance({}, with)
 	assert_float(after).is_equal(minf(SkillCheck.preview("wayfinding", walker) + 20.0, 95.0))
 	assert_float(after - before).is_equal(20.0)
+
+
+## Owner item 89 (a): an ambush is a slip-past failed by 30 points or more; Ear for Trouble,
+## held by anyone in the party, cancels it.
+func test_a_slip_past_failed_by_thirty_is_an_ambush_unless_someone_has_ear_for_trouble() -> void:
+	assert_float(EncounterDirector.AMBUSH_MARGIN).is_equal(30.0)
+	assert_bool(EncounterDirector.ambush_margin_reached(50.0, 20.0)).override_failure_message("margin 30").is_true()
+	assert_bool(EncounterDirector.ambush_margin_reached(49.0, 20.0)).override_failure_message("margin 29").is_false()
+	assert_bool(EncounterDirector.ambush_margin_reached(95.0, 20.0)).is_true()
+	assert_bool(EncounterDirector.ambush_margin_reached(10.0, 20.0)).override_failure_message("a pass").is_false()
+	var plain: Array[PartyMember] = [_member()]
+	var listening: Array[PartyMember] = [_member(), _holder(GeneralPerks.EAR_FOR_TROUBLE)]
+	assert_bool(EncounterDirector.caught_unaware(50.0, 20.0, plain)).is_true()
+	assert_bool(EncounterDirector.caught_unaware(49.0, 20.0, plain)).is_false()
+	assert_bool(EncounterDirector.caught_unaware(50.0, 20.0, listening)).is_false()
+	assert_bool(EncounterDirector.caught_unaware(95.0, 20.0, listening)).is_false()
 
 
 func test_field_mender_treats_one_injury_a_day_with_no_supplies() -> void:

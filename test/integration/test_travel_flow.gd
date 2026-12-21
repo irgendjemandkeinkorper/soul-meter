@@ -235,6 +235,54 @@ func test_failed_avoidance_starts_existing_battle_path() -> void:
 	assert_int(int(plan.state)).is_equal(TravelPlan.State.IN_BATTLE)
 
 
+## Owner item 89 (a), 2026-12-21: a slip-past failed by 30 or more is an ambush. The verdict is
+## kept on the slot and reaches the fight: the enemies act first and the log says so. A smaller
+## failure, or Ear for Trouble anywhere in the party, starts the fight normally.
+func test_a_badly_failed_slip_past_ambushes_and_ear_for_trouble_cancels_it() -> void:
+	var listener := PartyMember.new()
+	listener.id = "travel-flow-ear"
+	listener.display_name = "Listener"
+	listener.hp = 20
+	listener.max_hp = 20
+	listener.class_id = "mirrorblade"
+	listener.perk_ids = PackedStringArray([GeneralPerks.EAR_FOR_TROUBLE])
+	var cases: Array[Dictionary] = [
+		{"margin": "ambush", "ear": false, "expect": true},
+		{"margin": "near_miss", "ear": false, "expect": false},
+		{"margin": "ambush", "ear": true, "expect": false},
+	]
+	for case: Dictionary in cases:
+		_clear_test_battle()
+		var party: Array[PartyMember] = [_traveler()]
+		if bool(case["ear"]):
+			party.append(listener)
+		GameState.party = party
+		var chance := _avoidance_chance()
+		var plan := _prompt_plan(_seed_for_margin(chance, str(case["margin"]) == "ambush"))
+		plan.progress_step = 2
+		_install_plan(plan)
+		var label := "%s, Ear for Trouble %s" % [case["margin"], case["ear"]]
+
+		var result: Dictionary = GameFlow.resolve_encounter_prompt(true)
+		assert_str(result["event"]).override_failure_message(label).is_equal("battle_started")
+		assert_bool(bool(result["caught_unaware"])).override_failure_message(label).is_equal(case["expect"])
+		var saved_slot: Dictionary = (GameState.travel_plan["encounter_schedule"] as Array)[0]
+		assert_bool(bool(saved_slot.get("caught_unaware", false))).override_failure_message(label).is_equal(case["expect"])
+		var first_turn := ""
+		var ambush_logged := false
+		for event: CombatEvent in Battle._combat_history:
+			if first_turn.is_empty() and event.type in [&"turn_started", &"enemy_turn_started"]:
+				first_turn = String(event.type)
+			if event.type == &"ambush":
+				ambush_logged = str(event.data.get("message", "")) == CombatController.AMBUSH_LINE
+		assert_bool(ambush_logged).override_failure_message(label).is_equal(case["expect"])
+		if bool(case["expect"]):
+			assert_str(first_turn).override_failure_message(label).is_equal("enemy_turn_started")
+		Battle.controller.force_finish(CombatController.ResultState.VICTORY, &"slain")
+		await get_tree().process_frame
+		assert_bool(Battle._caught_unaware).is_false()
+
+
 func test_cancel_journey_returns_to_origin_and_clears_persistence() -> void:
 	var plan := _prompt_plan(11)
 	plan.state = TravelPlan.State.EN_ROUTE
@@ -524,6 +572,18 @@ func _seed_for_avoidance(chance: float, succeeds: bool) -> int:
 		if (rng.randf_range(0.0, 100.0) < chance) == succeeds:
 			return seed
 	fail("Could not find deterministic avoidance seed")
+	return 0
+
+
+## A seed whose slot-0 roll fails the check: by AMBUSH_MARGIN or more, or by less.
+func _seed_for_margin(chance: float, ambush: bool) -> int:
+	for seed: int in range(1, 10000):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed
+		var roll := rng.randf_range(0.0, 100.0)
+		if roll >= chance and EncounterDirector.ambush_margin_reached(roll, chance) == ambush:
+			return seed
+	fail("Could not find a deterministic slip-past seed")
 	return 0
 
 

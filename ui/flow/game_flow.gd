@@ -377,13 +377,18 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 		# An ambush opened now would replace the paused fight's session.
 		return {"event": "refused", "message": refusal}
 	var route := _journey_route()
+	# Owner item 89 (a): a slip-past that fails by EncounterDirector.AMBUSH_MARGIN or more is an
+	# ambush, unless someone in the party has Ear for Trouble. Fighting without trying is not.
+	var caught_unaware := false
 	if avoid:
 		var chance := EncounterDirector.avoidance_chance(route, GameState.party)
-		if _avoidance_succeeds(slot_index, chance):
+		var roll := _avoidance_roll(slot_index)
+		if roll < chance:
 			travel_plan.encounter_schedule[slot_index]["resolved"] = true
 			travel_plan.state = TravelPlan.State.EN_ROUTE
 			_persist_travel_plan()
 			return {"event": "avoided"}
+		caught_unaware = EncounterDirector.caught_unaware(roll, chance, GameState.party)
 	var access: Dictionary = Battle.can_fight_here()
 	if not bool(access.get("allowed", false)):
 		# The loaded field cannot host combat (FR-606 shape). Keep the prompt live rather than
@@ -391,12 +396,16 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 		# under same-map combat is a later F1 contract.
 		return {"event": "battle_refused", "refusal": access}
 	travel_plan.state = TravelPlan.State.IN_BATTLE
+	# The slot remembers the ambush, so a reload into this fight's slot reads the same verdict.
+	travel_plan.encounter_schedule[slot_index]["caught_unaware"] = caught_unaware
 	_persist_travel_plan()
 	var encounter_id := StringName(travel_plan.encounter_schedule[slot_index]["encounter_id"])
 	# A journey ambush is a set-piece fought where the party stands, with no deployment: an
 	# ambush gives no time to deploy (F0 D3 as read 2026-10-02; the Trial Hall keeps its slate).
 	# Owner item 64 (b): an ambush never touches the field's flags (Battle._ambush).
-	var opened: Dictionary = Battle.start_set_piece(Battle._current_field_map(), encounter_id, true)
+	var opened: Dictionary = Battle.start_set_piece(
+		Battle._current_field_map(), encounter_id, true, caught_unaware
+	)
 	if not bool(opened.get("allowed", false)):
 		# No ground to seat both sides, or no living enemy: no fight exists, so the plan must
 		# not stay IN_BATTLE (#649). The prompt comes back and CANCEL works, as for the
@@ -407,7 +416,7 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 		return {"event": "battle_refused", "refusal": opened}
 	if not Battle.ended:
 		send_event("enter_battle")
-	return {"event": "battle_started"}
+	return {"event": "battle_started", "caught_unaware": caught_unaware}
 
 
 func cancel_journey() -> void:
@@ -425,11 +434,15 @@ func cancel_journey() -> void:
 
 
 func _avoidance_succeeds(slot_index: int, chance: float) -> bool:
-	# Avoidance owns one independent RNG stream per schedule slot. Its seed is
-	# plan.rng_seed + zero-based slot index, so saving/reloading never rerolls it.
+	return _avoidance_roll(slot_index) < chance
+
+
+## Avoidance owns one independent RNG stream per schedule slot. Its seed is
+## plan.rng_seed + zero-based slot index, so saving/reloading never rerolls it.
+func _avoidance_roll(slot_index: int) -> float:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = travel_plan.rng_seed + slot_index
-	return rng.randf_range(0.0, 100.0) < chance
+	return rng.randf_range(0.0, 100.0)
 
 
 func _next_reached_slot_index() -> int:

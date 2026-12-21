@@ -475,7 +475,11 @@ func test_the_pick_offers_class_or_general_and_dims_an_unmet_general_perk() -> v
 	assert_bool(hard.disabled).is_true()
 	var reason := runner.find_child("Refusal_%s" % GeneralPerks.HARD_TO_KILL, true, false) as Label
 	assert_str(reason.text).contains("Grit 4 needed — you have 3.")
-	assert_str(reason.theme_type_variation).is_equal("DialogueLockReasonLabel")
+	# A sentence in the body face: Fira Code (StatLabel) is for numbers only (DS).
+	assert_str(reason.theme_type_variation).is_equal("PerkRequirementLabel")
+	var theme := ThemeBuilder.build()
+	assert_str(String(theme.get_type_variation_base(&"PerkRequirementLabel"))).is_equal("Label")
+	assert_object(theme.get_font(&"font", &"PerkRequirementLabel")).is_not_same(theme.get_font(&"font", &"StatLabel"))
 	var grim := runner.find_child("Perk_%s" % GeneralPerks.GRIM_RESOLVE, true, false) as Button
 	assert_bool(grim.disabled).is_false()
 	assert_object(runner.find_child("Refusal_%s" % GeneralPerks.GRIM_RESOLVE, true, false)).is_null()

@@ -186,6 +186,10 @@ var fight_seed := 0
 ## party's turns are KitAI's as well: the HUD's autopilot calls `autoplay_step()` once the field
 ## has finished presenting, so every beat is still seen. Battle sets it from the encounter.
 var autoplay_allies := false
+## Owner item 89 (a), 2026-12-21: the party was ambushed (a slip-past failed by the ambush margin,
+## no Ear for Trouble). `start()` opens every enemy with a full charge bar, so they act first,
+## and logs it. Battle sets it for the one fight; `start()` spends it.
+var caught_unaware := false
 ## A fair mirror match (the AI-vs-AI demo). Two party-side edges are evened: the Balance band's
 ## party-only effects reach both sides, and speed ties alternate sides instead of seating the
 ## whole party first, with the fight's dice choosing who leads. Ordinary fights leave it off.
@@ -249,6 +253,8 @@ var _shape_spent: Dictionary = {}
 ## keyed "<perk id>:<combat id>" (Hard to Kill, Grim Resolve).
 var _build_spent: Dictionary = {}
 const ANCESTRY_SAVE_KEY := "__ancestry__"
+## DRAFT (owner item 89, 2026-12-21): logged when an ambush opens a fight.
+const AMBUSH_LINE := "Ambush. They were waiting."
 ## Physical material on the board (yard timber, stone control): reaction-matrix step 1.
 var material := MaterialField.new()
 const MATERIALS_SAVE_KEY := "__materials__"
@@ -553,10 +559,19 @@ func start(
 			skill_check_service.reset_scene_rerolls("combat-%s" % combatant.combat_id)
 	battlefield.setup(allies, enemies)
 	scheduler.setup(_even_seating() if even_sides else allies + enemies)
+	var ambushed := caught_unaware
+	caught_unaware = false
+	if ambushed:
+		for enemy: BattleActor in enemies:
+			if enemy != null and enemy.is_alive():
+				scheduler.grant_extra_turn(enemy)
 	_reset_tile_states()
 	_apply_balance_band(false)
 	state = State.ROUND_START
-	_emit_event(&"battle_started", null, null, {})
+	_emit_event(&"battle_started", null, null, {"caught_unaware": ambushed} if ambushed else {})
+	if ambushed:
+		# DRAFT (owner item 89): the one line an ambush gets in the combat log.
+		_emit_event(&"ambush", null, null, {"message": AMBUSH_LINE})
 	if not _has_living(enemies):
 		_finish(ResultState.VICTORY, &"slain")
 		return

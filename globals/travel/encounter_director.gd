@@ -11,6 +11,21 @@ const PROVISIONAL_ENCOUNTER_DANGER_RANK := {
 	&"bog-wight": 1,
 	&"dorthkor-vanguard": 2,
 }
+## Owner item 89 (a), 2026-12-21: an ambush is a road encounter whose slip-past check failed by
+## this many points or more (roll − chance). PROVISIONAL.
+const AMBUSH_MARGIN := 30.0
+
+
+## True when a failed slip-past roll missed by AMBUSH_MARGIN or more. A passed roll never is.
+static func ambush_margin_reached(roll: float, chance: float) -> bool:
+	return roll >= chance and roll - chance >= AMBUSH_MARGIN
+
+
+## Whether the party is caught unaware: the margin was reached and nobody in the party holds
+## Ear for Trouble (character build §5; any active member, it does not stack).
+static func caught_unaware(roll: float, chance: float, party: Array) -> bool:
+	return ambush_margin_reached(roll, chance) \
+		and not GeneralPerks.party_holds(party, GeneralPerks.EAR_FOR_TROUBLE)
 
 
 static func build_schedule(route: Dictionary, seed: int) -> Array[Dictionary]:

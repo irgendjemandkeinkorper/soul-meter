@@ -58,8 +58,8 @@ const POOL: Array[Dictionary] = [
 	{"id": ROADWISE, "display_name": "Roadwise", "scope": "party", "in_play": true,
 		"requires": [{"skills": ["wayfinding"], "min": 40}],
 		"blurb": "+20 on the journey check to slip past an encounter."},
-	{"id": EAR_FOR_TROUBLE, "display_name": "Ear for Trouble", "scope": "party", "in_play": false,
-		"stub_reason": "An ambush does not catch the party unaware today, so there is nothing to undo.",
+	# Owner item 89 (a): an ambush is a slip-past failed by EncounterDirector.AMBUSH_MARGIN.
+	{"id": EAR_FOR_TROUBLE, "display_name": "Ear for Trouble", "scope": "party", "in_play": true,
 		"requires": [{"skills": ["ear"], "min": 40}],
 		"blurb": "An ambush never catches the party unaware: the party acts first."},
 	{"id": FIELD_MENDER, "display_name": "Field Mender", "scope": "member", "in_play": true,

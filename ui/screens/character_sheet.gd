@@ -836,7 +836,8 @@ func _render_perk_pick(column: VBoxContainer, member: PartyMember) -> void:
 
 
 ## One offer: the button, the blurb, and for a general perk its requirements. When `refusal` is
-## not empty the button is disabled and the reason shows in the dialogue lock's style.
+## not empty the button is disabled and the reason shows under it, in the dialogue lock's voice and
+## the body face (PerkRequirementLabel: a sentence, so not the stat face).
 func _add_perk_offer(parent: VBoxContainer, perk: Dictionary, refusal: String, in_combat: bool) -> void:
 	var perk_id := str(perk["id"])
 	var button := Button.new()
@@ -855,7 +856,7 @@ func _add_perk_offer(parent: VBoxContainer, perk: Dictionary, refusal: String, i
 		note += "  " + tr("Requires %s.") % GeneralPerks.requirement_text(perk)
 	parent.add_child(_perk_label("", note, "MutedLabel"))
 	if not refusal.is_empty():
-		parent.add_child(_perk_label("Refusal_%s" % perk_id, refusal, "DialogueLockReasonLabel"))
+		parent.add_child(_perk_label("Refusal_%s" % perk_id, refusal, "PerkRequirementLabel"))
 
 
 func _perk_label(node_name: String, text: String, variation: String) -> Label:

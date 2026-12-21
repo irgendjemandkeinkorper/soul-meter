@@ -541,3 +541,8 @@ msgstr ""
 #: globals/injury_treatment.gd
 msgid "%s has already mended today."
 msgstr ""
+
+#. DRAFT: owner item 89 (a), ambush log line (#726, 2026-12-21).
+#: globals/combat/combat_controller.gd
+msgid "Ambush. They were waiting."
+msgstr ""

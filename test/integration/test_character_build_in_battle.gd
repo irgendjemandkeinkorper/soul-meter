@@ -97,6 +97,57 @@ func test_thin_souled_spells_cost_one_breath_less_never_below_one() -> void:
 	assert_int(controller._breath_cost_for(controller.allies[1], 3)).is_equal(3)
 
 
+## Owner item 89 (a): an ambushed fight opens with every enemy's charge bar full, so they act
+## before anyone in the party, and says so in the log. The flag is spent by the one start.
+func test_an_ambush_opens_with_the_enemies_charged_and_acting_first() -> void:
+	for ambushed: bool in [false, true]:
+		var events: Array[CombatEvent] = []
+		var controller := _ct_controller(ambushed, events)
+		var first_turn := ""
+		for event: CombatEvent in events:
+			if event.type in [&"turn_started", &"enemy_turn_started"]:
+				first_turn = String(event.type)
+				break
+		var ambush_lines: Array[String] = []
+		for event: CombatEvent in events:
+			if event.type == &"ambush":
+				ambush_lines.append(str(event.data.get("message", "")))
+		if ambushed:
+			assert_str(first_turn).is_equal("enemy_turn_started")
+			assert_array(ambush_lines).is_equal([CombatController.AMBUSH_LINE])
+		else:
+			assert_str(first_turn).override_failure_message("the faster party leads a fair start").is_equal("turn_started")
+			assert_array(ambush_lines).is_empty()
+		assert_bool(controller.caught_unaware).is_false()
+
+
+func _ct_controller(ambushed: bool, events: Array[CombatEvent]) -> CombatController:
+	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
+	rules.use_charge_time = true
+	var ally := BattleActor.new()
+	ally.display_name = "Quick ally"
+	ally.hp = 200
+	ally.max_hp = 200
+	ally.attack = 5
+	ally.attributes = {"alacrity": 5}
+	ally.source_member = _member("quick", [])
+	ally.source_member.attributes = {"alacrity": 5}
+	var enemy := BattleActor.new()
+	enemy.display_name = "Waiting enemy"
+	enemy.hp = 200
+	enemy.max_hp = 200
+	enemy.attack = 1
+	var controller := CombatController.new()
+	controller.configure(CombatActionCatalog.all(), BattlefieldModel.create_default(rules), rules)
+	controller.event_emitted.connect(func(event: CombatEvent) -> void: events.append(event))
+	controller.caught_unaware = ambushed
+	var allies: Array[BattleActor] = [ally]
+	var enemies: Array[BattleActor] = [enemy]
+	controller.start(allies, enemies, &"build-ambush")
+	_controllers.append(controller)
+	return controller
+
+
 ## Guards the ally's turns until its HP drops below `below`; true once it has.
 func _guard_until_hit(controller: CombatController, ally: BattleActor, below: int) -> bool:
 	for step in 30:

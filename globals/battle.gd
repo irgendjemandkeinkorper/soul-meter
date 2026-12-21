@@ -56,6 +56,11 @@ var _set_piece_pending: bool = false
 ## field's placed group: it never reads or writes the field's flags (defeated, consequence,
 ## outcome), so it cannot clear a placed vanguard, and a repeat pays its kill XP.
 var _ambush: bool = false
+## Owner item 89 (a), 2026-12-21: this journey fight is an AMBUSH proper, the slip-past failed by
+## EncounterDirector.AMBUSH_MARGIN or more and nobody has Ear for Trouble. The enemies open with a
+## full charge bar (`CombatController.caught_unaware`). Set by `start_set_piece` for its one
+## `start()`, then cleared.
+var _caught_unaware: bool = false
 var _set_piece_seats: Array[Vector2i] = []
 ## Why the set-piece being started could not seat everyone by the party; "" when it could, or
 ## when the field has no placed party. `start()` stops on it and `start_set_piece` refuses.
@@ -206,6 +211,7 @@ func start(encounter: Variant) -> void:
 	controller.autoplay_allies = bool(_definition.get("autoplay", false))
 	controller.even_sides = bool(_definition.get("even_sides", false))
 	controller.fight_seed = FightDice.draw()
+	controller.caught_unaware = _caught_unaware
 	controller.start(allies, enemies, encounter_id)
 	if not _pending_class_resources.is_empty():
 		controller.restore_class_resources(_pending_class_resources)
@@ -314,6 +320,7 @@ func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 		if not bool(weather_result.get("allowed", false)):
 			push_warning("Field authors unknown weather '%s'; the session starts calm." % weather)
 	controller.fight_seed = FightDice.draw()
+	controller.caught_unaware = _caught_unaware
 	controller.start(allies, enemies, encounter_id)
 	if not _pending_class_resources.is_empty():
 		controller.restore_class_resources(_pending_class_resources)
@@ -389,7 +396,9 @@ func admit(hostile: Hostile) -> Dictionary:
 ## everything that reads `session_active` sees a set-piece the same way it sees an ambient
 ## fight. `start(encounter_id)` stays underneath as the internal composition builder; no game
 ## scene calls it directly.
-func start_set_piece(field: FieldMap, encounter: StringName, ambush: bool = false) -> Dictionary:
+func start_set_piece(
+	field: FieldMap, encounter: StringName, ambush: bool = false, caught_unaware: bool = false
+) -> Dictionary:
 	if field == null:
 		return _session_refusal(&"field_map", &"field_map", "Combat requires a loaded field map.")
 	var access := can_fight_here(field, true)
@@ -403,7 +412,9 @@ func start_set_piece(field: FieldMap, encounter: StringName, ambush: bool = fals
 	_set_piece_pending = true
 	_set_piece_seats = []
 	_ambush = ambush
+	_caught_unaware = ambush and caught_unaware
 	start(encounter)
+	_caught_unaware = false
 	_set_piece_pending = false
 	if not _set_piece_seat_failure.is_empty():
 		var why := _set_piece_seat_failure

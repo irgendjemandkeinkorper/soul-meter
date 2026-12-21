@@ -72,7 +72,20 @@ func test_capture_level_two_pick_class_or_general() -> void:
 	assert_bool(dimmed.disabled).is_true()
 	assert_bool(sheet.get_global_rect().encloses(dimmed.get_global_rect())).override_failure_message(
 		"the dimmed perk is on screen").is_true()
+	var reason := sheet.find_child("Refusal_%s" % GeneralPerks.HARD_TO_KILL, true, false) as Label
+	assert_str(reason.theme_type_variation).is_equal("PerkRequirementLabel")
 	await _save(viewport, "user://qa/726-sheet-perk-pick-1920.png")
+	# The same page scrolled to its end: nothing at the bottom of the panel may be cut off.
+	var scroll := sheet.find_child("SheetColumn", true, false).get_parent() as ScrollContainer
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	for _frame: int in 4:
+		await get_tree().process_frame
+	var column := sheet.find_child("SheetColumn", true, false) as Control
+	var last := column.get_child(column.get_child_count() - 1) as Control
+	var shown := scroll.get_global_rect()
+	assert_float(last.get_global_rect().end.y).override_failure_message(
+		"the last block ends inside the scroll panel").is_less_equal(shown.end.y + 0.5)
+	await _save(viewport, "user://qa/726-sheet-scrolled-to-end-1920.png")
 
 
 func _viewport() -> SubViewport:
