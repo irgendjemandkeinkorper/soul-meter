@@ -1,72 +1,52 @@
-# Session Intent — Two-week roadmap, 15 system-design questions, issues filed (2026-11-08)
+# Session Intent — State of the game, three parallel workstreams, owner proposals (2026-12-19)
 
 ## Job statement
 
-Re-evaluate the open GitHub issues, the open PRs and the roadmap (`docs/roadmap-2026-10-30.md`,
-landing in #591). Ask the owner 15 targeted game-system design questions. Each question has
-best-guess options plus one "random" option that differs from the others. Then file GitHub
-issues that hold the next two weeks of work (2026-11-09 → 2026-11-22), so every lane works from
-the same list.
+Evaluate where Soul Meter stands on `origin/main` (bd62b6e4, 2026-12-15) with fresh eyes. Pick the
+three areas that most need attention and can run side by side without editing the same files.
+File them as GitHub epics with child issues. Add a fourth, process epic the owner asked for: a
+better way to surface what waits on the owner, written as short proposals (three options, each a
+short paragraph with its pro and con, never a page).
 
-## Intent answers (2026-11-08)
+## Intent answers (2026-12-19)
 
 | Question | Answer |
 |---|---|
-| Goal | Build something: the artifacts are the re-evaluation, the answered questions and the filed issues |
-| Knowledge | Well-informed |
-| Clarity | Clear requirements |
-| Success | Clear understanding + Team alignment + Production-ready |
-| Constraints | High stakes |
+| Goal | Review/improve existing |
+| Clarity / knowledge | Fresh eyes: no hunches, evaluate from scratch |
+| Success | GitHub epics + issues; parallel-safe workstreams; clear understanding; playable milestone |
+| Constraints | High stakes; plus the owner's note: build a proposal system for blockers and decisions (about 3 options, high-level pros and cons, each a short paragraph) |
 
 ## Success criteria
 
-1. **Re-evaluation.** Every open issue (19) and open PR (~26) is sorted into one bucket:
-   - lands with the 2026-11-07 chain (close after merge);
-   - live engineering;
-   - owner lane (art, prose, playtest);
-   - stale (a milestone or premise that no longer holds).
-
-   Each entry carries one line of evidence (a commit, file or PR).
-2. **15 questions.**
-   - Each targets a game-system choice the next two weeks need and that is not already ratified.
-   - Each has 2–3 grounded best guesses plus one distinct "random" option.
-   - They are asked in rounds of ≤4.
-   - Answers go to `docs/owner-decisions.md` with the date and the owner's words. Nothing is
-     resolved silently.
-3. **Roadmap doc.** `docs/roadmap-2026-11-08.md` turns roadmap Phases 1→3 into a dated two-week
-   sequence. It applies the answers and keeps every tuning number PROVISIONAL.
-4. **Issues (production-ready).**
-   - One issue per bounded task: objective, allowed scope, acceptance checks, a "do not decide"
-     line and dependencies (`Blocked by #N`).
-   - A milestone per phase slice with due dates.
-   - Existing labels only: `delegated-to-codex` for Codex, `jules` for Gemini/Jules work;
-     Claude-owned design issues stay unlabelled.
-5. **Stale items.** Close or retitle proposals are listed for the owner. Agents do not close issues.
+1. **Assessment.** A short state-of-the-game read, each claim backed by an issue, PR, doc or
+   measurement on `origin/main`.
+2. **Three areas.** Each has a reason it needs attention now, a done-when line, a file lane that
+   does not overlap the others, and its owner gates named.
+3. **Epics and issues.** One epic per area plus the process epic. Existing issues are linked as
+   children, not duplicated. New issues follow the repo's shape: objective, scope, deliverables,
+   binary acceptance checks, do-not-decide line, dependencies.
+4. **Playable milestone.** The areas aim at two milestones: Gate T-6 sessions with outside
+   testers, then a Chapter 1 critical path measured at 6 h or more.
+5. **Owner proposals.** Every owner decision this plan raises is written in the new format:
+   three options, one short paragraph each, recommendation marked.
 
 ## Boundaries
 
-- Do not reopen ratified rulings (`docs/phase-0-ratification.md`, roadmap R1–R16 answered
-  2026-10-31, owner-decisions §5). A question may refine a PROVISIONAL number or an unruled
-  mechanic, never a ratified one.
-- No invented canon. A question touching lore cites `../dramgid-vault` or `canon/`, or is marked
-  as needing a canon ruling.
-- The owner's graphics lane stays the owner's: `assets/`, `*.gdshader`, `design/`, `ui/theme/`,
-  art tools, #538/#539/#565. The plan may schedule it, never assign it to an agent.
-- Owner-only actions: merging, closing issues or PRs, deleting branches.
-- Labels: never invent one. Workers do not change labels or assignees.
-- "Random" options are design-space probes. If one is chosen it is recorded as chosen, and it
-  is PROVISIONAL like every other answer.
+- Do not reopen ratified rulings or invent canon. The Act I beats follow the plan's §5 limits.
+- Owner-only: merging, closing issues or PRs, changing labels or assignees, recruiting testers.
+- Labels: existing ones only. Project roles (2026-11-01): implementation and design go to
+  Claude; Codex does art and assets only. No worker label on code issues.
+- `docs/owner-decisions.md` stays the single list until the owner picks a surfacing channel;
+  no item is resolved silently.
+- High stakes: the owner confirms the areas before anything is filed.
 
 ## Context
 
-- Landing chain (2026-11-07, verified locally): #588, #583, #585, #593 → #586 → #587 → #589 →
-  #591, then #590; #592 any time. Merged, it carries Phase 0 + Phase 1 (P1.1–P1.4, P1.2a–f) and
-  the roadmap doc. 3,073 cases green in CI order.
-- Still open on Phase 1: P1.5 fast-travel verification (#534, `jules`) and P1.6 production
-  Zhavar writers (#535).
-- Next roadmap phases: Phase 2 Soul (≈7 sessions), Phase 3 Enemies (≈11 sessions), Phase 4
-  Company (≈7). Owner capacity: ~20 h/week (2026-10-31).
-- Past-due or premise-changed milestones: "Steam PC launch (Ch1) — 2026-10-02" (#282, #301 open);
-  Gate T (#93, #175); Visual Alignment M0 (#112, #115).
-- Provider notes (2026-10-31): Gemini's CLI was failing at dispatch and Qwen failing; Codex
-  and Copilot carried debate gates.
+- Local checkout `claude/audit-world` is 47 commits behind `origin/main`; all reads use
+  `origin/main`.
+- CI and the nightly Weftlumin replay are green through 2026-12-19.
+- Provider check 2026-12-19: Codex, Gemini, Copilot, Qwen and Ollama available; Antigravity,
+  OpenCode and Perplexity missing. The plugin's banner script tests the literal string
+  `evaluate` rather than `$1`, so it reports every CLI missing; values above come from the
+  corrected check.
