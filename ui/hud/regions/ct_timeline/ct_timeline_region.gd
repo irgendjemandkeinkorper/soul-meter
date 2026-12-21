@@ -115,11 +115,14 @@ static func intent_line(intent: Dictionary) -> String:
 		parts.append("→ %s" % str(intent["target_name"]))
 	if kind == "advance":
 		parts.append("advancing")
-	elif kind != "strike" and not kind.is_empty():
+	elif kind != "strike" and not kind.is_empty() and not intent.has("move_name"):
 		parts.append(kind)
-	# #606: a special move rides on the strike icon; the read names it.
+	# #606: a special move rides on its kind's icon; the read names it in place of the kind word
+	# ("→ Wight · Hold the Line", "War Bellow · rouses 2").
 	if intent.has("move_name"):
 		parts.append(str(intent["move_name"]))
+	if intent.has("rouses"):
+		parts.append("rouses %d" % int(intent["rouses"]))
 	if kind in ["strike", "flank"]:
 		if not str(intent.get("aim_location", "")).is_empty():
 			parts.append(str(intent["aim_location"]))

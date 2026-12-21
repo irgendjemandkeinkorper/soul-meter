@@ -66,7 +66,8 @@ extends Resource
 ## #606 (Roadmap P3.4), owner rulings 2026-12-21 — all PROVISIONAL. Each archetype's one special
 ## move: archetype id -> the enemy-only action id it uses instead of the plain strike when the
 ## move's own conditions hold (`EnemyIntentPlanner.ability_of`). The action's
-## `effect_payload.enemy_move` names the handler (`hamstring_lunge`, `snatch`); an archetype with
+## `effect_payload.enemy_move` names the handler (`hamstring_lunge`, `snatch`, `hold_the_line`,
+## `war_bellow`, `grave_grip`, `gore_charge`); an archetype with
 ## no row only strikes. (Not `effect_id`: an aimed attack must have none, `CalledShot.query`.)
 @export var enemy_abilities: Dictionary = {}
 ## Hamstring lunge: the farthest a lunging enemy stands from its target and still leaps to an
@@ -75,6 +76,24 @@ extends Resource
 ## Snatch and run: an enemy holding a stolen item that starts its turn at least this many steps
 ## from every living party member leaves the fight with it.
 @export var enemy_escape_distance: int = 8
+## #606 part 2, owner rulings 2026-12-21 — all PROVISIONAL. Steps are steps of the grid in play
+## (hexes, or squares), as the lunge's reach.
+## War Bellow: how far the roar carries from the Bloodbellow...
+@export var enemy_bellow_reach: int = 3
+## ...how much sooner each fellow it reaches takes its next turn (charge time; Double-Tap's 30)...
+@export var enemy_bellow_ct: int = 30
+## ...and how many fellows, not already roused since their last turn, must be in reach before it
+## spends its once-a-fight roar.
+@export var enemy_bellow_min_fellows: int = 2
+## Grave Grip: a landed grip pushes the target's next turn this much later (charge time)...
+@export var enemy_grip_delay_ct: int = 20
+## ...and while the target is Weighted (through its own next turn), its walks cost this much more.
+@export var enemy_grip_move_percent: int = 100
+## Gore Charge: the farthest a boar stands from its target on a clear straight line and still
+## charges in and gores, in one order (it needs at least two steps of run-up)...
+@export var enemy_gore_reach: int = 4
+## ...and how many steps a landed gore throws the target back along the line.
+@export var enemy_gore_knockback: int = 2
 
 
 func action_points_for(actor: BattleActor) -> int:
