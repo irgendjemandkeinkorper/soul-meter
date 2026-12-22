@@ -66,6 +66,29 @@ func test_the_hall_is_ten_rooms_on_its_walk_grid() -> void:
 		assert_str(plan.at(cell)).is_equal(BuildingPlan.DOOR)
 
 
+## #711: a shelf stood right behind the store's doorway, so the store and the blasting charge the
+## trial needs were out of reach. With every gate open, a click reaches every open cell.
+func test_every_open_cell_can_be_reached_once_the_gates_open() -> void:
+	GameState.set_flag("tutorial_gauntlet_complete", true)
+	var hall: Node = auto_free((load(SCENE_PATH) as PackedScene).instantiate())
+	add_child(hall)
+	for _frame: int in 6:
+		await get_tree().physics_frame
+	var player := hall.find_child("Player", true, false) as Player
+	var grid := (player.get_node("ClickMoveController") as ClickMoveController).get_iso_grid()
+	var ground := hall.get_node("IsometricGround") as TileMapLayer
+	var plan := (hall.get_node("TrialRooms") as WalkInBuilding).plan()
+	var unreached: Array[Vector2i] = []
+	for y: int in plan.size.y:
+		for x: int in plan.size.x:
+			var at := ground.to_global(ground.map_to_local(Vector2i(x, y)))
+			if grid.is_blocked_for(grid.world_to_cell(at), player):
+				continue
+			if grid.path_world(player.global_position, at, player).is_empty():
+				unreached.append(Vector2i(x, y))
+	assert_array(unreached).is_empty()
+
+
 ## Each gate shuts exactly its doorway cell on the walk grid, and lifts it when its beat opens.
 func test_each_gate_seals_its_doorway_until_its_beat_opens() -> void:
 	var hall: Node = auto_free((load(SCENE_PATH) as PackedScene).instantiate())
