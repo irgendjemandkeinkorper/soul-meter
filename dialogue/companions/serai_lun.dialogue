@@ -19,8 +19,40 @@ Serai-Lun: What is it.
 		do QuestRegistry.resolve_companion_quest("serai-lun", QuestRegistry.SERAI_LUN_QUEST, 3.0, "Told Serai-Lun she keeps you honest")
 		Serai-Lun: Then I'll keep watching. Someone should.
 		=> END
+- "About what you said when we rested." [if GameState.get_flag("serai_mercy_reaction", "") == "tally" /]
+	Serai-Lun: I still look at your hands after. Not at who walks away.
+	=> hub
+- "About what you said when we rested." [if GameState.get_flag("serai_mercy_reaction", "") == "finished" /]
+	Serai-Lun: I said it once. I'm still watching.
+	=> hub
 - "Never mind." [if not GameState.get_flag("party_serai_lun_resolved") /]
 	=> END
 - "Thank you for telling me that." [if GameState.get_flag("party_serai_lun_resolved") /]
 	Serai-Lun: You already know. I just said it out loud.
+	=> END
+
+# #613, owner rulings 2026-12-21: spoken once, at the first rest after a pattern forms
+# (globals/companion_rest_talk.gd). DRAFT lines; the first tally line is the owner's pick.
+~ rest_tally
+do GameState.set_flag("serai_mercy_reaction", "tally")
+Serai-Lun: You keep a tally. So did they.
+- "They lived. Does it matter why?"
+	do GameState.set_flag("serai_mercy_reply", "they_lived")
+	Serai-Lun: It will. The day sparing one costs you.
+	=> END
+- "Then tell me when you see me counting."
+	do GameState.set_flag("serai_mercy_reply", "tell_me")
+	Serai-Lun: I just did.
+	=> END
+
+~ rest_finished
+do GameState.set_flag("serai_mercy_reaction", "finished")
+Serai-Lun: They knelt to you. Not all of them got up.
+- "They would have done the same to us."
+	do GameState.set_flag("serai_mercy_reply", "they_would_have")
+	Serai-Lun: Maybe. They had stopped. You hadn't.
+	=> END
+- "I know what I did."
+	do GameState.set_flag("serai_mercy_reply", "i_know")
+	Serai-Lun: Good. Don't let it get easier to say.
 	=> END

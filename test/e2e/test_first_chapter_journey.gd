@@ -1210,6 +1210,40 @@ func test_council_elder_sends_a_lone_player_to_the_four_arms() -> void:
 	assert_bool(QuestRegistry.is_active(QuestRegistry.DORTHKOR_ROAD)).is_false()
 
 
+## #613: what the party did with those who knelt comes back at the inn, once, and is still hers
+## after a load. She stays in the party either way.
+func test_serai_answers_the_surrender_pattern_at_the_inn_and_keeps_it_after_a_load() -> void:
+	var resource := load(SERAI_LUN_DIALOGUE_PATH) as DialogueResource
+	for case: Array in [
+		["spared", CompanionRestTalk.TALLY, "tally"],
+		["finished", CompanionRestTalk.FINISHED, "knelt"],
+	]:
+		_reset_fixture()
+		GameState.surrender_outcomes.clear()
+		_select_companions()
+		for _surrender: int in CompanionRestTalk.PATTERN_COUNT:
+			GameState.record_surrender_outcome(
+				case[0], "gnaal-rift-scavenger", "Scavenger", "dorthkor-road"
+			)
+		GameState.party[0].hp = 1
+		GameState.set_gp(GameState.INN_REST_PRICE_GP)
+		assert_bool(GameState.rest_at_inn()).is_true()
+		var line := await _line_with_responses(resource, CompanionRestTalk.pending())
+		assert_str(line.character).is_equal("Serai-Lun")
+		assert_str(line.text).contains(case[2])
+		await _choose_first_allowed_response(resource, CompanionRestTalk.TITLES[case[1]])
+
+		var payload: Dictionary = bytes_to_var(var_to_bytes(SaveGame._build_payload()))
+		GameState.flags.clear()
+		GameState.surrender_outcomes.clear()
+		assert_bool(GameState.from_dict(payload["game_state"])).is_true()
+		assert_str(GameState.get_flag(CompanionRestTalk.REACTION_FLAG, "")).is_equal(case[1])
+		assert_str(CompanionRestTalk.pending()).is_empty()
+		assert_bool(GameState.companions().any(
+			func(member: PartyMember) -> bool: return member.id == CompanionRestTalk.SERAI_LUN
+		)).is_true()
+
+
 ## Owner item 67 (b): a giver accepts the accounts only once each participant was heard, as a
 ## player talking to them records.
 func _hear_participants(quest: DomSideQuest) -> void:
