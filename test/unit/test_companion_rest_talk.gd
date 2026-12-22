@@ -140,3 +140,32 @@ func test_an_inn_rest_that_heals_no_one_opens_nothing() -> void:
 	await get_tree().process_frame
 	assert_str(GameState.get_flag(CompanionRestTalk.REACTION_FLAG, "")).is_empty()
 	assert_bool(UIManager.is_open()).is_true()
+
+
+## Owner item 90 (a), 2026-12-22: her quest may not praise a leader who finished someone kneeling.
+func test_her_quest_does_not_praise_a_leader_who_finished_someone_kneeling() -> void:
+	for case: Array in [[[], false], [["spared"], false], [["spared", "finished"], true]]:
+		GameState.surrender_outcomes.clear()
+		var outcomes: Array[String] = []
+		outcomes.assign(case[0])
+		_resolve(outcomes)
+		QuestRegistry.reset()
+		QuestRegistry.offer(QuestRegistry.SERAI_LUN_QUEST)
+		var said := await _quest_lines()
+		assert_bool(said.contains("You haven't blurred it either")).is_equal(not case[1])
+		assert_bool(said.contains("You blurred it")).is_equal(case[1])
+
+
+## What she says after "What line are you watching?", up to the reply menu.
+func _quest_lines() -> String:
+	var line: DialogueLine = await DIALOGUE.get_next_dialogue_line("hub")
+	var asked := line.responses.filter(func(response: DialogueResponse) -> bool:
+		return response.is_allowed and response.text.contains("What line are you watching"))
+	assert_int(asked.size()).is_equal(1)
+	line = await DIALOGUE.get_next_dialogue_line(asked[0].next_id)
+	var said := PackedStringArray([line.text])
+	while line.responses.is_empty():
+		line = await DIALOGUE.get_next_dialogue_line(line.next_id)
+		said.append(line.text)
+	assert_int(line.responses.size()).is_equal(2)
+	return "\n".join(said)

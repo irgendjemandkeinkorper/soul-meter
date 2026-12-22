@@ -10,7 +10,11 @@ Serai-Lun: What is it.
 	=> hub
 - "What line are you watching?" [if QuestRegistry.is_active(QuestRegistry.SERAI_LUN_QUEST) and not GameState.get_flag("party_serai_lun_resolved") /]
 	Serai-Lun: The one between a killing stroke and a mercy. My old company let it blur. I don't.
-	Serai-Lun: You haven't blurred it either. Not once I was watching.
+	# DRAFT (owner item 90 a): a leader who finished someone kneeling hears the other line.
+	if GameState.surrender_count("finished") > 0
+		Serai-Lun: You blurred it. One knelt, and you finished it. So tell me why you'd hold it now.
+	else
+		Serai-Lun: You haven't blurred it either. Not once I was watching.
 	- "I hold it because it's right, not because you're watching." [#consequence=Serai-Lun measures you as someone who doesn't perform for an audience.]
 		do QuestRegistry.resolve_companion_quest("serai-lun", QuestRegistry.SERAI_LUN_QUEST, 6.0, "Told Serai-Lun the line matters with or without a witness")
 		Serai-Lun: Good. That's the only answer that survives losing.
