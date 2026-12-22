@@ -435,3 +435,33 @@ func test_warden_fight_is_a_session_in_the_hall_with_a_spawned_body() -> void:
 	await get_tree().process_frame
 	for body: Variant in bodies:
 		assert_bool(is_instance_valid(body)).is_false()
+
+
+## #711: every doorway of the hall is one cell wide. One click on the way out must walk the
+## player through each of them; in the exported kit it wedged on the door corners for minutes.
+func test_one_click_walks_the_player_from_the_entry_to_the_way_out() -> void:
+	GameState.set_flag("tutorial_gauntlet_complete", true)
+	var hall: Node = auto_free((load(SCENE_PATH) as PackedScene).instantiate())
+	# Arriving would travel; the walk ends at the threshold instead.
+	hall.get_node("ExitToDom").free()
+	add_child(hall)
+	for _frame: int in 4:
+		await get_tree().physics_frame
+	var player := hall.find_child("Player", true, false) as Player
+	var clicks := player.get_node("ClickMoveController") as ClickMoveController
+	var goal := Vector2(1062, 277)
+	assert_bool(bool(clicks.request_move_to(goal)["allowed"])).is_true()
+	var length := 0.0
+	var from := player.global_position
+	for point: Vector2 in clicks._waypoints:
+		length += from.distance_to(point)
+		from = point
+	var frames := 0
+	# Twice the time the route takes at walking speed.
+	var limit := int(2.0 * length / player.speed * Engine.physics_ticks_per_second)
+	while clicks.has_path() and frames < limit:
+		await get_tree().physics_frame
+		frames += 1
+	assert_float(player.global_position.distance_to(goal)).override_failure_message(
+		"after %d of %d frames the player stands at %s" % [frames, limit, player.global_position]
+	).is_less(30.0)
