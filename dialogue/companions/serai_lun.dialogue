@@ -10,7 +10,7 @@ Serai-Lun: What is it.
 	=> hub
 - "What line are you watching?" [if QuestRegistry.is_active(QuestRegistry.SERAI_LUN_QUEST) and not GameState.get_flag("party_serai_lun_resolved") /]
 	Serai-Lun: The one between a killing stroke and a mercy. My old company let it blur. I don't.
-	# DRAFT (owner item 90 a): a leader who finished someone kneeling hears the other line.
+	# Owner item 90 (approved 2026-12-22): a leader who finished someone kneeling hears the other line.
 	if GameState.surrender_count("finished") > 0
 		Serai-Lun: You blurred it. One knelt, and you finished it. So tell me why you'd hold it now.
 	else
@@ -36,7 +36,7 @@ Serai-Lun: What is it.
 	=> END
 
 # #613, owner rulings 2026-12-21: spoken once, at the first rest after a pattern forms
-# (globals/companion_rest_talk.gd). DRAFT lines; the first tally line is the owner's pick.
+# (globals/companion_rest_talk.gd). Lines approved by the owner 2026-12-22 (item 90).
 ~ rest_tally
 do GameState.set_flag("serai_mercy_reaction", "tally")
 Serai-Lun: You keep a tally. So did they.
