@@ -496,6 +496,11 @@ func no_combat_zone() -> bool:
 	return LocationRegistry.no_combat_zone_by_scene(_scene_path())
 
 
+## The scene this field belongs to, as the location index names it.
+func scene_path() -> String:
+	return _scene_path()
+
+
 func _scene_path() -> String:
 	return _field_root().scene_file_path
 

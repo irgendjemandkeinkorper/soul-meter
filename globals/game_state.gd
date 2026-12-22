@@ -428,11 +428,16 @@ func party_needs_rest() -> bool:
 func rest_at_inn(price: int = INN_REST_PRICE_GP) -> bool:
 	if not party_needs_rest() or not spend_gp(price):
 		return false
+	restore_party()
+	return true
+
+
+## What any finished rest gives, at an inn or on the road: full HP and Breath. Injuries stay.
+func restore_party() -> void:
 	for member: PartyMember in party:
 		member.hp = member.max_hp
 		member.breath = member.breath_max
 	party_changed.emit()
-	return true
 
 
 func set_flag(flag: String, value: Variant = true) -> void:
