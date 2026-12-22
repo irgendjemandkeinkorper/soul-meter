@@ -41,13 +41,20 @@ var _subtitle_label: Label
 
 
 func _ready() -> void:
+	theme_type_variation = "DialoguePortraitCard"
 	var vbox := VBoxContainer.new()
 	vbox.theme_type_variation = "NpcPortraitColumn"
 	add_child(vbox)
 
+	# #730: the attunement frame sits inside a heavy iron one.
+	var iron := PanelContainer.new()
+	iron.name = "IronFrame"
+	iron.theme_type_variation = "IronPortraitFrame"
+	iron.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(iron)
 	_frame = PanelContainer.new()
 	_frame.custom_minimum_size = Vector2(portrait_size, portrait_size)
-	vbox.add_child(_frame)
+	iron.add_child(_frame)
 
 	_image = TextureRect.new()
 	_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -74,12 +81,22 @@ func _ready() -> void:
 
 	_name_label = Label.new()
 	_name_label.theme_type_variation = "HeadingLabel"
+	_center_and_wrap(_name_label)
 	vbox.add_child(_name_label)
 
 	_subtitle_label = Label.new()
-	_subtitle_label.theme_type_variation = "QuoteLabel"
+	_subtitle_label.theme_type_variation = "DialogueRoleLabel"
+	_center_and_wrap(_subtitle_label)
 	vbox.add_child(_subtitle_label)
 	_refresh()
+
+
+## Names and roles stand centred under the portrait and never widen its column.
+func _center_and_wrap(label: Label) -> void:
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = portrait_size
+
 
 func _refresh() -> void:
 	if _frame == null:

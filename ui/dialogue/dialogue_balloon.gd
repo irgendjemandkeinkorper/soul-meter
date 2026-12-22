@@ -2,11 +2,12 @@ extends CanvasLayer
 ## The Soul Meter dialogue balloon (DS: ui_kits/dialogue — "the Echo Gate").
 ## Registered as Dialogue Manager's runtime balloon. U1 (owner 2026-11-01,
 ## docs/design/ui-rework-plan-2026-11-01.md) lays it out as one block anchored to the
-## bottom of the screen, over a soft scrim, with the field HUD and world labels cleared:
-##   Left:   speaker Portrait (element-ringed).
+## bottom of the screen, over a soft scrim, with the field HUD and world labels cleared.
+## #730 bolts that block into the Iron Post frame and numbers the replies:
+##   Left:   speaker Portrait (240 px, element-ringed, in an iron frame), name and role.
 ##   Right:  the SoulGauge (the only one on screen: the player must always see what a line
-##           costs), the spoken line in a bronze-trimmed panel, the ledger strip (what the
-##           last choice just wrote), the choice stack (max width 860), and the promise line
+##           costs), the spoken line in a dark well, the ledger strip (what the
+##           last choice just wrote), the numbered choice stack (keys 1-9), and the promise line
 ##           (the focused choice's [#consequence]).
 ##
 ## Choice metadata: [#tag=REGISTRY] [#consequence=The Ledger will hold your name.]
@@ -22,7 +23,9 @@ const SOUL_GAUGE := preload("res://ui/hud/soul_gauge.tscn")
 const GROUP := &"dialogue_balloon"
 ## Choices beyond this share of the screen scroll instead of pushing the block off the top.
 const MAX_CHOICES_HEIGHT_RATIO := 0.42
-const CONTENT_MAX_WIDTH := 860.0
+## PROVISIONAL (#730): wide enough for a 28 px line beside the 240 px portrait.
+const CONTENT_MAX_WIDTH := 1100.0
+const MAX_REPLY_KEYS := 9
 
 ## Speaker registry: dialogue `character` name -> portrait config.
 ## The element is the character's ATTUNEMENT (rings the portrait). Grows with the cast;
@@ -44,6 +47,7 @@ const SPEAKERS := {
 var dialogue_resource: DialogueResource
 var dialogue_line: DialogueLine
 var _root: Control
+var _frame: PanelContainer
 var _block: HBoxContainer
 var _portrait: SMPortrait
 var _line_label: RichTextLabel
@@ -54,6 +58,10 @@ var _promise_label: Label
 var _content: VBoxContainer
 var _continue_hint: Label
 var _is_waiting_for_input := false
+## This line's replies in row order: reply N answers to number key N.
+var _rows: Array[SMDialogueChoice] = []
+## Set from the pick until the next line, so a second key cannot pick from the old rows.
+var _reply_taken := false
 ## Bumped per line so an older line's awaited choice checks cannot paint over a newer one.
 var _line_serial := 0
 ## Ledger writes since the last choice, shown on the next line. Each entry is
@@ -143,6 +151,8 @@ func _apply_line() -> void:
 	# choices
 	for child in _choices_box.get_children():
 		child.queue_free()
+	_rows.clear()
+	_reply_taken = false
 	_promise_label.text = ""
 	_is_waiting_for_input = line.responses.is_empty()
 	_continue_hint.visible = true
@@ -158,6 +168,8 @@ func _apply_line() -> void:
 			continue
 		rows.append(_choice_for(response, bool(shown["locked"]), shown["reasons"]))
 	for choice: SMDialogueChoice in rows:
+		_rows.append(choice)
+		choice.number = _rows.size() if _rows.size() <= MAX_REPLY_KEYS else 0
 		_choices_box.add_child(choice)
 	_choices_scroll.visible = not rows.is_empty()
 	_promise_label.visible = not rows.is_empty()
@@ -181,7 +193,7 @@ func _choice_for(response: DialogueResponse, locked: bool, reasons: PackedString
 	var tag := _tag_value(response.tags, "tag")
 	if tag.is_empty() and not skill.is_empty():
 		tag = DialogueChoiceInfo.skill_label(skill)
-	var chance := -1 if (locked or skill.is_empty()) else DialogueChoiceInfo.odds(skill)
+	var chance := DialogueChoiceInfo.shown_odds(dialogue_resource, response, locked)
 	var choice: SMDialogueChoice = DialogueChoiceScript.new()
 	choice.setup(
 		response.text,
@@ -191,6 +203,7 @@ func _choice_for(response: DialogueResponse, locked: bool, reasons: PackedString
 		locked,
 		chance,
 		"  ".join(reasons),
+		"" if skill.is_empty() else DialogueChoiceInfo.skill_label(skill),
 	)
 	choice.pressed.connect(_on_choice.bind(response))
 	choice.hot_changed.connect(_on_choice_hot.bind(choice))
@@ -198,6 +211,9 @@ func _choice_for(response: DialogueResponse, locked: bool, reasons: PackedString
 
 
 func _on_choice(response: DialogueResponse) -> void:
+	if _reply_taken:
+		return
+	_reply_taken = true
 	_ledger_entries.clear()
 	_next(response.next_id)
 
@@ -220,6 +236,34 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_ledger_entries.clear()
 		_next(dialogue_line.next_id)
+	else:
+		var reply := reply_for(event)
+		if reply > 0:
+			# The conversation owns the number keys while it is open, answered or not: the
+			# hotbar's 1-8 belong to the fight, which a parley pauses.
+			get_viewport().set_input_as_handled()
+			select_reply(reply)
+
+
+## The number key 1-9 in `event` (top row or keypad), or 0. Positions, not characters, as the
+## hotbar's own bindings are, so the top row works on every layout.
+static func reply_for(event: InputEvent) -> int:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo:
+		return 0
+	var code := key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
+	if code >= KEY_1 and code <= KEY_9:
+		return code - KEY_1 + 1
+	if code >= KEY_KP_1 and code <= KEY_KP_9:
+		return code - KEY_KP_1 + 1
+	return 0
+
+
+## Picks reply `number` as a click on its row would; a locked or missing one does nothing.
+func select_reply(number: int) -> void:
+	if number < 1 or number > _rows.size() or _rows[number - 1].disabled:
+		return
+	_rows[number - 1].pressed.emit()
 
 
 static func _tag_value(tags: PackedStringArray, key: String) -> String:
@@ -312,16 +356,22 @@ func _build_ui() -> void:
 	scrim.anchor_top = 0.3
 	_root.add_child(scrim)
 
+	_frame = PanelContainer.new()
+	_frame.name = "ConversationFrame"
+	_frame.theme_type_variation = "IronFramePanel"
+	_frame.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_frame.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_frame.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_frame.offset_bottom = -DS.SPACE_6
+	_root.add_child(_frame)
+
 	_block = HBoxContainer.new()
 	_block.name = "ConversationBlock"
 	_block.theme_type_variation = "DialogueBlock"
-	_block.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_block.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_block.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_block.offset_bottom = -DS.SPACE_9
-	_root.add_child(_block)
+	_frame.add_child(_block)
 
 	_portrait = PortraitScript.new()
+	_portrait.portrait_size = DS.PORTRAIT_LG
 	_portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_block.add_child(_portrait)
 
@@ -340,17 +390,18 @@ func _build_ui() -> void:
 	gauge.size_flags_vertical = Control.SIZE_SHRINK_END
 	gauge_row.add_child(gauge)
 
-	# the spoken line, bronze-trimmed panel
+	# the spoken line, in its well
 	var line_panel := PanelContainer.new()
-	line_panel.theme_type_variation = "DialogueLinePanel"
+	line_panel.name = "LineWell"
+	line_panel.theme_type_variation = "IronLineWell"
 	line_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_child(line_panel)
 	_line_label = RichTextLabel.new()
+	_line_label.theme_type_variation = "DialogueLineText"
 	_line_label.bbcode_enabled = false
 	_line_label.fit_content = true
 	_line_label.scroll_active = false
 	_line_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_line_label.add_theme_font_size_override("normal_font_size", DS.FS_500)
 	line_panel.add_child(_line_label)
 
 	# what the last choice wrote · the continue/select hint
@@ -402,7 +453,10 @@ func _update_content_width() -> void:
 	if _content == null or _root == null:
 		return
 	var portrait_width := _portrait.get_combined_minimum_size().x if _portrait != null else 0.0
-	var available_width := maxf(320.0, _root.size.x - 48.0 - portrait_width - DS.SPACE_8)
+	var frame_width := _frame.get_theme_stylebox("panel").get_minimum_size().x
+	var available_width := maxf(
+		320.0, _root.size.x - 48.0 - frame_width - portrait_width - DS.SPACE_8
+	)
 	_content.custom_minimum_size.x = minf(CONTENT_MAX_WIDTH, available_width)
 	_fit_choices()
 

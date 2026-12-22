@@ -18,6 +18,10 @@ const UnitArtScript := preload("res://globals/unit_art.gd")
 ## One bar, both modes (owner 2026-11-01): the plate sits in the bar's left slot, so HP
 ## reads as a bar as well as a number, and AP shows as pips next to its count.
 @onready var hp_bar: ProgressBar = %HPBar
+## #730: Breath reads as a sunk channel under HP when the unit's own cap is known, and the
+## banked charge as a number.
+@onready var breath_bar: ProgressBar = %BreathBar
+@onready var charge_label: Label = %Charge
 @onready var ap_row: HBoxContainer = %APRow
 @onready var ap_label: Label = %APLabel
 @onready var ap_pips: EclipsePips = %APPips
@@ -37,6 +41,8 @@ func _ready() -> void:
 func set_details_visible(show: bool) -> void:
 	for label: Label in [tempo_label, ct_label, aftertones_label, element_label]:
 		label.visible = show
+	# The CT line repeats the charge with speed and facing.
+	charge_label.visible = not show
 
 
 func details_visible() -> bool:
@@ -88,6 +94,11 @@ func present_event(event: CombatEvent) -> void:
 		ap_label.text = "AP %d / %d" % [ap, max_ap]
 		ap_pips.set_ap(ap, max_ap)
 	breath_label.text = "BREATH %d" % int(unit.get("breath", 0))
+	var breath_max := _breath_max(unit)
+	breath_bar.visible = breath_max > 0
+	breath_bar.max_value = maxi(1, breath_max)
+	breath_bar.value = clampi(int(unit.get("breath", 0)), 0, maxi(1, breath_max))
+	charge_label.text = "CHARGE %d" % int(unit.get("ct", unit.get("charge", 0)))
 	aftertones_label.text = "AFTERTONES %s" % _aftertone_pips(unit.get("aftertones", []))
 	tempo_label.text = "TEMPO %d" % int(unit.get("tempo", 0))
 	var element := str(unit.get("element_id", ""))
@@ -96,6 +107,17 @@ func present_event(event: CombatEvent) -> void:
 	resource_label.text = _resource_line(unit.get("class_resource", {}))
 	portrait.texture = _portrait_for(unit)
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+
+
+## The snapshot carries Breath but not its cap, which is fixed for the fight: read it from the
+## party member behind the row. Creatures have none, so they show the number alone.
+func _breath_max(unit: Dictionary) -> int:
+	if unit.has("breath_max"):
+		return int(unit["breath_max"])
+	if Battle.controller == null:
+		return 0
+	var actor := Battle.controller.actor_by_id(StringName(str(unit.get("id", ""))))
+	return actor.source_member.breath_max if actor != null and actor.source_member != null else 0
 
 
 func _update_injury_badges() -> void:
@@ -118,7 +140,10 @@ func _update_injury_badges() -> void:
 		var label := str(part.get("display_name", location.capitalize())).to_upper()
 		var serious := str(record.get("severity", "minor")) == CombatInjury.PERSISTENT_SEVERITY
 		button.text = tr("%s · %s") % [label, tr("SERIOUS") if serious else tr("MINOR")]
-		button.theme_type_variation = "DangerButton" if serious else "Button"
+		button.theme_type_variation = "HudInjuryBadge"
+		# The worst is what the plate shows without scrolling.
+		if serious:
+			injury_badges.move_child(button, 0)
 		button.tooltip_text = tr("Click to inspect injury penalties and recovery.")
 	injury_badges.visible = not injuries.is_empty()
 

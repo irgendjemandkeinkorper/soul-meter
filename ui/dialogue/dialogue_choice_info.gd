@@ -102,6 +102,25 @@ static func check_skill(resource: DialogueResource, response: DialogueResponse) 
 	return ""
 
 
+## True when the choice's check is concealed (its branch rolls `SkillCheck.resolve_concealed`).
+static func check_concealed(resource: DialogueResource, response: DialogueResponse) -> bool:
+	for effect: Dictionary in effects(resource, response):
+		if effect["kind"] == &"check":
+			return bool(effect.get("concealed", false))
+	return false
+
+
+## The chance a choice shows, or -1 for none: a locked choice, a choice that rolls nothing, and
+## (#713, owner 2026-12-21) a concealed check, which shows its skill chip and no percentage.
+static func shown_odds(
+	resource: DialogueResource, response: DialogueResponse, locked: bool
+) -> int:
+	var skill := check_skill(resource, response)
+	if locked or skill.is_empty() or check_concealed(resource, response):
+		return -1
+	return odds(skill)
+
+
 ## "SOUL −6 · SSAE SEEDERS +3 · INFAMY +5" — the chips a choice or the ledger strip shows.
 static func chips_text(found: Array[Dictionary]) -> String:
 	var chips := PackedStringArray()
@@ -321,8 +340,14 @@ static func effect_of(tokens: Array) -> Dictionary:
 			return {"kind": &"renown", "delta": _arg_number(call_token, 1)}
 		["Renown", "gain_infamy"]:
 			return {"kind": &"infamy", "delta": _arg_number(call_token, 1)}
-		["SkillCheck", "resolve"]:
-			return {"kind": &"check", "skill": _arg_string(call_token, 0)}
+		# #713: a concealed check is a check, but it shows neither its chance (owner,
+		# 2026-12-21) nor, later, its result.
+		["SkillCheck", "resolve"], ["SkillCheck", "resolve_concealed"]:
+			return {
+				"kind": &"check",
+				"skill": _arg_string(call_token, 0),
+				"concealed": function == "resolve_concealed",
+			}
 		# P1.1 (Soul trace) moved dialogue onto the cause-carrying setter; the delta is arg 0 in both.
 		["GameState", "set_soul_meter"], ["GameState", "set_soul_meter_with_cause"]:
 			var delta: Variant = _soul_delta(_arg_tokens(call_token, 0))
