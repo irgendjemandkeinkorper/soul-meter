@@ -62,6 +62,22 @@ alongside these visual tokens when deciding whether a feature belongs in Soul Me
   sized for six); control hints leave once each key is used (U2, owner 2026-11-02).
 - **No emoji, ever.** Element sigils are text-presentation unicode (✷⚘≈♫▲◑⁂☲○☇).
 
+## The Iron Post frame (#730)
+
+Ruled by the owner on 2026-12-21; every measure is PROVISIONAL. Spec:
+`docs/design/ui-frame-iron-post-2026-12-21.md`. It covers the combat bar, the dialogue panel and the
+field HUD bar, not menus. This is a repo-side extension: `tokens/` stays as imported, and the
+frame's measures are the `IRON_*`, `WELL_SHADOW`, `FS_LINE`, `PORTRAIT_*` and `LOG_WELL_W` constants
+in `ui/theme/ds.gd`.
+
+- `IronFrameStyleBox` draws bevel, notches, rivets, plate and well from tokens, with no texture.
+  Only `ThemeBuilder` makes one.
+- Panels: `IronFramePanel` (dialogue), `IronBarFrame` (bottom bar, bronze top rule). Wells:
+  `IronWell`, `IronLineWell`. Portraits: `IronPortraitFrame`, `IronPortraitFrameSmall`,
+  `HUDPortraitFrame`. Skill check: `CheckChip`.
+- Selection is violet. In combat the top rule and END TURN are the bronze; dialogue has none.
+  The Soul Gauge keeps its own fill.
+
 ## The Balance UI language (FR-601 / FR-602 / FR-606)
 
 Repo-side extension, authored here rather than synced — **closes #99**. FR-601 requires this

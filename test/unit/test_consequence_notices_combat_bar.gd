@@ -2,8 +2,11 @@ extends GdUnitTestSuite
 ## #628: consequence notices clear the one-bar HUD throughout entry and exit.
 
 const HUD_SCENE := preload("res://ui/hud/field_hud.tscn")
-const EXPLORE_OFFSETS := Vector2(-420.0, -104.0)
 const NOTICE_GAP := 20.0
+## The stack is 316 px tall and sits a gap above the exploration bar.
+const EXPLORE_OFFSETS := Vector2(
+	-FieldHUD.EXPLORE_BAR_HEIGHT - NOTICE_GAP - 316.0, -FieldHUD.EXPLORE_BAR_HEIGHT - NOTICE_GAP
+)
 ## The bar's height tween can settle a few ten-thousandths of a pixel off its target.
 const OFFSET_TOLERANCE := 0.01
 

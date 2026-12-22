@@ -1,7 +1,7 @@
 class_name FieldHUD
 extends CanvasLayer
 ## Field HUD — the one bottom bar, in both modes (owner 2026-11-01). Per the DS layout rules:
-## pinned to the bottom edge with a 2px bronze top rule; the SoulGauge is always the
+## pinned to the bottom edge in the Iron Post frame (#730) with a 2px bronze top rule; the SoulGauge is always the
 ## rightmost element in it. In exploration the bar carries the objective and the party
 ## strip. On combat start the same bar grows its combat parts (BattleInterface's CombatBar:
 ## active member, message window, commands, party, turn controls) and the thin turn strip
@@ -25,8 +25,13 @@ const GROUP := &"field_hud"
 const PartyMemberVisualsScript := preload("res://actors/party_followers/party_member_visuals.gd")
 const BATTLE_INTERFACE_SCENE := preload("res://ui/hud/battle_interface.tscn")
 const COMBAT_AUDIO := preload("res://audio/combat_audio.gd")
-const EXPLORE_BAR_HEIGHT := 84.0
-const COMBAT_BAR_HEIGHT := 196.0
+## #730: the Iron Post frame takes 16 px at the top and 14 at the bottom of either height.
+const EXPLORE_BAR_HEIGHT := 112.0
+const COMBAT_BAR_HEIGHT := 240.0
+## Where the bar's contents start: inside the bevel and clear of the rivets.
+const BAR_INSET_X := 30.0
+const BAR_INSET_TOP := 22.0
+const BAR_INSET_BOTTOM := 18.0
 const COMBAT_HINTS := "WASD  SCROLL    SPACE  END TURN    B  BREAKDOWN    ESC  PAUSE"
 ## The AI-vs-AI demo takes no orders, so its hints leave END TURN out (item 33).
 const COMBAT_WATCH_HINTS := "WASD  SCROLL    B  BREAKDOWN    ESC  PAUSE"
@@ -90,16 +95,14 @@ func _ready() -> void:
 	var bar: Control = $Bar
 	_bar = bar
 	bar.theme = UIManager.ui_theme  # CanvasLayer children don't inherit the root Window theme
-	bar.draw.connect(
-		func() -> void:
-			# the 2px bronze top rule
-			bar.draw_rect(Rect2(0, 0, bar.size.x, DS.BORDER_TRIM_W), DS.BRONZE_1)
-			# stone fill under the bar, slightly scrimmed so the field reads through
-			bar.draw_rect(
-				Rect2(0, DS.BORDER_TRIM_W, bar.size.x, bar.size.y), Color(DS.STONE_0, 0.82)
-			)
-	)
-	bar.queue_redraw()
+	# The iron frame with the bronze top rule, under everything else on the bar.
+	var frame := Panel.new()
+	frame.name = "Frame"
+	frame.theme_type_variation = "IronBarFrame"
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(frame)
+	bar.move_child(frame, 0)
 	bar.resized.connect(_apply_insets)
 	# Preserve the authored exploration gap while the bar grows or retracts (#628).
 	var notices := $ConsequenceNotices as ConsequenceNotices
@@ -111,10 +114,10 @@ func _ready() -> void:
 	column.name = "BarColumn"
 	column.theme_type_variation = "HUDBarColumn"
 	column.set_anchors_preset(Control.PRESET_FULL_RECT)
-	column.offset_left = DS.SPACE_8
-	column.offset_top = DS.BORDER_TRIM_W + DS.SPACE_3
+	column.offset_left = BAR_INSET_X
+	column.offset_top = BAR_INSET_TOP
 	column.offset_right = -270.0
-	column.offset_bottom = -DS.SPACE_2
+	column.offset_bottom = -BAR_INSET_BOTTOM
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(column)
 	_bar_column = column
@@ -268,10 +271,10 @@ func enter_combat(field: FieldMap) -> BattleInterface:
 	combat_bar = battle_interface.combat_bar
 	combat_bar.reparent(_bar, false)
 	combat_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
-	combat_bar.offset_left = 24.0
-	combat_bar.offset_top = float(DS.BORDER_TRIM_W) + 6.0
+	combat_bar.offset_left = BAR_INSET_X
+	combat_bar.offset_top = BAR_INSET_TOP
 	combat_bar.offset_right = -270.0
-	combat_bar.offset_bottom = -6.0
+	combat_bar.offset_bottom = -BAR_INSET_BOTTOM
 	_bar_column.visible = false
 	_tutorial.text = tr(COMBAT_WATCH_HINTS if battle_interface.autoplaying() else COMBAT_HINTS)
 	refresh_key_hints()
