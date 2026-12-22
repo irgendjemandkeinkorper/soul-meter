@@ -29,7 +29,8 @@ extends TileMapLayer
 ## or a piece of furniture inside a walk-in building (owner list item 35): its collision is an
 ## inset diamond and the walk grid gives it no clearance ring, so a one-cell wall line leaves its
 ## doorway and the room open. `tools/paint_blocking.gd` paints every cell inside a
-## `WalkInBuilding` footprint as `THIN_TILE`.
+## `WalkInBuilding` footprint as `THIN_TILE`, and every solid cell beside a `TravelExit`, whose
+## trigger the ring would cover (#711).
 ##
 ## Actors (NPCs, townsfolk) are NOT painted here. They are dynamic and are layered on top of
 ## this static set as occupancy — see `world/nav/nav_occupancy.gd` and `IsoGrid.set_occupant()`.

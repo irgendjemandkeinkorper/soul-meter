@@ -1,0 +1,86 @@
+    0.0s  === 0: Launch the kit to the title
+    2.5s  window (0, 0, 1280, 720)
+    4.1s  frame 01-title.jpg
+    4.1s  === 0 took 0.10 min
+    4.1s  === A: New game: character creation and intro (setup)
+    6.6s  frame 02-chargen.jpg
+   11.2s  frame 03-chargen-named.jpg
+   13.0s  frame 04-intro.jpg
+   16.1s  arrived in lower_trial_hall.tscn
+   16.2s  frame 05-trial-hall.jpg
+   16.2s  === A took 0.20 min
+   16.2s  === B: Lower Trial Hall: visible skill check, trial, out to Dom (item 2)
+   16.5s  walked to EntranceAide in 0 click(s), 0 s
+   16.9s  EntranceAide: '"I will take the trial."' of ['[UNDERTONE] | 44% | "Read the trial\'s intent and ask to pass."', '"I will take the trial."']
+   17.0s  frame 06-aide-choice.jpg
+   19.6s  walked to InteractionSwitch in 1 click(s), 1 s
+   22.9s  frame 07-on-the-way-fight.jpg
+   24.6s  Tesser Vane strikes Trial Warden [Vane:24 Warden:18] balance 0
+   27.1s  Tesser Vane strikes Trial Warden [Vane:24 Warden:15] balance 0
+   30.3s  Tesser Vane strikes Trial Warden [Vane:23 Warden:12] balance 0
+   31.9s  Tesser Vane strikes Trial Warden [Vane:23 Warden:12] balance 0
+   33.5s  Tesser Vane strikes Trial Warden [Vane:23 Warden:12] balance 0
+   36.7s  Tesser Vane strikes Trial Warden [Vane:22 Warden:12] balance 0
+   38.4s  Tesser Vane strikes Trial Warden [Vane:22 Warden:8] balance 0
+   40.0s  Tesser Vane strikes Trial Warden [Vane:22 Warden:4] balance 0
+   40.0s  on-the-way fight over after 8 orders: VICTORY slain
+   42.1s  frame 08-on-the-way-ended.jpg
+   43.0s  frame 09-on-the-way-spoils.jpg
+   45.6s  walked to TrialDoorKey in 2 click(s), 25 s
+   46.5s  frame 10-trial-key.jpg
+   51.7s  frame 11-on-the-way-fight.jpg
+   54.0s  Tesser Vane steps toward Trial Warden [Vane:22 Warden:18] balance 0
+   57.5s  Tesser Vane strikes Trial Warden [Vane:22 Warden:18 Warden:18] balance 0
+   59.2s  Tesser Vane strikes Trial Warden [Vane:22 Warden:18 Warden:18] balance 0
+   60.8s  Tesser Vane strikes Trial Warden [Vane:22 Warden:15 Warden:18] balance 0
+   64.0s  Tesser Vane strikes Trial Warden [Vane:21 Warden:9 Warden:18] balance 0
+   65.6s  Tesser Vane strikes Trial Warden [Vane:21 Warden:5 Warden:18] balance 0
+   67.2s  Tesser Vane strikes Trial Warden [Vane:21 Warden:1 Warden:18] balance 0
+   69.5s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:18] balance 0
+   73.4s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:13] balance 0
+   75.0s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:9] balance 0
+   76.6s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:5] balance 0
+   76.6s  on-the-way fight over after 11 orders: VICTORY slain
+   78.7s  frame 12-on-the-way-ended.jpg
+   81.4s  walked to StoreDoorLatch in 2 click(s), 35 s
+   81.8s  StoreDoorLatch: '"Put your shoulder to it."' of ['LOCKED [SLIP] | "Lift the latch through the gap, quietly." | Slip 40 needed — you have 32.', '"Put your shoulder to it."', '"Leave it."']
+   82.0s  frame 13-store-door-choice.jpg
+   86.0s  frame 14-on-the-way-fight.jpg
+   88.4s  Tesser Vane steps toward Trial Warden [Vane:21 Warden:18] balance 0
+   91.4s  Tesser Vane strikes Trial Warden [Vane:21 Warden:18 Warden:18] balance 0
+   93.0s  Tesser Vane strikes Trial Warden [Vane:21 Warden:15 Warden:18] balance 0
+   96.2s  Tesser Vane strikes Trial Warden [Vane:21 Warden:12 Warden:18] balance 0
+   98.0s  Tesser Vane strikes Trial Warden [Vane:21 Warden:6 Warden:18] balance 0
+  100.5s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:18] balance 0
+  103.0s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:18] balance 0
+  104.6s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:13] balance 0
+  107.8s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:8] balance 0
+  109.4s  Tesser Vane strikes Trial Warden [Vane:21 Warden:0 Warden:4] balance 0
+  109.4s  on-the-way fight over after 10 orders: VICTORY slain
+  111.6s  frame 15-on-the-way-ended.jpg
+  113.1s  walked to BlastingCharge in 2 click(s), 29 s
+  117.8s  walked to BlastSeam in 1 click(s), 3 s
+  118.2s  BlastSeam: '"Set the blasting charge in the seam and light the cord."' of ['"Set the blasting charge in the seam and light the cord."', '"Leave it."']
+  118.4s  frame 16-blast-seam-choice.jpg
+  121.9s  frame 17-blast-door.jpg
+  123.0s  walked to TrialKeeper in 1 click(s), 1 s
+  123.4s  TrialKeeper: '"Fight me, then."' of ['LOCKED [SWAY] | "No blood is needed; yielding proves the same lesson." | Sway 40 needed — you have 16.', '"Fight me, then."', '"I need a moment."']
+  123.6s  frame 18-keeper-choice.jpg
+  127.0s  frame 19-keeper-fight.jpg
+  128.6s  Tesser Vane strikes Trial Keeper [Vane:21 Keeper:22] balance 0
+  131.1s  Tesser Vane strikes Trial Keeper [Vane:21 Keeper:20] balance 0
+  134.3s  Tesser Vane strikes Trial Keeper [Vane:20 Keeper:18] balance 0
+  136.0s  Tesser Vane strikes Trial Keeper [Vane:20 Keeper:18] balance 0
+  137.6s  Tesser Vane strikes Trial Keeper [Vane:20 Keeper:15] balance 0
+  140.8s  Tesser Vane strikes Trial Keeper [Vane:19 Keeper:12] balance 0
+  142.4s  Tesser Vane strikes Trial Keeper [Vane:19 Keeper:9] balance 0
+  144.0s  Tesser Vane strikes Trial Keeper [Vane:19 Keeper:6] balance 0
+  148.2s  Tesser Vane strikes Trial Keeper [Vane:18 Keeper:3] balance 0
+  148.3s  keeper fight over after 9 orders: VICTORY slain
+  150.4s  frame 20-keeper-ended.jpg
+  151.3s  frame 21-keeper-spoils.jpg
+  155.8s  (slow answer: state {} took 2.0 s)
+  157.0s  arrived in starting_town.tscn
+  157.2s  frame 22-dom.jpg
+  157.2s  === B took 2.35 min
+  157.2s  REHEARSAL: stopped

@@ -64,6 +64,14 @@ func test_release_exporters_probe_the_exported_pack() -> void:
 		assert_str(source).contains("SOUL_METER_PACK_PROBE_LIST")
 
 
+## #711: the text-to-binary conversion ran only in exports, so no test from source saw what it lost:
+## changes inside instanced scenes, scripts' packed arrays, and `.tres` names in directory scans.
+func test_exports_ship_authored_text_resources_unconverted() -> void:
+	assert_bool(
+		bool(ProjectSettings.get_setting("editor/export/convert_text_resources_to_binary", true))
+	).is_false()
+
+
 func test_playtest_builder_offers_the_windows_kit() -> void:
 	var source := FileAccess.get_file_as_string(PLAYTEST_BUILD_SCRIPT)
 	assert_str(source).contains("--target")

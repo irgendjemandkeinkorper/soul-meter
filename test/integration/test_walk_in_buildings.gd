@@ -95,10 +95,23 @@ func test_each_wall_body_holds_its_building_s_solid_cells() -> void:
 			assert_bool(painted).override_failure_message("%s cell %s" % [building_name, cell]).is_equal(cell in solid)
 			if painted:
 				assert_int(blocking.get_cell_alternative_tile(cell)).is_equal(BlockingLayer.THIN_TILE)
-	# Off the footprints, painted cells keep their clearance ring.
+	# Off the footprints, painted cells keep their clearance ring, except beside a travel exit,
+	# whose trigger the ring would cover (#711).
+	var reach: Vector2 = load(PAINT_TOOL).get_script_constant_map()["EXIT_REACH"]
+	var layer_to_root := SolidFootprints.transform_in(blocking, root)
+	var exits := root.find_children("*", "TravelExit", true, false)
+	assert_int(exits.size()).is_greater(0)
 	for cell: Vector2i in blocking.get_used_cells():
-		if not footprints.has(cell):
-			assert_int(blocking.get_cell_alternative_tile(cell)).override_failure_message("painted cell %s" % cell).is_equal(0)
+		if footprints.has(cell):
+			continue
+		var at := layer_to_root * blocking.map_to_local(cell)
+		var beside_exit := exits.any(func(exit: Node) -> bool:
+			var gap := (at - SolidFootprints.transform_in(exit as Node2D, root).origin).abs()
+			return gap.x <= reach.x and gap.y <= reach.y
+		)
+		assert_int(blocking.get_cell_alternative_tile(cell)).override_failure_message("painted cell %s" % cell).is_equal(
+			BlockingLayer.THIN_TILE if beside_exit else 0
+		)
 
 
 ## The player's walk grid keeps a body's width clear of solid cells, but not of the thin cells

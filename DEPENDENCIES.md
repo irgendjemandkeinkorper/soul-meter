@@ -87,6 +87,10 @@ reference, then run the affected workflow manually before merging.
   `.dialogue` resource; the CI Windows artifact did until 2026-11-20. Both exporters
   (`scripts/build_playtest.sh`, the CI `package-windows` job) run `tools/playtest_pack_probe.gd`
   against the exported pack and fail if any dialogue is missing.
+- Keep `editor/export/convert_text_resources_to_binary=false` in `project.godot`. The 4.7.1
+  conversion drops changes inside instanced scenes, empties scripts' packed arrays, and renames
+  `.tres` files to `.tres.remap` in directory scans (#711). Only an exported build shows it; the
+  same pack probe checks a sample of each.
 - With plugins on, Pandora's release hook adds its own compressed `data.pandora`, encoded
   ASCII-only (it drops the Unicode sigils and names), and release builds load that copy. Nothing
   at runtime reads Pandora: the game reads `data/generated/*`. The preset still includes the raw
