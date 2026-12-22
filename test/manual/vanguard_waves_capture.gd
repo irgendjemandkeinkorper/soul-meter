@@ -76,7 +76,14 @@ func test_the_vanguard_warns_then_streams_in() -> void:
 	await _wait(1.0)
 	await _shoot("vanguard-3-pack-in-thief-coming")
 	await _drive_until(3)
-	await _wait(1.5)
+	# The strip follows what the field has shown, so the thief stays in COMING until the beats
+	# before it have played. Given that time, it must hand over.
+	var strip := hud.battle_interface.turn_timeline
+	var waited := Time.get_ticks_msec()
+	while strip.coming_row.visible and Time.get_ticks_msec() - waited < 20000:
+		await _wait(0.1)
+	print("VANGUARD_HANDOVER_MS ", Time.get_ticks_msec() - waited, " idle=", hud.battle_interface.stage.presentation_idle())
+	assert_bool(strip.coming_row.visible).override_failure_message(strip.coming_text()).is_false()
 	await _shoot("vanguard-4-all-in")
 	print("VANGUARD_JOINED ", _joined)
 	assert_int(_joined.size()).is_equal(3)
