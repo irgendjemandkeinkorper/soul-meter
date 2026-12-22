@@ -60,6 +60,29 @@ if [ "$whole_test_tree_requested" -eq 1 ] && [ "$manual_suite_requested" -eq 0 ]
 	test_args+=("-i" "test/manual")
 fi
 
+# gdUnit4 walks a directory in the order the filesystem lists it, which differs between
+# checkouts and CI runner images (three orders seen, 2026-12). Name the suites in sorted order
+# instead, so a whole-tree run is the same run everywhere.
+if [ "$whole_test_tree_requested" -eq 1 ]; then
+	sorted_args=()
+	for ((index = 0; index < ${#test_args[@]}; index++)); do
+		if [ "${test_args[$index]}" = "-a" ] && [ "${test_args[$((index + 1))]:-}" = "test" ]; then
+			while IFS= read -r suite; do
+				sorted_args+=("-a" "res://$suite")
+			done < <(find test -path test/manual -prune -o -name 'test_*.gd' -print | LC_ALL=C sort)
+			index=$((index + 1))
+		else
+			sorted_args+=("${test_args[$index]}")
+		fi
+	done
+	test_args=("${sorted_args[@]}")
+	# gdUnit4 exits 0 when it finds no tests, so an empty list must fail here.
+	if [[ " ${test_args[*]} " != *" res://test/"* ]]; then
+		echo "scripts/test.sh: no test suites found under test/ (run from the repository root)" >&2
+		exit 1
+	fi
+fi
+
 godot_args=()
 if [ "${SOUL_METER_HEADLESS:-0}" = "1" ]; then
 	godot_args+=("--headless")

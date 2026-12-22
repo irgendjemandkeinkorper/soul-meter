@@ -591,6 +591,9 @@ func request_area_access(
 	_pending_area_scene = location.scene_path
 	_pending_area_spawn = location.resolve_spawn(spawn_id)
 	_area_access_result = -1
+	# The guard mirrors a ledger that can change without a signal (a load, a new game), so it is
+	# read again at the door: a stale grant would open a yard the prompt shows as locked.
+	_sync_reputation_guards()
 	send_event(&"garrison_yard_access")
 	if _area_access_result == -1:
 		if bool(($StateChart/Root/Playing/Active as Node).get("active")):

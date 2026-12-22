@@ -516,6 +516,9 @@ func test_cask_warehouse_stays_locked_until_the_casks_are_traced_then_round_trip
 
 
 func test_garrison_yard_stays_locked_until_iron_companies_standing_is_warm() -> void:
+	# Leave the chart's mirrored guard granted, then reset the ledger the way a load or a new
+	# game does (no signal): the door must judge the standing as it is now.
+	Reputation.record("player", "iron-companies", 15.0, "stale guard", "dom")
 	Reputation.from_dict({})
 	var entry := BuildingTransitionRegistry.entry_for(&"garrison_yard")
 	var source := _make_scene(entry.source_scene)

@@ -7,10 +7,15 @@ const SCENE := "res://world/kesselford.tscn"
 const DressLocation := preload("res://tools/dress_location.gd")
 
 var _saved_state: Dictionary
+var _saved_clock: Dictionary
 
 
 func before_test() -> void:
 	_saved_state = GameState.to_dict().duplicate(true)
+	# Townsfolk with a routine stand elsewhere in each phase; the dressing is laid out around
+	# their morning posts, so the clock starts there whatever ran before.
+	_saved_clock = WorldClock.to_dict().duplicate(true)
+	WorldClock.reset()
 	if GameState.party.is_empty():
 		GameState._seed_demo_data()
 
@@ -18,6 +23,7 @@ func before_test() -> void:
 func after_test() -> void:
 	UIManager.close_all()
 	GameState.from_dict(_saved_state)
+	WorldClock.from_dict(_saved_clock)
 
 
 func test_the_dressing_loads_and_its_solid_pieces_block_the_shared_grid() -> void:
