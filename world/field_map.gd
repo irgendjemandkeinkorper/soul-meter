@@ -21,6 +21,7 @@ var _combat_mode_active: bool = false
 var _restore_controls: Array[Callable] = []
 var _label_restore: Array[Callable] = []
 var _grid_layer: FieldGridLayer
+var _alert_telegraph: AlertTelegraph
 ## Node2D -> {"target": world seat, "speed": px/s}, while a body walks onto its seat.
 var _seat_walks: Dictionary = {}
 
@@ -45,11 +46,22 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_grid_layer = FieldGridLayer.new(self)
 	add_child(_grid_layer)
+	_alert_telegraph = AlertTelegraph.new(self)
+	add_child(_alert_telegraph)
 
 
 ## The hex grid drawn on this field's floor (see FieldGridLayer).
 func grid_layer() -> FieldGridLayer:
 	return _grid_layer
+
+
+## The warning shown before a fight, and over the foes still on their way (see AlertTelegraph).
+func alert_telegraph() -> AlertTelegraph:
+	return _alert_telegraph
+
+
+func in_combat_mode() -> bool:
+	return _combat_mode_active
 
 
 func _theme_world_labels() -> void:
@@ -331,19 +343,33 @@ func hostiles() -> Array[Hostile]:
 func propagate_alerts() -> void:
 	if no_combat_zone():
 		return
-	var actors := hostiles()
 	_connect_hostiles()
+	for hostile: Hostile in next_to_hear():
+		hostile.request_alert()
+
+
+## The hostiles the next alert pass reaches: idle, listening, and within a fighting hostile's
+## chain radius. The pass itself, the marks over their heads and the strip's COMING row (#611) all
+## read this, so a warning cannot disagree with what happens.
+func next_to_hear() -> Array[Hostile]:
+	var hearing: Array[Hostile] = []
+	if no_combat_zone():
+		return hearing
+	var actors := hostiles()
 	var sources: Array[Hostile] = []
 	for hostile: Hostile in actors:
 		if hostile.state == Hostile.State.IN_COMBAT:
 			sources.append(hostile)
+	if sources.is_empty():
+		return hearing
 	for hostile: Hostile in actors:
-		if hostile.state != Hostile.State.IDLE:
+		if not hostile.is_listening():
 			continue
 		for source: Hostile in sources:
-			if source.global_position.distance_to(hostile.global_position) <= source.chain_radius:
-				hostile.request_alert()
+			if source.can_be_heard_by(hostile):
+				hearing.append(hostile)
 				break
+	return hearing
 
 
 ## Hostiles may be authored in the scene or spawned later, and a field can be entered more than

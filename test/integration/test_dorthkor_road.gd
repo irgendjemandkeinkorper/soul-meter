@@ -188,3 +188,131 @@ func _collect_travelers(node: Node, found: Array[Node2D]) -> void:
 		found.append(node as Node2D)
 	for child: Node in node.get_children():
 		_collect_travelers(child, found)
+
+
+const VANGUARD: Array[String] = ["BreachHound", "PackHoundNorth", "PackHoundSouth", "RiftScavenger"]
+
+
+func _vanguard(road: Node) -> Array[Hostile]:
+	var found: Array[Hostile] = []
+	for actor_name: String in VANGUARD:
+		found.append(road.get_node_or_null(actor_name) as Hostile)
+	return found
+
+
+## Owner 2026-12-22 (#609): scout, pack, thief. Each wave stands inside the last one's earshot and
+## outside every earlier one's, and only the scout can be woken by walking up to it.
+func test_the_vanguard_stands_as_scout_pack_and_thief() -> void:
+	var runner := scene_runner(SCENE_PATH)
+	await runner.simulate_frames(3)
+	var foes := _vanguard(runner.scene())
+	for foe: Hostile in foes:
+		assert_object(foe).is_not_null()
+		if foe == null:
+			return
+		assert_str(String(foe.group_id)).is_equal("dorthkor-vanguard")
+	var scout := foes[0]
+	var thief := foes[3]
+	for hound: Hostile in [foes[1], foes[2]]:
+		assert_float(scout.global_position.distance_to(hound.global_position)).is_less(scout.chain_radius)
+		assert_float(hound.global_position.distance_to(thief.global_position)).is_less(hound.chain_radius)
+	assert_float(scout.global_position.distance_to(thief.global_position)).is_greater(scout.chain_radius)
+	var contact := scout.global_position.x - scout.alert_radius
+	for later: Hostile in [foes[1], foes[2], thief]:
+		assert_float(later.global_position.x - later.alert_radius).is_greater(contact + 100.0)
+	# The scout runs to the party before the first measure asks who heard. The party stands at
+	# most its alert radius away, so this is the farthest its fight can drift from the pack.
+	for hound: Hostile in [foes[1], foes[2]]:
+		var drifted := scout.global_position.distance_to(hound.global_position) + scout.alert_radius - 45.0
+		assert_float(drifted).override_failure_message("%s stops hearing a scout that charges" % hound.name) \
+			.is_less(scout.chain_radius)
+
+
+## The party sees every wave react, by shape and not only colour, before anyone is alerted.
+func test_the_whole_vanguard_warns_before_contact_and_settles_when_the_party_backs_off() -> void:
+	var runner := scene_runner(SCENE_PATH)
+	await runner.simulate_frames(3)
+	var road := runner.scene()
+	var foes := _vanguard(road)
+	var player := road.get_node("Player") as Node2D
+	var field := road.find_child("FieldMap", true, false) as FieldMap
+	var telegraph := field.alert_telegraph()
+	telegraph.refresh()
+	for foe: Hostile in foes:
+		assert_bool(foe.is_wary()).is_false()
+	assert_int(telegraph.earshot().size()).is_equal(0)
+
+	player.global_position = foes[0].global_position - Vector2(foes[0].alert_radius + 60.0, 0)
+	telegraph.refresh()
+	for foe: Hostile in foes:
+		assert_int(foe.state).is_equal(Hostile.State.IDLE)
+		assert_bool(foe.is_wary()).override_failure_message("%s gives no warning" % foe.name).is_true()
+		assert_bool((foe.get_node("AlertMark") as Node2D).visible).is_true()
+		assert_bool((foe.get_node("Sprite2D") as Sprite2D).flip_h) \
+			.override_failure_message("%s does not turn to the party" % foe.name).is_true()
+	assert_int(telegraph.earshot().size()).override_failure_message("one line around all who will hear") \
+		.is_equal(1)
+	for foe: Hostile in foes:
+		assert_bool(Geometry2D.is_point_in_polygon(foe.global_position, telegraph.earshot()[0])).is_true()
+	var muster := road.get_node("MusteredDead") as Hostile
+	assert_bool(muster.is_wary()).override_failure_message("a locked group is not in this fight").is_false()
+
+	player.global_position = Vector2(180, 450)
+	telegraph.refresh()
+	for foe: Hostile in foes:
+		assert_bool(foe.is_wary()).is_false()
+		assert_bool((foe.get_node("AlertMark") as Node2D).visible).is_false()
+
+
+## The proof itself: one session opens on the scout, then the pack, then the thief stream into it.
+func test_the_vanguard_streams_into_one_fight_wave_by_wave() -> void:
+	var runner := scene_runner(SCENE_PATH)
+	await runner.simulate_frames(3)
+	var road := runner.scene()
+	var foes := _vanguard(road)
+	var player := road.get_node("Player") as Node2D
+	player.global_position = foes[0].global_position - Vector2(foes[0].alert_radius - 20.0, 0)
+	await runner.simulate_frames(2)
+	var field := road.find_child("FieldMap", true, false) as FieldMap
+	if not Battle.session_active:
+		assert_bool(Battle.start_session(field, foes[0]).get("allowed", false)).is_true()
+	var session := Battle.controller
+	assert_array(Battle.enemies.map(func(actor: BattleActor) -> String: return String(actor.combat_id))) \
+		.is_equal([String(foes[0].combat_id)])
+	for actor: BattleActor in Battle.allies + Battle.enemies:
+		actor.max_hp = 9999
+		actor.hp = 9999
+
+	var board := Battle.controller.battlefield as GridBattlefieldModel
+	for foe: Hostile in foes:
+		assert_bool(board._grid.is_point_solid(foe.sync_cell())) \
+			.override_failure_message("%s stands where no fighter can be seated" % foe.name).is_false()
+
+	var measures := [0]
+	var count := func(event: CombatEvent) -> void:
+		if event.type == &"measure_started":
+			measures[0] += 1
+	Battle.combat_event.connect(count)
+	var joined := {}
+	Battle.hostile_admitted.connect(func(admission: SessionAdmission) -> void:
+		joined[admission.combat_id] = measures[0])
+	var guard := 0
+	while guard < 120 and joined.size() < 3 and not Battle.ended:
+		guard += 1
+		if Battle.controller.state == CombatController.State.ALLY_TURN \
+				and bool(Battle.controller.submit_action(&"guard").get("allowed", false)):
+			continue
+		Battle.controller.end_turn()
+	Battle.combat_event.disconnect(count)
+	print("VANGUARD_WAVES ", joined, " measures=", measures[0])
+	assert_int(joined.size()).override_failure_message("joined: %s after %d measures" % [joined, measures[0]]) \
+		.is_equal(3)
+	assert_object(Battle.controller).is_same(session)
+	if joined.size() == 3:
+		var pack := maxi(int(joined[foes[1].combat_id]), int(joined[foes[2].combat_id]))
+		assert_int(int(joined[foes[3].combat_id])).override_failure_message("the thief comes last: %s" % joined) \
+			.is_greater(pack)
+	if Battle.session_active:
+		Battle._end_session(null)
+	Battle.controller = null
+	Battle.ended = true

@@ -15,6 +15,9 @@ signal speech_requested(dialogue_path: String, dialogue_start: String)
 ## Same-map combat D5. A session is one continuous fight on the loaded field, opened by an
 ## alert rather than by an encounter id, and grown by `admit()` while it runs.
 signal session_ended(result: BattleResult)
+## #610: a hostile joined the running ambient fight. Emitted once per joiner, from `admit()`; the
+## foe that opened the fight and a repeated alert are not joins.
+signal hostile_admitted(admission: SessionAdmission)
 
 const ACTION_STRIKE := &"strike"
 const ACTION_GUARD := &"guard"
@@ -373,6 +376,7 @@ func admit(hostile: Hostile) -> Dictionary:
 		return result
 	_track_session_hostile(hostile, actor)
 	_prepare_enemy_knowledge([actor])
+	hostile_admitted.emit(SessionAdmission.of(actor, controller.scheduler))
 	return result
 
 
@@ -501,6 +505,24 @@ func _propagate_session_alerts() -> void:
 	if not session_active or not _ambient_session or _session_field == null:
 		return
 	_session_field.propagate_alerts()
+
+
+## #611: who the next measure's alert pass would bring in, as presentation rows. Names only: when
+## they arrive and what they intend is not told (owner 2026-12-22).
+func pending_reinforcements() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if not session_active or not _ambient_session or not is_instance_valid(_session_field):
+		return rows
+	for hostile: Hostile in _session_field.next_to_hear():
+		var actor := hostile.battle_actor()
+		if actor != null:
+			rows.append({
+				"id": String(actor.combat_id),
+				"display_name": actor.display_name,
+				"archetype_id": actor.archetype_id,
+				"side": &"enemy",
+			})
+	return rows
 
 
 ## #605 call (owner 2026-12-15): the idle hostiles within the call radius of `enemy`'s body,

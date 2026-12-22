@@ -1022,3 +1022,85 @@ func test_losing_an_ambient_fight_costs_coin_and_standing_and_names_the_wake_hub
 	).is_equal("")
 	Reputation.from_dict(reputation_before)
 	SaveGame._pending_autosave_reason = autosave_before
+
+
+## #610: joining a running fight is announced once per joiner, by the one admission path, with a
+## copy of where charge time seated it. The opener is not a joiner and a repeated alert is silent.
+func test_each_admission_is_announced_once_with_its_place_in_charge_time() -> void:
+	var field := await _field()
+	var first := _hostile(field, "First", Vector2i(30, 30))
+	var second := _hostile(field, "Second", Vector2i(32, 30))
+	var third := _hostile(field, "Third", Vector2i(34, 30))
+	var heard: Array[SessionAdmission] = []
+	var listen := func(admission: SessionAdmission) -> void: heard.append(admission)
+	Battle.hostile_admitted.connect(listen)
+	assert_bool(Battle.start_session(field, first).get("allowed", false)).is_true()
+	assert_int(heard.size()).override_failure_message("the opener does not join a running fight").is_equal(0)
+	var session := Battle.controller
+	var order_before := _first_turns(Battle.controller.scheduler.peek_order(16))
+
+	for joiner: Hostile in [second, third]:
+		assert_bool(Battle.admit(joiner).get("allowed", false)).is_true()
+		Battle.admit(joiner)
+	Battle.hostile_admitted.disconnect(listen)
+
+	assert_int(heard.size()).is_equal(2)
+	assert_object(Battle.controller).override_failure_message("the fight must not restart").is_same(session)
+	for index: int in 2:
+		var joiner: Hostile = [second, third][index]
+		assert_str(String(heard[index].combat_id)).is_equal(String(joiner.combat_id))
+		assert_int(Battle.enemies.count(joiner.battle_actor())).is_equal(1)
+	var order := _first_turns(Battle.controller.scheduler.peek_order(16))
+	assert_int(heard[1].charge).is_equal(Battle.controller.scheduler.charge_of(third.battle_actor()))
+	assert_int(heard[1].turns_before).is_equal(_turn_index(third.battle_actor()))
+	var kept: Array = order.filter(func(id: String) -> bool: return order_before.has(id))
+	assert_array(kept).override_failure_message("a joiner never reorders those already seated") \
+		.is_equal(order_before)
+	field.get_parent().queue_free()
+	await get_tree().process_frame
+
+
+## #611: what the strip calls COMING is exactly what the next measure's alert pass will reach.
+func test_pending_reinforcements_are_the_next_hop_only() -> void:
+	var field := await _field()
+	var hops: Array[Hostile] = []
+	for index: int in 3:
+		hops.append(_hostile(field, "Hop%d" % index, Vector2i(30 + index * 2, 30)))
+	var one_hop := maxf(
+		hops[0].global_position.distance_to(hops[1].global_position),
+		hops[1].global_position.distance_to(hops[2].global_position)
+	) + 1.0
+	for hostile: Hostile in hops:
+		hostile.chain_radius = one_hop
+	assert_array(Battle.pending_reinforcements()).is_empty()
+	assert_bool(Battle.start_session(field, hops[0]).get("allowed", false)).is_true()
+	assert_array(_pending_ids()).is_equal([String(hops[1].combat_id)])
+	hops[1].required_flag = "test_609_never_set"
+	assert_array(_pending_ids()).override_failure_message("a deaf hostile is not coming").is_empty()
+	hops[1].required_flag = ""
+	assert_bool(Battle.admit(hops[1]).get("allowed", false)).is_true()
+	assert_array(_pending_ids()).is_equal([String(hops[2].combat_id)])
+	field.get_parent().queue_free()
+	await get_tree().process_frame
+
+
+func _pending_ids() -> Array:
+	return Battle.pending_reinforcements().map(func(row: Dictionary) -> String: return str(row["id"]))
+
+
+## Each seated fighter once, in the order of its first projected turn.
+func _first_turns(order: Array[Dictionary]) -> Array:
+	var ids: Array = []
+	for entry: Dictionary in order:
+		var id := String((entry["actor"] as BattleActor).combat_id)
+		if not ids.has(id):
+			ids.append(id)
+	return ids
+
+
+func _turn_index(actor: BattleActor) -> int:
+	var order := Battle.controller.scheduler.peek_order(16)
+	for index: int in order.size():
+		if order[index]["actor"] == actor:
+			return index
+	return -1
