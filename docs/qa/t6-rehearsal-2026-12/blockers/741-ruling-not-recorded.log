@@ -1,0 +1,52 @@
+    0.0s  === 0: Launch the kit to the title
+    4.0s  window (0, 0, 1280, 720)
+    5.7s  frame 01-title.jpg
+    5.7s  === 0 took 0.13 min
+    5.7s  === A: New game: character creation and intro (setup)
+    8.2s  frame 02-chargen.jpg
+   12.8s  frame 03-chargen-named.jpg
+   14.7s  frame 04-intro.jpg
+   16.8s  arrived in lower_trial_hall.tscn
+   17.0s  frame 05-trial-hall.jpg
+   17.0s  === A took 0.19 min
+   17.0s  === B: Lower Trial Hall: visible skill check, trial, out to Dom (item 2)
+   17.3s  walked to EntranceAide in 0 click(s)
+   17.8s  EntranceAide: '[UNDERTONE] | 49% | "Read the trial's intent and ask to pass."' of ['[UNDERTONE] | 49% | "Read the trial\'s intent and ask to pass."', '"I will take the trial."']
+   17.9s  frame 06-aide-choice.jpg
+   19.7s  ITEM 2 SEEN: [UNDERTONE] | 49% | "Read the trial's intent and ask to pass." (passed)
+  103.5s  (slow answer: state {} took 2.9 s)
+  104.7s  arrived in starting_town.tscn
+  104.9s  frame 07-dom.jpg
+  104.9s  === B took 1.47 min
+  104.9s  === C: Dom: the Four Arms, form the company (item 1)
+  107.3s  walked to TavernDoor in 1 click(s)
+  108.7s  arrived in dom_tavern.tscn
+  111.5s  frame 08-four-arms.jpg
+  113.2s  frame 09-four-arms-chosen.jpg
+  114.0s  ITEM 1 SEEN: company: Tesser Vane, Serai-Lun, Old Grumbrand
+  118.1s  (slow answer: state {} took 2.1 s)
+  119.3s  arrived in starting_town.tscn
+  119.3s  === C took 0.24 min
+  119.3s  === D: Side thread: Rain in the Register, taken and ruled (item 3, first half)
+  122.0s  walked to TownHallEntrance in 1 click(s)
+  123.4s  arrived in town_hall.tscn
+  127.2s  walked to hadrik-vale in 0 click(s)
+  127.7s  hadrik-vale: '"Reconstruct the rainbound register."' of ['"Reconstruct the rainbound register."', '"Close the drawer."']
+  127.8s  frame 10-hadrik-take-choice.jpg
+  134.5s  walked to ExitDoor in 0 click(s)
+  137.1s  (slow answer: state {} took 2.6 s)
+  138.3s  arrived in starting_town.tscn
+  154.9s  walked to brinna-fourbells in 9 click(s)
+  158.4s  walked to enna-grayscar in 1 click(s)
+  188.9s  walked to kessa-nightrail in 15 click(s)
+  191.7s  frame 11-participants-heard.jpg
+  195.0s  walked to TownHallEntrance in 2 click(s)
+  197.3s  arrived in town_hall.tscn
+  201.2s  walked to hadrik-vale in 0 click(s)
+  201.6s  hadrik-vale: '"The census name matches both watch records."' of ['"The census name matches both watch records."', 'LOCKED [UNWEAVE] | "Reconstruct the crossed-out entry from all three records." | Unweave 50 needed — you have 40.', '"Restore the crossed-out name as an active witness."', '"Close the disputed entry and release the night road."', '"Close the drawer."']
+  201.7s  frame 12-hadrik-trace-choice.jpg
+  203.8s  walked to hadrik-vale in 0 click(s)
+  204.3s  hadrik-vale: '"Restore the crossed-out name as an active witness."' of ['"Restore the crossed-out name as an active witness."', '"Close the disputed entry and release the night road."', '"Close the drawer."']
+  204.4s  frame 13-hadrik-rule-choice.jpg
+  206.3s  === D took 1.45 min
+  206.3s  REHEARSAL: stopped

@@ -1,0 +1,23 @@
+    0.0s  === 0: Launch the kit to the title
+    8.3s  window (0, 0, 1280, 720)
+   10.0s  frame 01-title.jpg
+   10.0s  === 0 took 0.20 min
+   10.0s  === A: New game: character creation and intro (setup)
+   13.7s  frame 02-chargen.jpg
+   18.6s  frame 03-chargen-named.jpg
+   20.7s  frame 04-intro.jpg
+   24.7s  arrived in lower_trial_hall.tscn
+   25.0s  frame 05-trial-hall.jpg
+   25.0s  === A took 0.25 min
+   25.0s  === B: Lower Trial Hall: visible skill check, trial, out to Dom (item 2)
+   25.4s  walked to EntranceAide in 0 click(s)
+   26.1s  EntranceAide: '"I will take the trial."' of ['LOCKED [UNDERTONE] | "Read the trial\'s intent and ask to pass." | Undertone 40 needed — you have 36.', '"I will take the trial."']
+   26.5s  frame 06-aide-choice.jpg
+   29.4s  walked to InteractionSwitch in 1 click(s)
+   46.7s  frame 07-on-the-way-fight.jpg
+   47.4s  Tesser Vane ends the turn [Vane:30 Warden:18] balance 0
+   48.0s  Tesser Vane ends the turn [Vane:30 Warden:18] balance 0
+  138.5s  frame 08-fight-stuck.jpg
+  138.5s  === B took 1.89 min
+  138.5s  STOPPED: no party turn in 90 s: {'ally_turn': False, 'idle': False, 'ally': ''}
+  138.5s  holding on display :146, port 23732

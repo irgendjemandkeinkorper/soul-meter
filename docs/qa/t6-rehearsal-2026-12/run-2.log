@@ -1,0 +1,244 @@
+    0.0s  === 0: Launch the kit to the title
+    2.5s  window (0, 0, 1280, 720)
+    4.1s  frame 01-title.jpg
+    4.1s  === 0 took 0.10 min
+    4.1s  === A: New game: character creation and intro (setup)
+    6.6s  frame 02-chargen.jpg
+   11.1s  frame 03-chargen-named.jpg
+   13.0s  frame 04-intro.jpg
+   15.0s  arrived in lower_trial_hall.tscn
+   15.1s  frame 05-trial-hall.jpg
+   15.1s  === A took 0.18 min
+   15.1s  === B: Lower Trial Hall: visible skill check, trial, out to Dom (item 2)
+   15.4s  walked to EntranceAide in 0 click(s), 0 s
+   15.8s  EntranceAide: '[UNDERTONE] | 52% | "Read the trial's intent and ask to pass."' of ['[UNDERTONE] | 52% | "Read the trial\'s intent and ask to pass."', '"I will take the trial."']
+   16.0s  frame 06-aide-choice.jpg
+   17.8s  ITEM 2 SEEN: [UNDERTONE] | 52% | "Read the trial's intent and ask to pass." (passed)
+   25.2s  (slow answer: state {} took 1.9 s)
+   26.4s  arrived in starting_town.tscn
+   26.5s  frame 07-dom.jpg
+   26.5s  === B took 0.19 min
+   26.5s  === C: Dom: the Four Arms, form the company (item 1)
+   28.9s  walked to TavernDoor in 1 click(s), 2 s
+   30.2s  arrived in dom_tavern.tscn
+   32.9s  frame 08-four-arms.jpg
+   34.5s  frame 09-four-arms-chosen.jpg
+   35.2s  ITEM 1 SEEN: company: Tesser Vane, Serai-Lun, Old Grumbrand
+   38.5s  (slow answer: state {} took 1.4 s)
+   39.7s  arrived in starting_town.tscn
+   39.7s  === C took 0.22 min
+   39.7s  === D: Side thread: Rain in the Register, taken and ruled (item 3, first half)
+   42.7s  stuck at [1875.9, 1438.7] on the way to TownHallEntrance; stepping D
+   44.1s  stuck at [1875.9, 1438.7] on the way to TownHallEntrance; stepping W
+   46.8s  walked to TownHallEntrance in 4 click(s), 7 s
+   48.1s  arrived in town_hall.tscn
+   51.9s  walked to hadrik-vale in 0 click(s), 4 s
+   52.4s  hadrik-vale: '"Reconstruct the rainbound register."' of ['"Reconstruct the rainbound register."', '"Close the drawer."']
+   52.5s  frame 10-hadrik-take-choice.jpg
+   59.6s  walked to ExitDoor in 0 click(s), 4 s
+   61.1s  (slow answer: state {} took 1.4 s)
+   62.3s  arrived in starting_town.tscn
+   69.3s  walked to brinna-fourbells in 3 click(s), 7 s
+   72.9s  walked to enna-grayscar in 1 click(s), 1 s
+   83.6s  walked to kessa-nightrail in 3 click(s), 8 s
+   86.4s  frame 11-participants-heard.jpg
+   89.2s  (slow answer: world {} took 1.3 s)
+   91.0s  walked to TownHallEntrance in 2 click(s), 5 s
+   92.2s  arrived in town_hall.tscn
+   96.0s  walked to hadrik-vale in 0 click(s), 4 s
+   96.5s  hadrik-vale: '"The census name matches both watch records."' of ['"The census name matches both watch records."', 'LOCKED [UNWEAVE] | "Reconstruct the crossed-out entry from all three records." | Unweave 50 needed — you have 24.', '"Close the drawer."']
+   96.6s  frame 12-hadrik-trace-choice.jpg
+   98.7s  walked to hadrik-vale in 0 click(s), 0 s
+   99.1s  hadrik-vale: 'SOUL +8 | "Restore the crossed-out name as an active witness."' of ['SOUL +8 | "Restore the crossed-out name as an active witness."', '"Close the disputed entry and release the night road."', '"Close the drawer."']
+   99.3s  frame 13-hadrik-rule-choice.jpg
+  100.5s  frame 14-reward.jpg
+  101.2s  pressed CONTINUE on a reward card
+  102.3s  ruled restore-the-entry; Rennen 0.0 -> 6.0
+  102.5s  frame 15-register-ruled.jpg
+  106.3s  walked to ExitDoor in 0 click(s), 4 s
+  107.7s  (slow answer: state {} took 1.3 s)
+  108.9s  arrived in starting_town.tscn
+  108.9s  === D took 1.15 min
+  108.9s  === E: Coiljaw's commission and the North Road
+  109.2s  walked to MarshalCoiljaw in 0 click(s), 0 s
+  109.2s  SaelaWindscar would answer E, not MarshalCoiljaw; stepping round
+  110.1s  MarshalCoiljaw: '"Give me the road commission."' of ['"Give me the road commission."', '"Nothing yet."']
+  110.3s  frame 16-coiljaw-choice.jpg
+  119.4s  arrived in dorthkor_road.tscn
+  119.5s  frame 17-dorthkor-road.jpg
+  119.5s  === E took 0.18 min
+  119.5s  === F: Tactical encounter: the vanguard (items 4 and 5)
+  120.7s  walked up to BreachHound: the fight opened
+  123.7s  frame 18-vanguard-fight.jpg
+  129.4s  ITEM 5 SEEN: Second Breath: 'Serai-Lun has no Breath to restore.' (blocked_by no_effect, unblock { "type": &"breath_room" })
+  129.6s  frame 19-blocked-cast.jpg
+  132.0s  frame 20-spell-cast.jpg
+  132.0s  tile: Tesser Vane's tile khash x1
+  132.1s  frame 21-tile-charge.jpg
+  132.1s  Tesser Vane casts Kindle at Gnaal Breach-Hound [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:28] balance 0
+  136.4s  Serai-Lun steps toward Gnaal Breach-Hound for a Defining Strike [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:28 Rift-Scavenger:18] balance 0
+  138.3s  Old Grumbrand steps toward Gnaal Breach-Hound for a Defining Strike [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:28 Rift-Scavenger:18] balance 0
+  140.1s  Tesser Vane steps toward Gnaal Breach-Hound for a Defining Strike [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:28 Rift-Scavenger:18] balance 0
+  142.7s  frame 22-defining-strike-dialog.jpg
+  142.9s  mouse over nothing, wanted /root/DorthkorRoad/FieldHUD/Bar/CombatBar/DefiningStrikeDialog/@MarginContainer@2966/@VBoxContainer@2967/@HBoxContainer@2979/ConfirmDefiningStrike
+  144.6s  frame 23-defining-strike.jpg
+  144.6s  Tesser Vane uses a Defining Strike on Gnaal Breach-Hound [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:28 Rift-Scavenger:18] balance -22
+  145.4s  Tesser Vane heads for the rocks [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:28 Rift-Scavenger:18] balance 3
+  147.8s  Tesser Vane strikes Gnaal Breach-Hound [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:28 Rift-Scavenger:18] balance 0
+  149.5s  Tesser Vane strikes Gnaal Breach-Hound [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:25 Rift-Scavenger:18] balance 0
+  152.6s  Serai-Lun heads for the rocks [Vane:27 Serai-Lun:30 Grumbrand:38 Breach-Hound:25 Rift-Scavenger:18] balance -22
+  154.5s  Old Grumbrand heads for the rocks [Vane:27 Serai-Lun:30 Grumbrand:38 Breach-Hound:25 Rift-Scavenger:18] balance -12
+  156.4s  (slow answer: battle {} took 1.4 s)
+  159.3s  Tesser Vane strikes Gnaal Breach-Hound [Vane:27 Serai-Lun:30 Grumbrand:38 Breach-Hound:25 Rift-Scavenger:18] balance 0
+  161.0s  Tesser Vane strikes Gnaal Breach-Hound [Vane:27 Serai-Lun:30 Grumbrand:38 Breach-Hound:22 Rift-Scavenger:18] balance 0
+  164.2s  Tesser Vane strikes Gnaal Breach-Hound [Vane:27 Serai-Lun:30 Grumbrand:38 Breach-Hound:22 Rift-Scavenger:18] balance -22
+  167.2s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:27 Serai-Lun:30 Grumbrand:38 Breach-Hound:22 Rift-Scavenger:18] balance -2
+  170.4s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:22 Rift-Scavenger:18] balance -22
+  173.5s  Tesser Vane strikes Gnaal Breach-Hound [Vane:24 Serai-Lun:30 Grumbrand:38 Breach-Hound:17 Rift-Scavenger:18] balance -28
+  174.9s  Serai-Lun heads for the rocks [Vane:24 Serai-Lun:30 Grumbrand:38 Breach-Hound:14 Rift-Scavenger:18] balance -18
+  176.5s  Old Grumbrand heads for the rocks [Vane:24 Serai-Lun:30 Grumbrand:38 Breach-Hound:14 Rift-Scavenger:18] balance -8
+  179.9s  Tesser Vane strikes Gnaal Breach-Hound [Vane:22 Serai-Lun:30 Grumbrand:38 Breach-Hound:14 Rift-Scavenger:18] balance -22
+  183.1s  Tesser Vane strikes Gnaal Breach-Hound [Vane:21 Serai-Lun:30 Grumbrand:38 Breach-Hound:11 Rift-Scavenger:18] balance -28
+  186.2s  Tesser Vane strikes Gnaal Breach-Hound [Vane:18 Serai-Lun:30 Grumbrand:38 Breach-Hound:11 Rift-Scavenger:18] balance -40
+  190.0s  (slow answer: battle {} took 1.4 s)
+  190.9s  Tesser Vane strikes Gnaal Breach-Hound [Vane:17 Serai-Lun:30 Grumbrand:38 Breach-Hound:8 Rift-Scavenger:18] balance -46
+  194.0s  Serai-Lun heads for the rocks [Vane:17 Serai-Lun:30 Grumbrand:38 Breach-Hound:5 Rift-Scavenger:18] balance -58
+  195.6s  Old Grumbrand heads for the rocks [Vane:17 Serai-Lun:30 Grumbrand:38 Breach-Hound:5 Rift-Scavenger:18] balance -48
+  197.2s  Tesser Vane strikes Gnaal Breach-Hound [Vane:17 Serai-Lun:30 Grumbrand:38 Breach-Hound:5 Rift-Scavenger:18] balance -38
+  200.4s  Tesser Vane strikes Gnaal Breach-Hound [Vane:16 Serai-Lun:30 Grumbrand:38 Breach-Hound:2 Rift-Scavenger:18] balance -44
+  202.0s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:16 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:18] balance -34
+  203.6s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:16 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:14] balance -24
+  206.0s  height: Old Grumbrand, height steps 1
+  206.1s  frame 24-height.jpg
+  208.4s  Old Grumbrand steps toward Gnaal Rift-Scavenger [Vane:16 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:14] balance -30
+  210.3s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:16 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:14] balance -20
+  211.9s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:16 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:10] balance -10
+  215.1s  Serai-Lun steps toward Gnaal Rift-Scavenger [Vane:16 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:6] balance 0
+  218.4s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:15 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:6] balance -16
+  220.1s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:15 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:6] balance -6
+  224.8s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:15 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:2] balance -16
+  226.5s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:15 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:2] balance -6
+  226.5s  vanguard fight over after 36 orders: VICTORY slain
+  228.7s  frame 25-vanguard-ended.jpg
+  229.6s  frame 26-vanguard-spoils.jpg
+  231.1s  === F took 1.86 min
+  231.1s  === G: Tactical encounter: the Bloodbellow and combat speech (item 4)
+  232.5s  walked up to MusteredDead: the fight opened
+  234.1s  frame 27-bloodbellow-fight.jpg
+  234.1s  release-bound-soldier: allowed=False Survive one enemy round, then hold Balance between -20 and +20.
+  234.1s  speak-muster-name: allowed=False Requires Order +50 and 3 Soul to break the binding.
+  234.8s  Tesser Vane guard [Vane:15 Serai-Lun:30 Grumbrand:38 Bloodbellow:32] balance 0
+  235.5s  Tesser Vane guard [Vane:15 Serai-Lun:30 Grumbrand:38 Bloodbellow:32] balance 0
+  236.8s  frame 28-combat-speech-offered.jpg
+  239.1s  frame 29-combat-speech.jpg
+  239.1s  Tesser Vane speaks: release-bound-soldier [Vane:15 Serai-Lun:30 Grumbrand:38 Bloodbellow:32] balance 0
+  239.1s  bloodbellow fight over after 3 orders: VICTORY released
+  241.2s  frame 30-bloodbellow-ended.jpg
+  242.1s  frame 31-bloodbellow-spoils.jpg
+  243.6s  the Bloodbellow ended: released; seen in the fights: {'ct': 'charge_time_scheduler.gd', 'facing': '{ "id": &"front" }', 'weather': 'tham', 'balances': [-58, -48, -46, -44, -40, -38, -34, -30, -28, -24, -22, -20, -18, -16, -12, -10, -8, -6, -2, 0, 3], 'casts': 1, 'tile': "Tesser Vane's tile khash x1", 'defining': 'Tesser Vane on Gnaal Breach-Hound', 'climbs': 7, 'height': 'Old Grumbrand, height steps 1', 'route-release-bound-soldier': 'Survive one enemy round, then hold Balance between -20 and +20.', 'route-speak-muster-name': 'Requires Order +50 and 3 Soul to break the binding.', 'speech': 'release-bound-soldier'}
+  243.6s  ITEM 4 SEEN: CT: charge_time_scheduler.gd; facing: { "id": &"front" }; elevation: Old Grumbrand, height steps 1; Defining Strike: Tesser Vane on Gnaal Breach-Hound; weather: tham; combat speech: release-bound-soldier; tile charge: Tesser Vane's tile khash x1
+  243.6s  === G took 0.21 min
+  243.6s  === H: Home to Dom, Hadrik's read-back (item 3, second half)
+  247.8s  (slow answer: state {} took 1.5 s)
+  249.0s  arrived in starting_town.tscn
+  254.1s  walked to TownHallEntrance in 2 click(s), 5 s
+  255.4s  arrived in town_hall.tscn
+  260.6s  walked to hadrik-vale in 0 click(s), 5 s
+  261.0s  hadrik-vale: '"How is the restored witness recorded?"' of ['"How is the restored witness recorded?"', '"Close the drawer."']
+  261.1s  frame 32-hadrik-readback-choice.jpg
+  263.0s  ITEM 3 SEEN: restore-the-entry, read back: The restored name remains on every gate copy, marked WITNESS rather than MISSING.
+  266.7s  walked to ExitDoor in 0 click(s), 4 s
+  268.1s  (slow answer: state {} took 1.3 s)
+  269.3s  arrived in starting_town.tscn
+  269.3s  === H took 0.43 min
+  269.3s  === I: Save, quit to title, load (item 6)
+  269.4s  frame 33-before-save.jpg
+  271.1s  frame 34-saved.jpg
+  274.2s  frame 35-load-screen.jpg
+  276.1s  (slow answer: state {} took 1.1 s)
+  277.3s  arrived in starting_town.tscn
+  277.4s  frame 36-after-load.jpg
+  277.4s  ITEM 6 SEEN: slot 1; scene, party, gp, soul, renown, rennen, flags, objective match, player 6 px apart
+  277.4s  === I took 0.13 min
+  277.4s  === J: Report to Coiljaw, chapter-complete screen
+  277.7s  walked to MarshalCoiljaw in 0 click(s), 0 s
+  277.7s  SaelaWindscar would answer E, not MarshalCoiljaw; stepping round
+  278.6s  MarshalCoiljaw: '"I held the Gauge at center and released the soldier inside."' of ['"I held the Gauge at center and released the soldier inside."', '"Nothing yet."']
+  278.8s  frame 37-coiljaw-report-choice.jpg
+  279.9s  MarshalCoiljaw: '"How will the roll record the muster?"' of ['"How will the roll record the muster?"', '[IRON-COMPANIES] | SOUL −8 | "The demons are the immediate threat. Fortify the road first."', '[IRONBRAND-SENTINELS] | SOUL −8 | "The dead knew a living muster. The Sentinels must take command."', '[EQUILIBRIUM] | SOUL −8 | "Split the Companies. Neither front is a feint."', '"Nothing yet."']
+  280.0s  frame 38-coiljaw-report-choice.jpg
+  281.1s  MarshalCoiljaw: '[IRON-COMPANIES] | SOUL −8 | "The demons are the immediate threat. Fortify the road first."' of ['"How will the roll record the muster?"', '[IRON-COMPANIES] | SOUL −8 | "The demons are the immediate threat. Fortify the road first."', '[IRONBRAND-SENTINELS] | SOUL −8 | "The dead knew a living muster. The Sentinels must take command."', '[EQUILIBRIUM] | SOUL −8 | "Split the Companies. Neither front is a feint."', '"Nothing yet."']
+  281.2s  frame 39-coiljaw-report-choice.jpg
+  282.9s  frame 40-reward.jpg
+  283.6s  pressed CONTINUE on a reward card
+  285.9s  frame 41-chapter-complete.jpg
+  285.9s  === J took 0.14 min
+  285.9s  === K: Mock NG+ rollover and carry-over (item 7)
+  288.7s  title: MOCK NG+  ·  New Game starts over carrying 31 style points and Chapter One's completion.
+  288.8s  frame 42-title-ng-plus.jpg
+  293.3s  frame 43-chargen.jpg
+  297.9s  frame 44-chargen-named.jpg
+  299.7s  frame 45-intro.jpg
+  301.7s  arrived in lower_trial_hall.tscn
+  301.8s  frame 46-trial-hall.jpg
+  302.1s  walked to EntranceAide in 0 click(s), 0 s
+  302.5s  EntranceAide: '"I will take the trial."' of ['LOCKED [UNDERTONE] | "Read the trial\'s intent and ask to pass." | Undertone 40 needed — you have 36.', '"I will take the trial."']
+  302.7s  frame 47-aide-choice.jpg
+  305.2s  walked to InteractionSwitch in 1 click(s), 1 s
+  308.4s  frame 48-on-the-way-fight.jpg
+  310.1s  Tesser Vane strikes Trial Warden [Vane:30 Warden:18] balance 0
+  312.5s  Tesser Vane strikes Trial Warden [Vane:30 Warden:9] balance 0
+  315.7s  Tesser Vane strikes Trial Warden [Vane:30 Warden:9] balance 0
+  315.7s  on-the-way fight over after 3 orders: VICTORY slain
+  317.8s  frame 49-on-the-way-ended.jpg
+  318.7s  frame 50-on-the-way-spoils.jpg
+  321.4s  walked to TrialDoorKey in 2 click(s), 15 s
+  322.3s  frame 51-trial-key.jpg
+  327.8s  frame 52-on-the-way-fight.jpg
+  330.1s  Tesser Vane steps toward Trial Warden [Vane:30 Warden:18] balance 0
+  332.1s  Tesser Vane strikes Trial Warden [Vane:30 Warden:18 Warden:18] balance 0
+  335.2s  Tesser Vane strikes Trial Warden [Vane:30 Warden:8 Warden:18] balance 0
+  337.5s  Tesser Vane strikes Trial Warden [Vane:30 Warden:0 Warden:18] balance 0
+  339.9s  Tesser Vane strikes Trial Warden [Vane:30 Warden:0 Warden:8] balance 0
+  339.9s  on-the-way fight over after 5 orders: VICTORY slain
+  342.0s  frame 53-on-the-way-ended.jpg
+  343.4s  walked to StoreDoorLatch in 2 click(s), 21 s
+  343.8s  StoreDoorLatch: '"Put your shoulder to it."' of ['LOCKED [SLIP] | "Lift the latch through the gap, quietly." | Slip 40 needed — you have 29.', '"Put your shoulder to it."', '"Leave it."']
+  343.9s  frame 54-store-door-choice.jpg
+  348.0s  frame 55-on-the-way-fight.jpg
+  350.3s  Tesser Vane steps toward Trial Warden [Vane:30 Warden:18] balance 0
+  353.0s  Tesser Vane strikes Trial Warden [Vane:30 Warden:18 Warden:18] balance 0
+  358.0s  Tesser Vane strikes Trial Warden [Vane:29 Warden:8 Warden:18] balance 0
+  360.5s  Tesser Vane strikes Trial Warden [Vane:29 Warden:0 Warden:18] balance 0
+  362.8s  Tesser Vane strikes Trial Warden [Vane:29 Warden:0 Warden:8] balance 0
+  362.9s  on-the-way fight over after 5 orders: VICTORY slain
+  365.0s  frame 56-on-the-way-ended.jpg
+  366.5s  walked to BlastingCharge in 2 click(s), 21 s
+  370.1s  walked to BlastSeam in 1 click(s), 3 s
+  370.6s  BlastSeam: '"Set the blasting charge in the seam and light the cord."' of ['"Set the blasting charge in the seam and light the cord."', '"Leave it."']
+  370.7s  frame 57-blast-seam-choice.jpg
+  374.2s  frame 58-blast-door.jpg
+  375.3s  walked to TrialKeeper in 1 click(s), 1 s
+  375.7s  TrialKeeper: '"Fight me, then."' of ['LOCKED [SWAY] | "No blood is needed; yielding proves the same lesson." | Sway 40 needed — you have 21.', '"Fight me, then."', '"I need a moment."']
+  375.9s  frame 59-keeper-choice.jpg
+  379.3s  frame 60-keeper-fight.jpg
+  380.9s  Tesser Vane strikes Trial Keeper [Vane:29 Keeper:22] balance 0
+  383.4s  Tesser Vane strikes Trial Keeper [Vane:29 Keeper:14] balance 0
+  386.7s  Tesser Vane strikes Trial Keeper [Vane:29 Keeper:6] balance 0
+  388.3s  Tesser Vane strikes Trial Keeper [Vane:29 Keeper:6] balance 0
+  390.1s  Tesser Vane strikes Trial Keeper [Vane:29 Keeper:6] balance 0
+  390.1s  keeper fight over after 5 orders: VICTORY slain
+  393.5s  frame 61-keeper-ended.jpg
+  394.4s  frame 62-keeper-spoils.jpg
+  398.5s  (slow answer: state {} took 1.6 s)
+  399.7s  arrived in starting_town.tscn
+  399.8s  frame 63-dom.jpg
+  403.2s  walked to MarshalCoiljaw in 2 click(s), 3 s
+  403.2s  SaelaWindscar would answer E, not MarshalCoiljaw; stepping round
+  404.2s  MarshalCoiljaw: '"You gave me this commission once before."' of ['"You gave me this commission once before."', '"I need a company before I take the road."', '"Nothing yet."']
+  404.3s  frame 64-coiljaw-echo-choice.jpg
+  405.4s  MarshalCoiljaw: '"Nothing yet."' of ['"You gave me this commission once before."', '"I need a company before I take the road."', '"Nothing yet."']
+  405.5s  frame 65-coiljaw-echo-choice.jpg
+  407.4s  ITEM 7 SEEN: MOCK NG+  ·  New Game starts over carrying 31 style points and Chapter One's completion.; Coiljaw: "You gave me this commission once before."
+  407.4s  === K took 2.02 min
+  407.4s  REHEARSAL: complete
