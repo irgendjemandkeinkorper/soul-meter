@@ -169,7 +169,7 @@ func test_three_element_compositions_with_span_over_two_clash() -> void:
 		assert_bool(result.rejected).is_true()
 		assert_str(String(result.failure_id)).is_equal("span_exceeds_two")
 		assert_bool(result.fizzle_requested).override_failure_message(
-			"Clash %s is self-Discord, not a fizzle" % elements
+			"Clash %s is self-Discord, not a fizzle" % [elements]
 		).is_false()
 
 

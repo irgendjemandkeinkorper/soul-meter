@@ -205,6 +205,9 @@ func test_legacy_schema_migrates_without_losing_existing_values() -> void:
 	# earlier suite may have populated — without erasing this the assertion below
 	# becomes order-dependent and passes or fails on suite ordering alone.
 	current["game_state"].erase("combat_knowledge")
+	# The same goes for the shop ledger, which the migration also has to create.
+	current["game_state"].erase("vendor_stock")
+	current["game_state"].erase("vendor_restock_cycles")
 	current["game_state"]["skills"] = {
 		"vex": {"persuasion": {"percentage": 61, "tier": "Expert", "advancement_points_spent": 4}}
 	}

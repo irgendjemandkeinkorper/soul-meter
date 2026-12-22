@@ -83,12 +83,16 @@ jobs:
               print("gdUnit4: no JUnit XML report was generated")
               raise SystemExit(0)
 
-          root = ET.parse(reports[-1]).getroot()
+          # The tree runs in parts, one report each.
+          roots = [ET.parse(report).getroot() for report in reports]
+          total = {
+              key: sum(int(root.get(key) or 0) for root in roots)
+              for key in ("tests", "failures", "errors", "skipped")
+          }
           summary = (
-              f"gdUnit4: {root.get('tests', '0')} tests, "
-              f"{root.get('failures', '0')} failures, "
-              f"{root.get('errors', '0')} errors, "
-              f"{root.get('skipped', '0')} skipped"
+              f"gdUnit4: {total['tests']} tests, {total['failures']} failures, "
+              f"{total['errors']} errors, {total['skipped']} skipped "
+              f"in {len(roots)} parts"
           )
           print(summary)
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")

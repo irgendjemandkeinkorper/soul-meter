@@ -60,13 +60,95 @@ if [ "$whole_test_tree_requested" -eq 1 ] && [ "$manual_suite_requested" -eq 0 ]
 	test_args+=("-i" "test/manual")
 fi
 
+# gdUnit4 walks a directory in the order the filesystem lists it, which differs between
+# checkouts and CI runner images (three orders seen, 2026-12). Name the suites in sorted order
+# instead, so a whole-tree run is the same run everywhere.
+if [ "$whole_test_tree_requested" -eq 1 ]; then
+	sorted_args=()
+	for ((index = 0; index < ${#test_args[@]}; index++)); do
+		if [ "${test_args[$index]}" = "-a" ] && [ "${test_args[$((index + 1))]:-}" = "test" ]; then
+			while IFS= read -r suite; do
+				sorted_args+=("-a" "res://$suite")
+			done < <(find test -path test/manual -prune -o -name 'test_*.gd' -print | LC_ALL=C sort)
+			index=$((index + 1))
+		else
+			sorted_args+=("${test_args[$index]}")
+		fi
+	done
+	test_args=("${sorted_args[@]}")
+	# gdUnit4 exits 0 when it finds no tests, so an empty list must fail here.
+	if [[ " ${test_args[*]} " != *" res://test/"* ]]; then
+		echo "scripts/test.sh: no test suites found under test/ (run from the repository root)" >&2
+		exit 1
+	fi
+fi
+
 godot_args=()
+runner=()
 if [ "${SOUL_METER_HEADLESS:-0}" = "1" ]; then
 	godot_args+=("--headless")
 	test_args+=("--ignoreHeadlessMode")
-	exec "$godot_bin" "${godot_args[@]}" --path . \
-		-s res://addons/gdUnit4/bin/GdUnitCmdTool.gd "${test_args[@]}"
+else
+	runner=(xvfb-run -a)
 fi
 
-exec xvfb-run -a "$godot_bin" "${godot_args[@]}" --path . \
-	-s res://addons/gdUnit4/bin/GdUnitCmdTool.gd "${test_args[@]}"
+run_suites() {
+	"$@" ${runner[@]+"${runner[@]}"} "$godot_bin" ${godot_args[@]+"${godot_args[@]}"} --path . \
+		-s res://addons/gdUnit4/bin/GdUnitCmdTool.gd "${part_args[@]}"
+}
+
+if [ "$whole_test_tree_requested" -ne 1 ]; then
+	part_args=("${test_args[@]}")
+	run_suites
+	exit
+fi
+
+# The whole tree runs as several engine processes, one after another. As one process it stalled
+# on CI until the job's 60-minute limit three times (2026-12-21 and 22), and the log kept by
+# GitHub did not say where. A part that stalls is stopped after its own limit and names the test
+# it was in; every other part still runs. Same suites, same order.
+parts="${SOUL_METER_TEST_PARTS:-6}"
+part_timeout_s="${SOUL_METER_TEST_PART_TIMEOUT_S:-900}"
+suites=()
+other_args=()
+for ((index = 0; index < ${#test_args[@]}; index++)); do
+	if [ "${test_args[$index]}" = "-a" ]; then
+		suites+=("${test_args[$((index + 1))]}")
+		index=$((index + 1))
+	else
+		other_args+=("${test_args[$index]}")
+	fi
+done
+part_log="$(mktemp -t soul-meter-part.XXXXXX.log)"
+trap 'rm -f "$part_log"' EXIT
+status=0
+problems=()
+per_part=$(((${#suites[@]} + parts - 1) / parts))
+for ((first = 0; first < ${#suites[@]}; first += per_part)); do
+	part=$((first / per_part + 1))
+	part_args=()
+	for suite in "${suites[@]:$first:$per_part}"; do
+		part_args+=("-a" "$suite")
+	done
+	part_args+=(${other_args[@]+"${other_args[@]}"})
+	echo "TEST PART $part: starts at ${suites[$first]}"
+	part_status=0
+	run_suites timeout -k 30 "$part_timeout_s" 2>&1 | tee "$part_log" || part_status=$?
+	# gdUnit4 can exit 0 without having run anything; its summary line is the proof that it did.
+	if [ "$part_status" -eq 0 ] && ! grep -aq "Overall Summary" "$part_log"; then
+		part_status=1
+		problems+=("part $part ended without a test summary")
+	elif [ "$part_status" -eq 124 ] || [ "$part_status" -eq 137 ]; then
+		last="$(grep -a "STARTED" "$part_log" | tail -n 1 || true)"
+		problems+=("part $part was stopped (exit $part_status, limit ${part_timeout_s}s); last test started: ${last:-none}")
+	elif [ "$part_status" -ne 0 ]; then
+		problems+=("part $part failed (exit $part_status)")
+	fi
+	if [ "$status" -eq 0 ]; then
+		status="$part_status"
+	fi
+done
+for problem in ${problems[@]+"${problems[@]}"}; do
+	echo "TEST TREE: $problem" >&2
+done
+exit "$status"
