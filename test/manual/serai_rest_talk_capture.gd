@@ -3,24 +3,16 @@ extends GdUnitTestSuite
 ## Writes user://qa/serai-rest-{spared,finished}-1920.png. Run under Xvfb (SOUL_METER_HEADLESS=0).
 
 var _state: Dictionary
-var _boot_visible := true
 
 
 func before_test() -> void:
 	_state = GameState.to_dict().duplicate(true)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://qa"))
-	var boot := get_tree().current_scene as CanvasItem
-	if boot != null:
-		_boot_visible = boot.visible
-		boot.visible = false
 
 
 func after_test() -> void:
 	UIManager.close_all()
 	GameState.from_dict(_state)
-	var boot := get_tree().current_scene as CanvasItem
-	if boot != null:
-		boot.visible = _boot_visible
 
 
 func test_capture_spared() -> void:
@@ -49,10 +41,20 @@ func _capture(outcome: String) -> void:
 	await runner.simulate_frames(10)
 	tavern.call("_on_rest")
 	await runner.simulate_frames(240)
+	# The harness boots into the main menu behind the town; leave only the town and its layers.
+	var hidden: Array[CanvasItem] = []
+	for child: Node in get_tree().root.get_children():
+		var item := child as CanvasItem
+		if item != null and item != runner.scene() and item.visible:
+			item.visible = false
+			hidden.append(item)
+	await runner.simulate_frames(2)
 	await RenderingServer.frame_post_draw
 	assert_str(GameState.get_flag(CompanionRestTalk.REACTION_FLAG, "")).is_not_empty()
 	var image := get_tree().root.get_texture().get_image()
 	assert_int(image.save_png("user://qa/serai-rest-%s-1920.png" % outcome)).is_equal(OK)
+	for item: CanvasItem in hidden:
+		item.visible = true
 	for child: Node in get_tree().root.find_children("*", "CanvasLayer", true, false):
 		if child.scene_file_path == "res://ui/dialogue/dialogue_balloon.tscn":
 			child.queue_free()
