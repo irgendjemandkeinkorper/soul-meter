@@ -163,17 +163,3 @@ func has_valid_reward_schema() -> bool:
 		if is_agreement != (soul_delta > 0.0):
 			return false
 	return true
-
-
-func serialize() -> Dictionary:
-	## Static authored metadata lives in the resource and must not be duplicated
-	## into saves. Only mutable QuestSystem progress crosses the save boundary.
-	return {
-		"objective_completed": objective_completed,
-		"current_stage": current_stage,
-	}
-
-
-func deserialize(data: Dictionary) -> void:
-	objective_completed = bool(data.get("objective_completed", false))
-	current_stage = clampi(int(data.get("current_stage", 0)), 0, required_flags.size())

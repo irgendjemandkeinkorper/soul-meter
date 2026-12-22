@@ -188,6 +188,17 @@ func _add_quest(box: VBoxContainer, quest: Quest) -> void:
 			objective.mouse_filter = Control.MOUSE_FILTER_PASS
 		entry.add_child(objective)
 
+	# #732: a quest that will not wait forever says so, and never says how long.
+	if quest is FlagQuest and QuestRegistry.is_active(quest):
+		var waiting_text := (quest as FlagQuest).waiting_line()
+		if not waiting_text.is_empty():
+			var waiting := Label.new()
+			waiting.name = "QuestWaiting"
+			waiting.text = waiting_text
+			waiting.theme_type_variation = "MutedLabel"
+			waiting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			entry.add_child(waiting)
+
 	var context := Label.new()
 	context.name = "QuestContext"
 	context.text = "%s  ·  %s" % [quest_giver(quest), quest_location(quest)]

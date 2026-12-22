@@ -345,21 +345,8 @@ func _on_rest() -> void:
 	if GameState.rest_at_inn():
 		if _focused_member != null:
 			_focus_member(_focused_member, false)
-		_open_rest_talk(CompanionRestTalk.pending())
+		GameFlow.open_companion_rest_talk()
 	_update_rest()
-
-
-## #613: a companion with something to say says it once the party has rested. The talk replaces
-## the tavern, as a companion's quest talk replaces the character sheet.
-func _open_rest_talk(title: String) -> void:
-	if title.is_empty():
-		return
-	var dialogue := load(CompanionRestTalk.DIALOGUE_PATH) as DialogueResource
-	if dialogue == null:
-		push_error("The rest talk could not load '%s'." % CompanionRestTalk.DIALOGUE_PATH)
-		return
-	GameFlow.leave_menus_for_conversation()
-	DialogueManager.show_dialogue_balloon(dialogue, title)
 
 
 func _update_rest() -> void:

@@ -3,9 +3,9 @@ extends Node
 ## (`docs/prd-amendment-living-world.md`, RATIFIED 2026-08-07).
 ##
 ## The clock advances ONLY on declared events (§3.1): travel through
-## `GameFlow.travel()` and a quest completion whose resource declares
-## `advances_clock`. No rest mechanic exists, so per §6.2 the trigger list is
-## exactly those two. NEVER on a timer — this node has no _process and must
+## `GameFlow.travel()`, a quest completion whose resource declares `advances_clock`,
+## and a finished road rest (#732, `GameFlow.rest_on_road()`), which answers §6.2.
+## The trigger list is exactly those three. NEVER on a timer — this node has no _process and must
 ## not gain one; a player who stands still does not lose the day (§5.3).
 ##
 ## The combat layer's 16-tick weather measure is a SEPARATE system (§4.5) —

@@ -40,7 +40,14 @@ static func build_schedule(route: Dictionary, seed: int) -> Array[Dictionary]:
 	schedule.sort_custom(func(first: Dictionary, second: Dictionary) -> bool:
 		return int(first["at_step"]) < int(second["at_step"])
 	)
+	RoadOddities.place(schedule, route, seed)
 	return schedule
+
+
+## One fight from the leg's own table, drawn on the caller's stream (#732 road rest).
+static func roll_encounter(route: Dictionary, rng: RandomNumberGenerator) -> StringName:
+	var table := _encounter_table_for_route(route)
+	return _weighted_encounter(table, rng) if not table.is_empty() else &""
 
 
 static func avoidance_chance(route: Dictionary, party: Array[PartyMember]) -> float:
