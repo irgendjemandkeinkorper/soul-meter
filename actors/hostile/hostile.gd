@@ -39,6 +39,8 @@ const TELL_COLORS := {
 	EnemyDerived.Tier.WEAK: Color(0.62, 0.7, 0.78),
 }
 const SENSOR_NAME := "AlertSensor"
+## How far a wary hostile raises itself, in texture px. PROVISIONAL.
+const WARY_LIFT := 12.0
 
 var combat_id: StringName
 var cell: Vector2i
@@ -46,6 +48,9 @@ var state: State = State.IDLE
 ## #606: true once this hostile has left a running fight alive (`leave_field`).
 var left_field := false
 var _actor: BattleActor
+var _wary := false
+var _mark: AlertMark
+var _rise: Tween
 var _rested_breath := -1
 var _cooldown_until_msec: int = 0
 ## True once `adopt_actor()` handed this node an actor Battle already built: a set-piece body
@@ -145,6 +150,7 @@ func kneel() -> void:
 
 
 func _retire() -> void:
+	set_wary(false)
 	visible = false
 	remove_from_group(&"hostile")
 	var sensor := get_node_or_null(NodePath(SENSOR_NAME)) as Area2D
@@ -205,12 +211,64 @@ func request_alert() -> bool:
 ## Whether `request_alert()` would accept now, asked without alerting (#605: a call counts who
 ## would answer before it spends a turn).
 func can_alert() -> bool:
-	if state != State.IDLE or battle_actor() == null:
-		return false
-	if not is_unlocked() or alert_cooldown_active():
+	if not is_listening() or battle_actor() == null:
 		return false
 	var field := _field_map()
 	return field != null and not field.no_combat_zone()
+
+
+## Idle, unlocked and not deaf from a refused alert. Cheaper than `can_alert()`, which also looks
+## up the field: the warning asks this of every hostile several times a second.
+func is_listening() -> bool:
+	return state == State.IDLE and is_unlocked() and not alert_cooldown_active()
+
+
+## Whether a fight at this hostile reaches `other` in one chain hop.
+func can_be_heard_by(other: Hostile) -> bool:
+	return global_position.distance_to(other.global_position) <= chain_radius
+
+
+## #609 (owner 2026-12-22): the warning before a fight. A wary hostile raises itself, turns to
+## the party and shows a mark overhead. Presentation only: state, sensor and body stay as they are.
+func set_wary(wary: bool, toward: Vector2 = Vector2.ZERO) -> void:
+	var sprite := get_node_or_null("Sprite2D") as Sprite2D
+	if wary and sprite != null:
+		_turn(sprite, "sw" if toward.x < global_position.x else "se")
+	if wary == _wary:
+		return
+	_wary = wary
+	if wary and _mark == null:
+		_mark = AlertMark.new()
+		_mark.name = "AlertMark"
+		add_child(_mark)
+	if _mark != null:
+		_mark.visible = wary
+	if sprite == null:
+		return
+	if wary:
+		_mark.position = Vector2(0.0, sprite.position.y - UnitArt.target_height_for(sprite.texture) - AlertMark.GAP)
+	else:
+		_turn(sprite, "se")
+	if _rise != null and _rise.is_valid():
+		_rise.kill()
+	var lift := -WARY_LIFT if wary else 0.0
+	if state != State.IDLE or not is_inside_tree() or Juicee.accessibility.reduced_motion:
+		sprite.offset.y = UnitArt.PIVOT_OFFSET.y + lift
+		return
+	_rise = create_tween()
+	_rise.tween_property(sprite, "offset:y", UnitArt.PIVOT_OFFSET.y + lift, DS.DUR_FAST)
+
+
+func is_wary() -> bool:
+	return _wary
+
+
+## A strong or weak roll's tell mask is cut to one frame, so that sprite only mirrors.
+func _turn(sprite: Sprite2D, direction: String) -> void:
+	if sprite.material != null:
+		sprite.flip_h = direction == "sw"
+	else:
+		UnitArt.apply_idle_facing(sprite, direction)
 
 
 ## The alert was accepted and this hostile is now in the running session. Only IN_COMBAT
@@ -219,6 +277,7 @@ func mark_in_combat() -> void:
 	if state == State.DOWNED:
 		return
 	state = State.IN_COMBAT
+	set_wary(false)
 	_set_sensor_enabled(false)
 
 

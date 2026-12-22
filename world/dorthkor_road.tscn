@@ -247,9 +247,22 @@ position = Vector2(180, 450)
 position = Vector2(720, 430)
 unit_id = &"gnaal-breach-hound"
 group_id = &"dorthkor-vanguard"
+chain_radius = 460.0
+
+[node name="PackHoundNorth" parent="." instance=ExtResource("12_hostile")]
+position = Vector2(880, 448)
+unit_id = &"gnaal-breach-hound"
+group_id = &"dorthkor-vanguard"
+chain_radius = 330.0
+
+[node name="PackHoundSouth" parent="." instance=ExtResource("12_hostile")]
+position = Vector2(885, 500)
+unit_id = &"gnaal-breach-hound"
+group_id = &"dorthkor-vanguard"
+chain_radius = 330.0
 
 [node name="RiftScavenger" parent="." instance=ExtResource("12_hostile")]
-position = Vector2(820, 500)
+position = Vector2(1185, 450)
 unit_id = &"gnaal-rift-scavenger"
 group_id = &"dorthkor-vanguard"
 
