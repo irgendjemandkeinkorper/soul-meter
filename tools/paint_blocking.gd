@@ -19,6 +19,8 @@ extends SceneTree
 ##      tool owns those two arrays.
 ##   2. Paint: the layer's `tile_map_data` line is rewritten from the solids' cells. A cell on a
 ##      walk-in building's footprint takes `BlockingLayer.THIN_TILE` (no walk clearance ring).
+##      So does a solid beside a travel exit: its ring would cover the exit's trigger, and nobody
+##      could walk out (#711).
 ## Nothing else in the file changes. `--check` writes nothing and lists the maps whose bases or
 ## paint are out of date. Run it after moving, adding or removing a prop or a solid on one of
 ## those maps; `test_blocking_paint` fails until you do. Judge the printed lines, not the exit
@@ -34,6 +36,9 @@ const THIN_TILE := 1
 const FOOTPRINTS_SCRIPT := "res://world/nav/solid_footprints.gd"
 const BASES_SCRIPT := "res://world/nav/art_bases.gd"
 const WALK_IN_SCRIPT := "res://world/buildings/walk_in_building.gd"
+const EXIT_SCRIPT := "res://actors/travel_exit/travel_exit.gd"
+## Half of `TravelExit`'s trigger (60x100) grown by one ground cell (64x32), the ring's width.
+const EXIT_REACH := Vector2(30 + 64, 50 + 32)
 const SHAPE_NODE := "CollisionShape2D"
 const TERRAIN_NODE := "Terrain"
 ## CombatTerrainLayer.blocks_fire_cells.
@@ -213,16 +218,28 @@ func _mark_climbs(scene: SceneText, root: Node, climbs: Array) -> String:
 	return ""
 
 
-## The cells of `cells` that lie on a walk-in building's footprint: its walls, windows and
-## furniture, painted as thin solids.
+## The cells of `cells` painted as thin solids: those on a walk-in building's footprint (its walls,
+## windows and furniture), and those whose ring would reach into a travel exit's trigger.
 func thin_cells(root: Node, cells: Array) -> Dictionary:
 	var footprint := {}
 	for building: Node2D in walk_in_buildings(root):
 		for cell: Vector2i in building.call("footprint_cells"):
 			footprint[cell] = true
+	var ground: TileMapLayer = _footprints.find_ground(root)
+	var ground_xform: Transform2D = _footprints.transform_in(ground, root)
+	var exits: Array[Vector2] = []
+	for node: Node in root.find_children("*", "Area2D", true, false):
+		var script := node.get_script() as Script
+		if script != null and script.resource_path == EXIT_SCRIPT:
+			exits.append((_footprints.transform_in(node, root) as Transform2D).origin)
 	var thin := {}
 	for cell: Vector2i in cells:
-		if footprint.has(cell):
+		var at := ground_xform * ground.map_to_local(cell)
+		var beside_exit := exits.any(func(exit: Vector2) -> bool:
+			var gap := (at - exit).abs()
+			return gap.x <= EXIT_REACH.x and gap.y <= EXIT_REACH.y
+		)
+		if footprint.has(cell) or beside_exit:
 			thin[cell] = true
 	return thin
 

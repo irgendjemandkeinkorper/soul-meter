@@ -185,6 +185,36 @@ func test_every_arrival_door_and_person_can_be_reached() -> void:
 		await _unload(scene)
 
 
+## #711: the border wall's clearance ring covered the whole trigger of every road exit, so on foot
+## nobody could leave the North Road. AREA_SLACK_PX hid it: a trigger answers the body, not a point
+## near it. From where the player arrives, the walk stands the body inside every exit's trigger.
+func test_the_walk_puts_the_body_in_every_travel_exit() -> void:
+	for scene_path: String in SolidFootprints.PAINTED_MAPS:
+		var scene := await _load_map(scene_path)
+		if scene_path == TRIAL_HALL:
+			GameState.set_flag(HALL_OPEN_FLAG, true)
+			await get_tree().process_frame
+		var grid := (scene.find_child("FieldMap", true, false) as FieldMap).iso_grid()
+		var player := scene.find_child("Player", true, false) as Node2D
+		var body := player.get_node("CollisionShape2D") as CollisionShape2D
+		var body_rect := Rect2(body.position + body.shape.get_rect().position, body.shape.get_rect().size)
+		var walked := _walked_points(grid, grid.world_to_cell(player.global_position))
+		for exit: Node in scene.find_children("*", "TravelExit", true, false):
+			var trigger := Rect2()
+			for child: Node in exit.get_children():
+				if child is CollisionShape2D:
+					var shape := child as CollisionShape2D
+					trigger = shape.global_transform * shape.shape.get_rect()
+			var entered := false
+			for bucket: PackedVector2Array in walked.values():
+				for point: Vector2 in bucket:
+					entered = entered or Rect2(point + body_rect.position, body_rect.size).intersects(trigger)
+			assert_bool(entered).override_failure_message(
+				"%s: no cell the walk reaches sets off %s" % [scene_path, exit.name]
+			).is_true()
+		await _unload(scene)
+
+
 ## Routine people move with the WorldClock (FR-504a). In every other phase, each one present on a
 ## painted map is still reached by the walk from the player's arrival. (2026-11-07: the Long Verge
 ## paymaster's afternoon spot stood on blocked ground south of the Split Stone.)

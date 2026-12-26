@@ -365,3 +365,24 @@ func test_the_player_is_never_an_obstacle_to_their_own_path() -> void:
 		.override_failure_message("the player blocked their own path: %s" % result) \
 		.is_true()
 	assert_bool(controller.has_path()).is_true()
+
+
+## #711: a map's `Ground` rectangle took every mouse click on the North Road, so only the keys
+## walked there. The click goes through the viewport, as a real one does.
+func test_a_click_on_the_north_road_walks_the_player() -> void:
+	var road: Node = auto_free((load("res://world/dorthkor_road.tscn") as PackedScene).instantiate())
+	add_child(road)
+	for _frame: int in 5:
+		await get_tree().physics_frame
+	var player := road.find_child("Player", true, false) as Player
+	var controller := player.get_node("ClickMoveController") as ClickMoveController
+	var goal := player.global_position + Vector2(120, 0)
+	var viewport := road.get_viewport()
+	for pressed: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = viewport.get_canvas_transform() * goal
+		click.global_position = click.position
+		viewport.push_input(click, true)
+	assert_bool(controller.has_path()).is_true()

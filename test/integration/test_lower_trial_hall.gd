@@ -66,6 +66,29 @@ func test_the_hall_is_ten_rooms_on_its_walk_grid() -> void:
 		assert_str(plan.at(cell)).is_equal(BuildingPlan.DOOR)
 
 
+## #711: a shelf stood right behind the store's doorway, so the store and the blasting charge the
+## trial needs were out of reach. With every gate open, a click reaches every open cell.
+func test_every_open_cell_can_be_reached_once_the_gates_open() -> void:
+	GameState.set_flag("tutorial_gauntlet_complete", true)
+	var hall: Node = auto_free((load(SCENE_PATH) as PackedScene).instantiate())
+	add_child(hall)
+	for _frame: int in 6:
+		await get_tree().physics_frame
+	var player := hall.find_child("Player", true, false) as Player
+	var grid := (player.get_node("ClickMoveController") as ClickMoveController).get_iso_grid()
+	var ground := hall.get_node("IsometricGround") as TileMapLayer
+	var plan := (hall.get_node("TrialRooms") as WalkInBuilding).plan()
+	var unreached: Array[Vector2i] = []
+	for y: int in plan.size.y:
+		for x: int in plan.size.x:
+			var at := ground.to_global(ground.map_to_local(Vector2i(x, y)))
+			if grid.is_blocked_for(grid.world_to_cell(at), player):
+				continue
+			if grid.path_world(player.global_position, at, player).is_empty():
+				unreached.append(Vector2i(x, y))
+	assert_array(unreached).is_empty()
+
+
 ## Each gate shuts exactly its doorway cell on the walk grid, and lifts it when its beat opens.
 func test_each_gate_seals_its_doorway_until_its_beat_opens() -> void:
 	var hall: Node = auto_free((load(SCENE_PATH) as PackedScene).instantiate())
@@ -435,3 +458,33 @@ func test_warden_fight_is_a_session_in_the_hall_with_a_spawned_body() -> void:
 	await get_tree().process_frame
 	for body: Variant in bodies:
 		assert_bool(is_instance_valid(body)).is_false()
+
+
+## #711: every doorway of the hall is one cell wide. One click on the way out must walk the
+## player through each of them; in the exported kit it wedged on the door corners for minutes.
+func test_one_click_walks_the_player_from_the_entry_to_the_way_out() -> void:
+	GameState.set_flag("tutorial_gauntlet_complete", true)
+	var hall: Node = auto_free((load(SCENE_PATH) as PackedScene).instantiate())
+	# Arriving would travel; the walk ends at the threshold instead.
+	hall.get_node("ExitToDom").free()
+	add_child(hall)
+	for _frame: int in 4:
+		await get_tree().physics_frame
+	var player := hall.find_child("Player", true, false) as Player
+	var clicks := player.get_node("ClickMoveController") as ClickMoveController
+	var goal := Vector2(1062, 277)
+	assert_bool(bool(clicks.request_move_to(goal)["allowed"])).is_true()
+	var length := 0.0
+	var from := player.global_position
+	for point: Vector2 in clicks._waypoints:
+		length += from.distance_to(point)
+		from = point
+	var frames := 0
+	# Twice the time the route takes at walking speed.
+	var limit := int(2.0 * length / player.speed * Engine.physics_ticks_per_second)
+	while clicks.has_path() and frames < limit:
+		await get_tree().physics_frame
+		frames += 1
+	assert_float(player.global_position.distance_to(goal)).override_failure_message(
+		"after %d of %d frames the player stands at %s" % [frames, limit, player.global_position]
+	).is_less(30.0)
