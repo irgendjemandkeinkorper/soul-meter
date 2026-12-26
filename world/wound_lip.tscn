@@ -82,6 +82,7 @@ z_index = -5
 offset_right = 1800.0
 offset_bottom = 900.0
 color = Color(0.035, 0.035, 0.05, 1)
+mouse_filter = 2
 
 [node name="FirstLedge" type="ColorRect" parent="."]
 z_index = -4
@@ -94,6 +95,7 @@ color = Color(0.18, 0.16, 0.19, 0)
 ; PROVISIONAL owner-balance surface: placement and collision footprints await field-art review.
 [node name="WoundLipDressing" type="Node2D" parent="."]
 y_sort_enabled = true
+mouse_filter = 2
 
 [node name="GroundDetails" type="Node2D" parent="WoundLipDressing"]
 z_index = -2

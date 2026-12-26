@@ -203,6 +203,7 @@ offset_top = 330.0
 offset_right = 1700.0
 offset_bottom = 570.0
 color = Color(0.25, 0.22, 0.2, 1)
+mouse_filter = 2
 
 [node name="DorthkorStones" type="Label" parent="."]
 offset_left = 700.0
