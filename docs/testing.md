@@ -300,6 +300,12 @@ named outright. The first all-unit run (219 suites, 2026-12-09) named 16 suites.
 captured as text, because a live dictionary kept for comparison changes along with the game's
 and blames the wrong suite.
 
+## Owner decision list
+
+`python3 tools/lint_owner_decisions.py` checks that every open item of `docs/owner-decisions.md`
+has the shape of `docs/templates/owner-proposal.md`. CI runs it, with its self-test, before Godot is
+installed. `--allow-unconverted` passes the old table rows until #720 converts them.
+
 ## Manual tests
 
 Some things a machine shouldn't grade: does the balloon text read at a sane pace, does a

@@ -7,6 +7,10 @@ owner can provide. Agents add to it and never resolve an item silently. Started 
 item in place. When an item is done, an agent strikes it through with the date and moves it to
 §5. One line is enough; the packet linked from an item has the detail if you want it.
 
+**Adding an item:** use `docs/templates/owner-proposal.md` (three options, 60 words or fewer each,
+plain language). `python3 tools/lint_owner_decisions.py` checks it. The table rows below predate
+the template; #720 converts them.
+
 **Effort column** is your time, not the agent's.
 
 ---
