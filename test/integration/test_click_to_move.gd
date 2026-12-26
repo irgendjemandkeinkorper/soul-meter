@@ -392,10 +392,13 @@ func test_a_click_on_the_north_road_walks_the_player() -> void:
 ## The keys still walk there, so only a mouse player notices.
 func test_no_map_scenery_takes_the_mouse() -> void:
 	var maps := 0
-	for file: String in DirAccess.get_files_at("res://world"):
-		if not file.ends_with(".tscn"):
-			continue
-		var root: Node = auto_free((load("res://world/%s" % file) as PackedScene).instantiate())
+	var files: Array[String] = []
+	for folder: String in ["res://world", "res://world/interiors"]:
+		for file: String in DirAccess.get_files_at(folder):
+			if file.ends_with(".tscn"):
+				files.append(folder.path_join(file))
+	for file: String in files:
+		var root: Node = auto_free((load(file) as PackedScene).instantiate())
 		if root.find_child("Player", true, false) == null:
 			continue
 		maps += 1
@@ -411,4 +414,4 @@ func test_no_map_scenery_takes_the_mouse() -> void:
 			assert_int(control.mouse_filter).override_failure_message(
 				"%s: %s takes mouse clicks" % [file, root.get_path_to(control)]
 			).is_equal(Control.MOUSE_FILTER_IGNORE)
-	assert_int(maps).is_greater(5)
+	assert_int(maps).is_greater(20)

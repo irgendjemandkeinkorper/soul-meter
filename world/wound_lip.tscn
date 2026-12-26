@@ -91,11 +91,11 @@ offset_top = 300.0
 offset_right = 1720.0
 offset_bottom = 610.0
 color = Color(0.18, 0.16, 0.19, 0)
+mouse_filter = 2
 
 ; PROVISIONAL owner-balance surface: placement and collision footprints await field-art review.
 [node name="WoundLipDressing" type="Node2D" parent="."]
 y_sort_enabled = true
-mouse_filter = 2
 
 [node name="GroundDetails" type="Node2D" parent="WoundLipDressing"]
 z_index = -2
