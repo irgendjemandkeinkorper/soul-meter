@@ -8,68 +8,523 @@ item in place. When an item is done, an agent strikes it through with the date a
 §5. One line is enough; the packet linked from an item has the detail if you want it.
 
 **Adding an item:** use `docs/templates/owner-proposal.md` (three options, 60 words or fewer each,
-plain language). `python3 tools/lint_owner_decisions.py` checks it. The table rows below predate
-the template; #720 converts them.
+plain language). `python3 tools/lint_owner_decisions.py` checks it, and CI runs it.
 
-**Effort column** is your time, not the agent's.
+Each item's text from before 2026-12-26 is kept word for word in `docs/owner-packets/`.
+
+## Blocked right now
+
+Sorted by how much work each answer frees. Items not listed here do not hold up agent work.
+
+| Decision | What it blocks | Minutes |
+|---|---|---|
+| 42. Do the eleven Soul-cost choices read right? | Six Soul tasks in a row (#594, #596, #598, #600, #601, #599), then #717 | 45 |
+| 13. When do outside players try the game? | The outside playtest (#93), the one release check that needs people | 60 |
+| 26. Finish or cut the six unfinished quests? | Three finished side quests, about an hour of play | 1 |
+| 54. Which line greets a beaten party? | The way back from Hollow (#601) | 15 |
+| 82. Is Chapter 2's record the right shape? | The record Chapter 2 reads (#616) | 10 |
+| 28. Make the first two race models now? | The unit art lane (#632) | 20 |
+| 14. When do you measure the frame rate? | The frame-rate check (#175) | 30 |
+| 80. Do the companions' attributes look right? | Companions using their own attributes | 5 |
+| 98. How do players earn harmony? | Four combined-class cards nobody can use | 2 |
+| 63. What do two empty level-four picks give? | Two class picks that do nothing | 2 |
+| 62. How slow is a crippled fighter? | The Cripple effect | 2 |
+| 81. Do the December 11 lines stand? | Rebuilding the translation file | 10 |
+| 19. Merge the lore vault's change? | Four towns and 20 people being official lore | 5 |
 
 ---
 
 ## 1. Rule now — blocks agent work
 
-The 2026-10-22 rulings are in §5. One item blocks agent work as of 2026-12-19 (28); 79 was answered that day, and 56–59, 69, 74 and 78 on 2026-12-11 (§5). Items 56–74 come from the 2026-11-22 overnight sprint's code audit, which reached main on 2026-12-07 (their numbers on that branch were 51–69): each was traced in that night's code; only 70, 71 and 73a–c were also seen in rendered captures, and 74 was measured with a probe. Main has moved since, so an item that reads stale gets rechecked before you rule:
+### 42. Do the eleven side-quest choices that cost Soul read right?
+**Blocks:** most of the Soul work: what each band changes, the price shown, the way back · **Your time:** 45 min
 
-| # | Decision | How to answer | Your effort |
-|---|---|---|---|
-| 28 | **Unit art lane (races and classes)** — `docs/handoff-art-units-codex.md`. Rulings to date are in §5 (2026-10-31, 2026-11-09, 2026-12-01, 2026-12-06). (d), (g) and (i) were answered 2026-12-06: Maura presents in the lore gallery's Snarlin look, the four non-Dom hubs use Dom's crowd mix, and companion portraits join this lane. **Still yours before the live Meshy run (U3, #632):** read `docs/qa/units-u3-2026-11-09/batch-plan.md` in PR #635, add the `approval` object to the batch by hand, and export `MESHY_API_KEY` in your shell. Every **Open** anatomy line in `docs/art-aesthetics-bible.md` Part III is answered by annotating the U1 sheets, not here. | U3 batch approval marker, then `MESHY_API_KEY` | 20 min |
+- **A:** Review the five drafts that lean hardest on new lore first, starting with the Fifth Echo, and approve or edit each. Building can start on those while the other six wait. It is still a real reading session.
+- **B:** Approve all eleven as drafted. The Soul work starts at once. Any line you dislike gets changed after it is in the game.
+- **C:** Send them back with a note on what is wrong. You get a better draft. The Soul work keeps waiting.
+
+**No recommendation:** the draft suggests a reading order, not an answer.
+
+**Answer:** `42: A`
+([full text](owner-packets/42.md); docs/design/paradox-definition-routes-2026-12-06.md; #594, which holds #596, #598, #600, #601, #599 and #717)
+
+### 54. Which line greets a party that lost a fight and wakes in town?
+**Blocks:** the repeatable way back from Hollow · **Your time:** 15 min
+
+- **A (recommended):** “You come to in Dom. 40 gp did not make the trip back.” Plain and a little dry. It says where you are and what it cost. It says nothing of how you got there.
+- **B:** “You wake in Dom, sore and lighter by 40 gp.” The shortest. The loss reads as part of the bruising, so it is easier to miss.
+- **C:** “Dom. You don't remember the road back. Your purse is 40 gp lighter.” The most mood. It is the longest of the three.
+
+**Answer:** `54: A`
+([full text](owner-packets/54.md); docs/design/wake-and-witness-prose-2026-12-06.md. The same reply approves the three witnesses' lines unless you edit them there; three lines are flagged at its end; #601)
+
+### 26. Which of Dom's six unfinished side quests get finished, and which get cut?
+**Blocks:** three finished quests, about an hour of play · **Your time:** 1 min
+
+- **A (recommended):** Finish the message, the ledge and the two rolls; cut the cadence, the clause and the tally. Adds 45 to 75 minutes of play with real consequences. A saved but never filed note says you answered exactly this on November 30; this confirms it.
+- **B:** Cut all six. The town stops offering threads that go nowhere, with little work. Chapter 1 loses the extra play time it is short of.
+- **C:** Leave all six as they are. No work now. Players keep meeting quests that open and then stop.
+
+**Answer:** `26: A`
+([full text](owner-packets/26.md); docs/design/stub-dispositions-2026-11-14.md; recheck: stale? The November 30 note is in `git stash` on the main checkout; roadmap ruling R11)
+
+### 82. Is the record that Chapter 2 will read from a finished game the right shape?
+**Blocks:** building that record · **Your time:** 10 min
+
+- **A (recommended):** Yes, as recommended: carry the Zhavar ranks, leave gold out, keep Karma, and count only written fates. Nothing useful is lost for good. The record holds a few things nobody reads yet.
+- **B:** Yes, but leave out the Zhavar ranks or Karma too; name which. The record is smaller. A finished game can never get them back.
+- **C:** Wait until Chapter 2 is planned. The shape would fit better. Games finished before then may have to be converted.
+
+**Answer:** `82: A`
+([full text](owner-packets/82.md); docs/design/chapter-end-export.md, §2 to §6; #616)
+
+### 28. Do the first two race models get made now?
+**Blocks:** the unit art lane · **Your time:** 20 min
+
+- **A:** Yes. Read the batch plan, add your approval to it, and set the service key in your own shell. The two pilot bodies get made and you judge the look early. It spends service credits.
+- **B:** Change the batch plan first; say what. The pilot fits what you want. Unit art waits for another round.
+- **C:** Hold the art lane until outside players have tried the game. No money is spent before then. Units keep their placeholder bodies.
+
+**No recommendation:** the item asks for your approval and gives no advice.
+
+**Answer:** `28: A`
+([full text](owner-packets/28.md); docs/qa/units-u3-2026-11-09/batch-plan.md; docs/handoff-art-units-codex.md; #632. Open anatomy lines are answered on the identity sheets)
 
 ## 2. Rule when you can — content and tuning
 
-| # | Decision | How to answer | Your effort |
-|---|---|---|---|
-| 92 | **#732 world and travel, DRAFT lines, PROVISIONAL numbers and the soft-deadline candidates** (built from `docs/design/world-travel-2026-12-21.md`; PR for #732). **(a) Lines, edit in place or answer here.** All scene text is in `globals/travel/road_oddities.gd`: the driverless cart, the tally post, the ford voice, the kneeling column, each with its choices and endings. Road rest: "THE PARTY WAKES WHOLE · INJURIES REMAIN"; "SOMETHING PASSED CLOSE IN THE DARK · IT DID NOT FIND YOU · INJURIES REMAIN"; refusals "NO REST IN A FIGHT", "REST NEEDS A ROAD UNDER YOU", "NO REST IN THIS PLACE", "NO REST WITH A FOE IN SIGHT". Journal default: "Someone is waiting on this. They will not wait long." **(b) Numbers.** 8 hours = **1 clock phase**, until dawn = on to the next morning (1 to 4 phases); a rest is found at **half** the leg's chance of any encounter (25% on the short roads, 50% on Dorthkor Road and Wound Lip) before Wayfinding; a foe within **640 px** is in sight; an oddity takes **1 slot in 10**; the cart gives **2 Road Crusts, 1 Cloth Bandage, 1 Lamp Oil**; a failed answer at the ford empties the leader's Breath. **(c) Which quests get a soft deadline. None has one now.** *The Last Safe Course*: a storm-stranded crew is waiting; late, the crew is lost and only the route is left to decide. *Ash in the Rain*: the cistern is fouled and one clean reserve serves the hospice, the market and the forges; late, the reserve is smaller and the hospice table goes cold. *The Cold Bowl*: a hall keeps a missing veteran's place; late, it writes him down as a deserter. *The Compromised Message*: Marn Veld is running out of hours to choose; late, he is charged before you hear him (still a stub, item 26) | (a) edit or approve; (b) approve or give numbers; (c) for each quest: yes or no, how many days, and whether it closes or goes on worse | 10 min |
-| 91 | **#730 Iron Post frame, what the build had to choose** (`docs/design/ui-frame-iron-post-2026-12-21.md`; frames in `docs/qa/730-iron-post-2026-12-22/`). Every pixel value is PROVISIONAL. (a) The spec asks for six action slots, 3×2; your earlier ruling is eight slots on keys 1–8. The build keeps eight, as 4×2 iron buttons. (b) The frame needs height: the field bar went from 84 to 112 px and the combat bar from 196 to 240 px. (c) The 640 px log took the party column's place, so the party rows stand under the Soul Gauge and long names shorten there. (d) The armed action, the active aim and the turn strip gave up bronze, so in the bar only the top rule, END TURN and the Soul Gauge's own fill are bronze. The injury notice, the target tooltip and the quest notices still have bronze borders, because they are outside the three surfaces. (e) DRAFT string on the active plate: "CHARGE N". | `91: fine`, or name the letter and what you want: (a) six or eight slots, (d) whether the notices and tooltip lose their bronze too | ~5 min with the frames |
-| 88 | **#612 surrender, DRAFT lines and PROVISIONAL numbers** (built from the 2026-12-21 rulings, §5; PR for #612). Lines, edit in place or answer here: the surrender log line "NAME throws down the weapon and kneels in the mud."; the prompt's one line "NAME kneels in the mud with empty hands. The life is yours to spend."; the buttons "SPARE" and "FINISH IT" (your words); after SPARE "NAME is spared, and crawls away into the dark without looking back."; after FINISH IT "NAME dies kneeling in the mud."; the Soul log row "Spared — KIND". Numbers: sparing pays **+2 Soul** (`CombatRules.surrender_spare_soul`); the flee line stays at **25% HP** (`enemy_flee_hp_fraction`); the kneel pose sinks the body to **68%** of its height and dims it. Questions (a)–(c) answered 2026-12-21 (§5): the Mustered Bloodbellow is dead and never yields; an unchosen kneeler in a lost or fled fight slips away unrecorded; saving stays as built. Still open: (d) art: no dropped-weapon prop and no kneel frames yet; the sprite is squashed and dimmed in their place. The prompt strings go through `tr()`; `locale/project.pot` is not regenerated (item 19). | `88: approved`, or edits | 3 min |
-| 87 | **#606 part 2, DRAFT lines and PROVISIONAL numbers** (built from the 2026-12-21 rulings, §5; PR for #606 part 2). Log lines, edit in place or answer here: Hold the Line "JAWBRACE plants itself before FRIEND. Empty plate, still at its post.", when it takes the blow "JAWBRACE steps into the blow meant for FRIEND. Steel rings on empty plate.", and the target tooltip line "HELD · JAWBRACE TAKES THE BLOW"; War Bellow "BLOODBELLOW bellows a muster-name no one living remembers. A and B surge forward."; Grave Grip "WIGHT's hand closes on NAME's ankle from the mud: N damage. NAME is Weighted.", on a critical "WIGHT wrenches NAME's ankle down into the mud: critical, N damage. NAME is Weighted.", on a miss "WIGHT claws at NAME's ankle and comes up with mud."; Gore Charge "BOAR gores NAME in the gut: N damage. NAME is thrown back 2 hexes.", on a critical "BOAR's tusks open NAME's side: critical, N damage. …", on a miss "BOAR thunders past NAME and ploughs into the mud." Move descriptions in `data/combat/actions/102_jawbrace_hold_the_line.tres` to `105_boar_gore_charge.tres`. Numbers: Hold the Line takes one weapon blow (not a spell or a Defining Strike), only from beside the friend, and lasts until the Jawbrace's next turn. War Bellow reaches 3 steps, brings each fellow's next turn 30 charge sooner, needs 2 fellows in reach, costs 45 charge, once a fight; a crushed throat silences it. Grave Grip costs 45 charge (the plain strike's); a hit pushes the target's next turn 20 charge later and doubles its walk costs through that turn; one grip at a time; Settle refuses it; it lets go if the wight falls. Gore Charge reaches 2 to 4 steps down a clear straight line, costs 40 charge, hits +3 harder, and throws the target 2 steps back, stopping short of anything standing; Settle holds it in place. Two questions: (a) and (b) answered 2026-12-21, §5. | `87: ok`, or the line and its new words;  | 10 min |
-| 86 | **#606 part 1, DRAFT lines and PROVISIONAL numbers** (built from the 2026-12-21 rulings, §5; PR for #606 part 1). Log lines, edit in place or answer here: Hamstring Lunge "HOUND lunges and tears into NAME's leg: N damage.", on a critical "HOUND lunges and tears NAME's leg open: critical, N damage.", on a miss "HOUND lunges for NAME's leg and snaps on air."; Snatch "THIEF rips ITEM from NAME's pack and bolts: N damage.", with nothing worth taking "THIEF claws at NAME and finds nothing worth taking: N damage.", on a miss "THIEF grabs at NAME's pack and comes away empty."; escape "THIEF slips away into the dark with your ITEM."; drop "THIEF falls. Your ITEM lies in the dirt beside it." Move descriptions in `data/combat/actions/100_gnaal_hamstring_lunge.tres` and `101_gnaal_snatch.tres`. Numbers: the lunge reaches 2 steps; its bite costs 40 + 5 charge (the plain strike's 45) with a 5-point aim penalty; a landed bite always hobbles the leg (leg-lamed at 9+ damage, as the player's leg aim); escape at 8 steps from the nearest living party member. | `86: ok`, or the line and its new words | 10 min |
-| 85 | **Gate T criterion 10 after #604** (`docs/qa/gate-t-current-evidence.md`, 2026-12-13 note). The 2026-08-28 text, *CT→AP promotion completeness* ("AP is the shipped default for every encounter"), no longer describes the build: ruling 6 put every fight on charge time, and #604 deleted the AP round scheduler together with the two AP-only Wave 0 rulings it carried, full-AP enemies (ruling 1) and the forfeited-AP payoff (ruling 3). The ledger row now reads "text superseded — awaiting owner wording". Recommended wording: **one-scheduler completeness** — every authored and ambient fight runs charge time, no AP selection path remains, and the scheduler seam stays. Evidence: `test_wavec_tactical_gates.gd::test_gate_t10_charge_time_is_the_only_scheduler` and the chapter journey's CT check at every fight start. | `85: yes` or your wording | 2 min |
-| 80 | **Companion attributes** (item 69, answered 2026-12-11: Claude drafts). `docs/design/companion-attributes-draft-2026-12-11.md` (PR #695): all seven attributes for Serai-Lun, Grumbrand, Wyneth, Ressa, Korrath and Maura, 22 points each, floor 2, cap 5, Grit and Muster from `docs/dramgid-numbers.md` §2 and §4. HP, attack and defence are unchanged. Nothing is wired until you approve. | `80: approve`, or name the rows to change | 5 min |
-| 81 | **DRAFT copy from the 2026-12-11 answers** ("Claude drafts copy"). Each line is live in its PR and marked DRAFT in code; edit in place or answer here. **#695:** the opening objective "Begin at the lever in the Lower Trial Hall.", its destination "The Lower Trial Hall in Dom" and hint "Begin with the lever." (73 c); the level notice "NAME REACHES LEVEL N — a perk awaits on the sheet" / "— skill points to spend" (73 d); the inn button "Rest the Night — 10 gp" with tooltips "Everyone wakes at full health and Breath. Injuries still need treatment." and "No one needs the rest." (56 b; the 10 gp is PROVISIONAL under item 5). **#696:** the walk-in refusal "Move N + CARD N = N charge; N banked." and readout "WALK IN · MOVE N + CARD N = N CT" (59 a). **#698:** hover labels "Firebreak", "Witness Light", "Shroud", "Held …", "Aftertone on NAME", and the refusal "Nothing here to work on."; Kindle's and Douse's object sentences now start "Or an object within 4 …" and show only on maps that place objects. | `81: ok`, or the line and its new words | 10 min |
-| 82 | **Chapter-end export, the record Chapter 2 reads** (#616, SR15). `docs/design/chapter-end-export.md` is a PROPOSAL from 2026-11-08 and nothing is built. Its blocker #597 is closed, so the build waits only on you. Approve the version 1 shape (§2–§5) and answer §6: (1) carry the Zhavar rungs (recommended: yes); (2) gold rebuilds like gear, so `gp` stays out (recommended: yes); (3) Karma travels inside the Renown log (recommended: keep); (4) only authored fate flags count as fates (recommended: yes). | `82: as recommended`, or the numbers to change | 10 min |
-| 94 | **Reinforcements** (#609). **(a) Four demons are hard on a leader who comes alone.** Autoplay, 8 fights each: alone it won 4 of 8 (8 of 8 against the old two demons), with one companion 7 of 8, with a party of four 6 of 6. Small samples, and autoplay is not a player. **(b) Help that heard the fight can be left behind.** Earshot is measured from where the fighting demon stands when the next measure starts, and a hound charges at once, so with the usual earshot nobody came. Dorthkor's demons were given longer earshot by hand; every other map still has this | (a) keep it, or a lone leader meets fewer; (b) once they hear it they come, everywhere (recommended), or leave it per map | 3 min |
-| 89 | **Character build DRAFT copy (#726, PR #735; spec `docs/design/character-build-2026-12-21.md`).** Every number is PROVISIONAL and every new string DRAFT. The strings are listed in the PR body and marked `owner item 89` in `locale/project.pot`: trait names and their upside and cost lines, general perk names and blurbs, the ORIGIN and sheet labels, the requirement reasons, the Field Mender card, and the ambush log line "Ambush. They were waiting." (83–88 were taken, so this is 89.) ~~(a)–(d)~~ were answered 2026-12-21 (§5); only the copy is still open. | `89: approved`, or edit in place | 10 min |
-| 53 | **Ancestry kits for the twelve peoples still outside play** — `docs/design/ancestry-inheritances-2026-12-01.md` §4. The kit shape, the five Chapter 1 kits (§5, 2026-12-02) and the three companion kits, Ghorr, Orthos and Snarlin (§5, 2026-12-06), are ratified. The other twelve stay PROPOSAL; nothing builds them until a people gets art and a chargen slot. Dragons are NPC-only (ruled). Dwermo's Kin stays held until its patron is ruled. | `53: ratify the twelve` or kit edits | 20–30 min |
-| 8 | **Companion canon packets** — `docs/canon-review/`: Packet A (Wyneth and the Hospice chain), Packet B (Grumbrand and Pozor's reading institutions), Packet C (naming collisions), trust-language redlines, and the Serai-Lun +3 vs +6 Renown asymmetry (recommend +6). | One line per packet, e.g. `8A: as recommended` | 30 min |
-| 12 | **Steam.** Price $9.99 vs $19.99, release date, and whether the Steamworks partner account exists (30-day first-release wait after the fee clears). **Deferred 2026-12-06:** decide after Gate T-6. | `12: $X, date, account yes/no` | 5 min |
-| 26 | **Roadmap ruling R11** — `docs/roadmap-2026-10-30.md` §5. Finish or cut each of the six `stub_*` quests (`stub_compromised_message`, `stub_forbidden_ledge`, `stub_hidden_condition`, `stub_impossible_cadence`, `stub_incomplete_tally`, `stub_two_muster_rolls`), by name, when Phase 5 opens; agents present each stub with its current content and a recommended disposition first. R1–R10 and R12–R16 were answered 2026-10-31 (§5). | `26: R11 <stub>: finish / cut` for each of the six, after the per-stub presentation | 10 min |
-| 30 | **Combat motion and looks (`claude/combat-polish`).** Play CLASS DEMO (5V5) on the title (debug build). Every pose distance, timing and look size is PROVISIONAL. Art list: real walk, attack, hit and fall frames per body replace the tween poses. Since item 33 (`claude/demo-ai-vs-ai`) the demo plays itself, AI against AI, on fresh dice; also PROVISIONAL there: the crit (lowest tenth of the hit chance, ×1.5 after armour) and the side split (Oathclock and Threadwalker swapped so each side has one Kindle caster; the left side still wins a little more often, 4–6 over ten seeds and 10–0 flipped). | `30: ok`, or name what reads wrong | 15 min |
-| 34 | **Hex grid wave** (`docs/design/hex-grid-plan-2026-11-03.md`, draft PR #570). Rulings taken 2026-11-03 (§5). **Go given 2026-11-03** (§5). H0 (hex maths) is draft PR #571; H1 (walking on hexes, behind the setting, which stays off) is draft PR #572; H2 (fighting on hexes, behind the same setting) is draft PR #573; H3a (the seam walk, the floor grid under the fighters, hex drawing) is draft PR #574, with frames in `docs/qa/hex-seam-h3a-2026-11-03/`; H3b (the setting is on: the game walks and fights on hexes; refusals say hexes; fixes fire lines on the third hex axis and accord zones read on hexes; tests run on hexes or pin squares) is draft PR #575; H4 (the FR-105a amendment, ratified 2026-11-03, and the architecture note §2.2a) is draft PR #576. The wave is built. Follow-up: draft PR #577 (on #576) paints grid walls on the 7 maps that had none, from their existing collision shapes, and fixes the 5v5 demo's seating around them. By your answer of 2026-11-03 (§5), draft PR #578 (on #577) makes each building and big prop block its whole art base on all 7 maps; walking changes the same way; all sizes PROVISIONAL (frames in `docs/qa/map-bases-2026-11-03/`). Known limits: the Weighing Hall's base is shallow (its art is drawn nearly front-on, so the ground behind it stays walkable, as before), and Wound Lip's void is open ground on the grid. Say if you want the void blocked. #574 also changes today's square game: at a fight's start the party walks the last step instead of jumping. Accepted after H3b (§5, 2026-11-03): the overlap, the grid's strength and area, the move range, #574's and #575's strings. Still PROVISIONAL: an odd-hex move rounds up (3 hexes = 2 AP); a push shoves 2 hexes; a pull needs a foe exactly 4 hexes away on a hex axis and lands it touching; a working that marks N cells marks N hexes (less ground; the count stays as authored); the acting unit's rim at twice a hex; the seat walk at 260 px/s. | Rule on the still-PROVISIONAL numbers when you've played more fights | 5 min |
-| 35 | **Map look: walk-in buildings and blended ground** (your feedback of 2026-11-03, rulings in §5). (a) Ground blend pass on all maps: ground tiles keep only their top face, feather into the backdrop and match its tone; Hollowmere's checkerboard and rows become uneven patches; Long Verge's road too. Before/after frames come on a review page before the PR. (b) Walk-in buildings from a modular kit on the grid (roof lifts and front walls drop to stubs when the party is inside); one prototype first, the Kesselford Wayhouse, with agent placeholder pieces you later replace with Blender captures from a kit spec. A plan and mockup come for your approval before the build. **(a) is built:** draft PR #579 (on #578), all tuning PROVISIONAL; frames in `docs/qa/ground-blend-2026-11-03/`. Known limits: Long Verge's road slabs and Kesselford's ford column still read as separate pieces; Wound Lip is unchanged on purpose. **(b) plan answered 2026-11-03 (§5):** one-cell wall line, the Wayhouse grows to 12 × 9 cells, the separate Wayhouse room retires and its saves load in the walk-in Wayhouse. Fights inside: ruled 2026-11-03 (§5), fights can happen inside the Wayhouse; it follows Kesselford, which allows them (the retired room's `no_combat_zone` went with it). **(b) is built:** draft PR #580 (on #579), every look a PROVISIONAL placeholder; frames in `docs/qa/walk-in-wayhouse-2026-11-03/`, review page https://claude.ai/artifact/GJjChytsAWShKHGU9y1445. Found while building: walking keeps one cell clear of every solid cell, which shut the two-cell doorway and most of the room; walls and furniture inside a walk-in building are now thin cells with no such ring (other maps unchanged). Also found: painted cells never stopped a line of fire, so the wall cells now block shots in fights; shots pass the windows (ruled 2026-11-03, §5). **Prototype approved 2026-11-04 and polished (§5):** the corner posts sit under the roof, and the furniture is kit art at the map's camera; the kit's camera pitch is now 30° (kit spec updated). **Building layouts ruled 2026-11-04 (§5):** four floor plans (tavern, shop, cottage, warehouse) as text grids; inside, the party's room opens; all four go into Kesselford, the cottage and warehouse south of the Dom road. **Layouts are built:** draft PR #581 (on #580), every look a PROVISIONAL placeholder; frames in `docs/qa/building-layouts-2026-11-04/`, review page https://claude.ai/artifact/1TVbWAnzJ6G113uWgqjFez. Changed while building: the cottage and warehouse stand 6 cells east of the drawn spot, because there the cottage covered the Long Verge arrival; the Chandlery's separate room retires and its saves load inside the walk-in shop; the class demo arrival stays on open ground (beside a wall the demo could not seat its fighters). Follow-up you approved 2026-11-04 (`Fix it now`): draft PR #582 (on #581) refuses any set-piece fight that cannot seat both sides by the party, instead of fighting from off-map seats. | Look at the review page; say what to change in the layouts, or that they can stand until the art pass | — |
-| 37 | **Prose review: Lower Trial Hall rooms (#583).** Item 9 closed on 2026-10-30 before these were written. Unreviewed: the store-door and blast-seam lines (`dialogue/lower_trial_hall_rooms.dialogue`) and the Blasting Charge item text (`canon/dom/items/blasting-charge.json`). | Edit in place, or `37: approved` | 10 min |
-| 42 | **Paradox and Definition routes** (#594, P2.1; `docs/design/paradox-routes-2026-11-08.md`). The shape was re-ruled 2026-12-06 (§5): each side quest's Soul-cost route comes from one of the two trees, Paradox (Maiiam) or Definition (Kronos), whichever fits the quest. Costs, Reputation, Hollow and the chips are answered. The redraft is draft PR #676, `docs/design/paradox-definition-routes-2026-12-06.md`: 6 Definition and 5 Paradox routes, each written as a temptation, with costs unchanged. Start with the five routes it flags as leaning hardest on new implication, #3 Fifth Echo first. | Per-route `approved` / edits, once the redraft lands | 30–45 min |
-| 51 | **Calling and measures: the later questions** (`docs/design/calling-and-measures-2026-11-25.md` §5). (a)–(e) were answered 2026-12-06 (§5) and built in #671. **Still open, none blocking:** (f) Doctrine does only Karma — give it more or leave it; (g) authored companions have no measures, so none of this reaches them — author their Seven; (h) background features are text only — give them rules (item 53's kits now give the five Chapter 1 peoples rules, so ancestry traits are covered there); (i) Muster's "carry" has no inventory weight behind it; (j) Alacrity's action-point term is dead under charge time — retire the text or give it a CT role; (k) Grit's "Discord/backlash resistance" is promised but not built; (l) tone access per class (any class casts any tone today); (m) switch the class demo to the SUGGEST spread. | `51 f: …` per letter, any order | 10 min |
-| 54 | **Wake lines and witness prose** (items 38 and 40, answered 2026-12-06: Claude drafts). Draft PR #674, `docs/design/wake-and-witness-prose-2026-12-06.md`: three SR7 wake-line options (A recommended), and for Irka Stonebreath, Mender Ivo Threnlow and Warden Tamsin Flatbell an offer line, a scene, an already-done line and a journal lead. Three lines that lean past canon are flagged at the end. Nothing is wired until you approve. | `54: A` plus edits, or edit the PR | 15 min |
-| 55 | **The vault's attributes predate RFC-0001** (found doing item 7). `../dramgid-vault/systems/character-creation.md` still teaches the Pitch/Voice attribute pairs, with Pitch giving "base fizzle reduction"; the game and mono use the RFC-0001 seven (Intuition for fizzle). Item 7's fix (dramgid-vault#35, dramgid-mono#51) renames only the fizzle term and says "formerly Pitch". Bring the vault's attribute page in line with RFC-0001, or leave it as the older layer? | `55: align` / `55: leave` | 2 min |
-| 60 | **Extended prototype content is on in every game** (`prototype_extended_content`, default on). A test calls it dormant in the external playtest, and `docs/design/paradox-routes-2026-11-08.md` leaves the gate undecided. With it on, the Deep Trial and follow-up stages reach testers. | `60: on` or `60: off for testers` | 1 min |
-| 62 | **Combat numbers lost in the CT move, the open parts** (audit 2026-11-22; (a) and the shape of (b) answered 2026-12-11, §5). (b) Cripple becomes a charge-speed penalty under CT: name the number. (c) Triad kit cards need Vär +2, and nothing in play writes Vär, so four cards can never be used: name the route. | `62: b <number>, c <route>` | 4 min |
-| 63 | **Two combat rules, still open** (audit 2026-11-22; (a) answered 2026-12-11, §5). (b) Nothing Wasted and Jam the Gears are level-4 picks that grant what the class already has from level 1; gate the features or name new picks. (c) Nothing observes concealed signatures and no action needs a voice, so Veil, Unveil and throat wounds change little; say what reads them or defer. | `63: b gate/replace, c defer` | 4 min |
-| 66 | **Chargen promises that do nothing** (audit 2026-11-22; recheck: since #677 (2026-12-06) Kaan, Vaerin and Kes'reth have Inheritance kits, so the ancestry half may be settled). Three of five ancestry traits (Kaan, Vaerin, Kes'reth), all five background features and Root Note Mastery have no rules reader, yet the screen shows them as rules. Per line: implement (numbers needed) or mark as not yet in effect. | `66: mark all` or per line | 5 min |
-| 67 | **The Expert reroll's scene** (audit 2026-11-22; (a)–(c) answered 2026-12-11, §5). (d) The Expert reroll is once per map for the whole save; does "per scene" mean per visit or per day? | `67: d day` or `d visit` | 1 min |
-| 72 | **Hadrik's hub and a Hollow player** (2026-11-22, found while keeping the Rainbound Register open to a Hollow player). "I still have business here." now opens the register until it is closed, then his hub as before. By the code the hub looks reachable only while Hollow; no other route to it was found. Recommended: say whether the hub is meant for everyone once the register is closed. | `72: everyone` or `72: Hollow only` | 3 min |
-| 73 | **Screen calls, the open parts** (rendered audit 2026-11-22; (a) and (b) answered 2026-12-11, §5). (b) The Soul Gauge reads WHOLE at 50%: the word is yours. (c) and (d) are drafted in PR #695; edit them under item 81. | `73: b <word>` | 1 min |
+### 60. Should outside testers see the extra late content?
+**Blocks:** what the outside playtest covers · **Your time:** 1 min · Yes/no
+
+- **A:** Leave it on. Testers can reach the Deep Trial and the follow-up scenes. You learn more. They may see rougher material.
+- **B:** Turn it off for testers only. Every session covers the same finished path. The later scenes get no outside eyes.
+
+**No recommendation:** the item gives both choices without advice.
+
+**Answer:** `60: A`
+([full text](owner-packets/60.md); `prototype_extended_content`, on by default; docs/design/paradox-routes-2026-11-08.md)
+
+### 80. Do the six companions' attributes look right?
+**Blocks:** companions using their own attributes · **Your time:** 5 min
+
+- **A:** Approve all six as drafted, 22 points each. They can be wired in. Health, attack and defence do not change.
+- **B:** Change some rows; name the companion and the numbers. They match how you see each person. It takes longer.
+- **C:** Leave companions without attributes. Nothing to check. Their character sheets stay thinner than the leader's.
+
+**No recommendation:** the item asks for approval or changes only.
+
+**Answer:** `80: A`
+([full text](owner-packets/80.md); docs/design/companion-attributes-draft-2026-12-11.md; #695)
+
+### 81. Do the short lines written after your December 11 answers stand?
+**Blocks:** regenerating the translation file · **Your time:** 10 min
+
+- **A:** Approve them as they are. The opening objective, level notice, inn button and refusals are finished. The translation file can then be rebuilt once.
+- **B:** Edit the ones you dislike; name each line and its new words. They sound like you. The translation file waits a little longer.
+- **C:** Leave them as drafts for now. No reading today. The translation file stays out of date.
+
+**No recommendation:** the item asks for approval or edits only.
+
+**Answer:** `81: A`
+([full text](owner-packets/81.md); every line is quoted in the packet; #695, #696, #698)
+
+### 94. Should foes who heard a fight still come when it starts far from them?
+**Blocks:** nothing · **Your time:** 1 min · Yes/no
+
+- **A (recommended):** Yes, everywhere: once they hear it, they come. The warning you see is always true. Some fights grow larger than today.
+- **B:** No, set how far foes hear on each map by hand, as on the North Road. Each map is tuned. Every other map keeps the fault until someone does it.
+
+**Answer:** `94: A`
+([full text](owner-packets/94.md); split: the other half is item 97; #609, #740)
+
+### 97. Should a leader who travels alone meet fewer demons on the North Road?
+**Blocks:** nothing · **Your time:** 2 min
+
+- **A:** Keep all four demons. Travelling alone is dangerous, which pushes players to find company. In automatic play a lone leader won only four fights of eight.
+- **B:** A lone leader meets fewer. Playing alone stays possible. The road's planned order of scout, pack and thief is lost for those players.
+- **C:** Wait for real players before changing it. The eight automatic fights are a small sample. Some players may hit a wall first.
+
+**No recommendation:** the item asks for your choice; its advice covers only item 94.
+
+**Answer:** `97: A`
+([full text](owner-packets/94.md); split from item 94 (a); one companion won 7 of 8, a party of four 6 of 6; #609, #740)
+
+### 95. Is it fair that a badly hurt party can lose a road ambush before it acts?
+**Blocks:** nothing · **Your time:** 2 min
+
+- **A:** Keep it. Travelling hurt is a real danger, and Ear for Trouble is worth taking. A lone leader near death can lose without a turn, then wakes at half health.
+- **B:** Ambushers act first but cannot down anyone in that first round. The danger stays and the player always gets a turn. Ambushes lose some of their bite.
+- **C:** Never ambush a party whose leader is badly hurt. Nobody loses unseen. Being hurt then becomes a kind of protection.
+
+**No recommendation:** this was found on December 26 while testing the open work together, and has not been played.
+
+**Answer:** `95: A`
+(new item; found testing #735 with #738; until now the map wrongly said no fight could form)
+
+### 96. Which side quests should go wrong if the player takes too long?
+**Blocks:** nothing; no quest has a deadline today · **Your time:** 5 min
+
+- **A:** None for now. Players explore without a clock. The stranded crew and the fouled cistern wait forever, which reads as false.
+- **B:** The stranded crew and the fouled cistern only. Both already speak of people running out of time. You choose how many days, and whether they close or go on worse.
+- **C:** All four candidates, adding the missing veteran and the runner's message. The world feels alive. Slow players lose the most, and the message quest is still unfinished.
+
+**No recommendation:** the item lists candidates and asks you to choose.
+
+**Answer:** `96: A`
+([full text](owner-packets/92.md); split from item 92 (c); The Last Safe Course, Ash in the Rain, The Cold Bowl, The Compromised Message; #732)
+
+### 92. Do the new road scenes, road rest and their numbers stand?
+**Blocks:** nothing · **Your time:** 7 min
+
+- **A:** Approve the four road scenes, the rest messages and the numbers as built. They go in as they are. Tuning waits for play.
+- **B:** Edit the lines or numbers; name them. The scenes sound like you. It takes a careful read.
+- **C:** Leave them marked as drafts and decide after playing the roads. You judge them in place. Draft text stays in the game until then.
+
+**No recommendation:** the item asks for approval or numbers only.
+
+**Answer:** `92: A`
+([full text](owner-packets/92.md); text in globals/travel/road_oddities.gd; docs/design/world-travel-2026-12-21.md; #732, #738)
+
+### 91. Does the new iron frame look right with eight action buttons?
+**Blocks:** nothing · **Your time:** 5 min
+
+- **A:** Fine as built: eight buttons in two rows, on keys 1 to 8. Your earlier ruling stands. The bars are taller than before and cover more of the field.
+- **B:** Go to six buttons, as the frame's design asked. The bar is calmer. Two quick slots are lost.
+- **C:** Keep eight, and also take the bronze edges off the notices and the target tooltip. The whole screen matches. It is a little more work.
+
+**No recommendation:** the item lists what the build chose and asks for your view.
+
+**Answer:** `91: A`
+([full text](owner-packets/91.md); frames in docs/qa/730-iron-post-2026-12-22/; docs/design/ui-frame-iron-post-2026-12-21.md; #730, #739)
+
+### 88. Do the surrender lines and numbers stand?
+**Blocks:** nothing · **Your time:** 3 min
+
+- **A:** Approve them: the kneeling lines, SPARE and FINISH IT, two Soul for sparing, and surrender below a quarter health. The scene is done. The kneeling pose is still a squashed sprite.
+- **B:** Edit the lines or numbers; name them. The scene sounds like you. It takes a few minutes more.
+- **C:** Wait for proper kneeling art and judge it all together. You see the real scene. The drafts stay until then.
+
+**No recommendation:** the item asks for approval or edits only.
+
+**Answer:** `88: A`
+([full text](owner-packets/88.md); #612, #734)
+
+### 87. Do the four road foes' new move lines and numbers stand?
+**Blocks:** nothing · **Your time:** 10 min
+
+- **A:** Approve all four moves as written: the guard's stand, the bellow, the grave grip and the boar's charge. They are finished. Balance can still change after play.
+- **B:** Edit lines or numbers; name the move. The fights sound and feel the way you want. It is the longest read of these drafts.
+- **C:** Fight each foe first, then answer. You judge the moves in play. The lines stay drafts until then.
+
+**No recommendation:** the item asks for approval or edits only.
+
+**Answer:** `87: A`
+([full text](owner-packets/87.md); data/combat/actions/102 to 105; #606, #728)
+
+### 86. Do the hound's bite and the thief's snatch read right?
+**Blocks:** nothing · **Your time:** 10 min
+
+- **A:** Approve the lines and numbers as written. Both road demons are finished. Balance can still change after play.
+- **B:** Edit the lines or numbers; name them. The fights sound like you. It takes a careful read.
+- **C:** Fight both first, then answer. You judge them in play. The lines stay drafts until then.
+
+**No recommendation:** the item asks for approval or edits only.
+
+**Answer:** `86: A`
+([full text](owner-packets/86.md); data/combat/actions/100 and 101; #606, #724)
+
+### 89. Does the new character-building text stand?
+**Blocks:** nothing · **Your time:** 10 min
+
+- **A:** Approve it all: traits, shared perks, tag skills, sheet labels and the ambush line. Character building is finished. Wording can still change later.
+- **B:** Edit in place; the strings are listed in the pull request. The sheet sounds like you. It is a long list.
+- **C:** Make a character first, then answer. You read the text where players will. It stays draft until then.
+
+**No recommendation:** the item asks for approval or edits only.
+
+**Answer:** `89: A`
+([full text](owner-packets/89.md); docs/design/character-build-2026-12-21.md; #726, #735; strings marked `owner item 89` in locale/project.pot)
+
+### 85. Does one of the old combat goals get new wording?
+**Blocks:** nothing · **Your time:** 2 min
+
+- **A (recommended):** Yes: every fight runs on charge time, and no other turn system remains. The goal matches your later ruling and what is built. The old wording is replaced.
+- **B:** Yes, with your own wording; write it in the reply. It says exactly what you mean. It takes a minute more.
+- **C:** Drop the goal. One less line to check. Nothing then records that fights use a single turn system.
+
+**Answer:** `85: A`
+([full text](owner-packets/85.md); Gate T criterion 10; docs/qa/gate-t-current-evidence.md; #604, #704)
+
+### 62. How much slower should a crippled leg make a fighter?
+**Blocks:** the Cripple effect · **Your time:** 2 min
+
+- **A:** A quarter slower. It is noticeable and a fight can still turn around. Players may not feel it in short fights.
+- **B:** Half as fast. A crippled foe is nearly out of the fight. It hurts badly when it happens to the party.
+- **C:** Leave it without a penalty for now. Nothing to tune. The effect's name promises something it does not do.
+
+**No recommendation:** the item asks you to name the number; these are starting points, not measured.
+
+**Answer:** `62: A`
+([full text](owner-packets/62.md); split: the other half is item 98; the shape was answered 2026-12-11, §5)
+
+### 98. How should players earn the harmony that four combined-class cards need?
+**Blocks:** four cards nobody can use · **Your time:** 2 min
+
+- **A:** Lower what the cards need until they can be played. They work soon. They lose a condition that made them special.
+- **B:** Give a combat action that raises harmony. The cards stay special and there is something new to do. It is the most work.
+- **C:** Hide the four cards until there is a way. Nobody sees a dead card. The combined classes look thinner.
+
+**No recommendation:** the item asks you to name the route.
+
+**Answer:** `98: A`
+([full text](owner-packets/62.md); split from item 62 (c); the cards need Vär +2 and nothing in play writes it)
+
+### 63. What should two level-four picks give, when their class already has the feature?
+**Blocks:** two class picks that do nothing · **Your time:** 2 min
+
+- **A:** Hold the feature back until level four. The pick matters. Those two classes start weaker than today.
+- **B:** Write new picks for level four. Nothing is taken away. Two new features need designing.
+- **C:** Leave them. No work. A player can spend a pick and get nothing.
+
+**No recommendation:** the item gives the first two choices without advice.
+
+**Answer:** `63: A`
+([full text](owner-packets/63.md); split: the other half is item 99; Nothing Wasted and Jam the Gears)
+
+### 99. Should hidden magic and throat wounds matter more?
+**Blocks:** nothing · **Your time:** 2 min
+
+- **A:** Defer it. No work now. Veiling and throat wounds keep doing little, and their text promises more.
+- **B:** Make some actions need a voice. Throat wounds and muting start to matter. Every action has to be sorted.
+- **C:** Make foes react to magic they can see. Veiling becomes useful. Enemy planning has to learn it.
+
+**No recommendation:** the item's sample answer defers it but gives no reason.
+
+**Answer:** `99: A`
+([full text](owner-packets/63.md); split from item 63 (c); Veil, Unveil)
+
+### 66. What about the character-creation promises that do nothing?
+**Blocks:** nothing · **Your time:** 5 min
+
+- **A:** Mark each one as not yet in effect. Players are told the truth. The screen shows unfinished parts.
+- **B:** Build them, one line at a time; you give the numbers. The promises come true. It is several small design tasks.
+- **C:** Remove them from the screen. It is clean and honest. Some flavour goes with them.
+
+**No recommendation:** the item gives choices without advice.
+
+**Answer:** `66: A`
+([full text](owner-packets/66.md); recheck: stale? The peoples' half may be settled since #677; five backgrounds and Root Note Mastery remain)
+
+### 67. When does the expert's once-per-scene reroll come back?
+**Blocks:** nothing · **Your time:** 1 min
+
+- **A:** Each time the party enters a map. Players use it often and remember it. Leaving and coming back refreshes it for free.
+- **B:** Each new day, once per map. Walking out and in gains nothing. Players must rest or wait to use it there again.
+- **C:** Keep today's rule, once per map for the whole game. Nothing to build. Most players will use it once and forget it.
+
+**No recommendation:** the audit that found this did not weigh the options.
+
+**Answer:** `67: A`
+([full text](owner-packets/67.md); item 67 (d); expert skill rank)
+
+### 72. Who should be able to talk to Hadrik once his register is closed?
+**Blocks:** nothing · **Your time:** 3 min
+
+- **A:** Everyone. His later talk is seen by most players. It was written for a Hollow player and may need a read.
+- **B:** Only a Hollow player, as today. It stays a rare scene. Most players find he has nothing more to say.
+- **C:** Everyone, with different lines for a Hollow player. Both get something. It needs new writing from you or a draft.
+
+**No recommendation:** the item asks what the scene is meant for.
+
+**Answer:** `72: A`
+([full text](owner-packets/72.md); dialogue/hadrik_vale.dialogue)
+
+### 73. What word should the Soul Gauge show at half?
+**Blocks:** nothing · **Your time:** 1 min
+
+- **A:** Keep “Whole”. Nothing changes. It reads oddly when half of it is gone.
+- **B:** Choose a different word and write it in the reply. The gauge says what you mean. The other bands may need a matching look.
+- **C:** Show no word at half, only the gauge. Nothing reads wrong. Players lose a hint about where they stand.
+
+**No recommendation:** the item says the word is yours.
+
+**Answer:** `73: A`
+([full text](owner-packets/73.md); item 73 (b))
+
+### 37. Do the Lower Trial Hall's room lines read right?
+**Blocks:** nothing · **Your time:** 10 min
+
+- **A:** Approve them as written: the store door, the blast seam and the blasting charge. The first room every player sees is settled. No more edits planned.
+- **B:** Edit them in place. The opening sounds like you. It takes about ten minutes.
+- **C:** Leave them unreviewed until outside players have tried it. No reading today. Testers will see unapproved text.
+
+**No recommendation:** the item asks for your review only.
+
+**Answer:** `37: A`
+([full text](owner-packets/37.md); dialogue/lower_trial_hall_rooms.dialogue; canon/dom/items/blasting-charge.json; #583)
+
+### 51. What happens to the eight loose ends in character measures?
+**Blocks:** nothing · **Your time:** 10 min
+
+- **A:** Leave all eight as they are. Nothing blocks on them. Some promises on the sheet stay empty.
+- **B:** Answer some now, by letter from the packet. The ones you care about get built. Each one is its own small task.
+- **C:** Remove the text for anything that does nothing. The sheet stops promising what the game lacks. Some ideas are lost until they are rebuilt.
+
+**No recommendation:** the item lists open questions without advice.
+
+**Answer:** `51: A`
+([full text](owner-packets/51.md); docs/design/calling-and-measures-2026-11-25.md, §5; letters f to m in the packet)
+
+### 55. Should the lore vault's attribute page match the game?
+**Blocks:** nothing · **Your time:** 2 min
+
+- **A:** Update it to the seven attributes the game uses. Both sources agree. The older pairs are gone from the page.
+- **B:** Leave it as an older layer. No work. Anyone reading the vault learns rules the game does not have.
+- **C:** Keep the page and add a note at its top saying the game uses the seven. The history stays readable. Two systems remain in one place.
+
+**No recommendation:** the item gives both choices without advice.
+
+**Answer:** `55: A`
+([full text](owner-packets/55.md); ../dramgid-vault/systems/character-creation.md; RFC-0001; vault pull request 35 fixes only the fizzle term)
+
+### 8. Do the companion lore packets stand as recommended?
+**Blocks:** nothing · **Your time:** 30 min
+
+- **A (recommended):** Take every packet as recommended, including six Renown for both of Serai-Lun's answers. The companion lore is settled in one reply. You accept details you may not have read.
+- **B:** Answer packet by packet, one line each. You control each piece of lore. It takes the full half hour.
+- **C:** Leave them open. No reading today. The companion quests keep their unconfirmed names and places.
+
+**Answer:** `8: A`
+([full text](owner-packets/8.md); docs/canon-review/: packets A, B and C, the trust-language redlines and the Serai-Lun note in its README)
+
+### 53. Are the inherited gifts of the twelve peoples outside play settled?
+**Blocks:** nothing until one of them gets art · **Your time:** 30 min
+
+- **A:** Ratify all twelve now. Any people can be added later without a new round. Some gifts may not fit once the people is seen in play.
+- **B:** Edit the ones that feel wrong, then ratify. The set is yours. It is the longest read on this list.
+- **C:** Leave them as proposals and rule each when it gets art. No reading today. Each addition then waits on you.
+
+**No recommendation:** the item asks for your approval; its document is a proposal.
+
+**Answer:** `53: A`
+([full text](owner-packets/53.md); docs/design/ancestry-inheritances-2026-12-01.md, §4; Dwermo's Kin stays held until its patron is ruled)
+
+### 30. Do the combat movement and effects look right?
+**Blocks:** nothing · **Your time:** 15 min
+
+- **A:** Fine for now. Poses, timing and effect sizes stand until real animation frames exist. Nothing more to do. Known rough spots stay.
+- **B:** Name what reads wrong after watching the class demo from the title screen. It gets fixed. It takes about 15 minutes to watch.
+- **C:** Wait for the real walk, attack, hit and fall art. You judge the final look. The placeholders stay until then.
+
+**No recommendation:** the item asks for your eyes only.
+
+**Answer:** `30: A`
+([full text](owner-packets/30.md); CLASS DEMO (5V5) on the title of a debug build; the demo's crit and side split are provisional too)
+
+### 34. Do the hex movement numbers stand?
+**Blocks:** nothing · **Your time:** 5 min
+
+- **A:** Keep them as built. Rounding, pushes, pulls and marked areas stay the same. Nothing to do. Odd rounding cases stay.
+- **B:** Change some; name them from the packet. Fights feel the way you want. Each change needs its tests adjusted.
+- **C:** Answer after you have played more fights. You judge from play, as you planned. The numbers stay marked as unsettled.
+
+**No recommendation:** the item asks you to play first.
+
+**Answer:** `34: A`
+([full text](owner-packets/34.md); docs/design/hex-grid-plan-2026-11-03.md; the packet also asks whether Wound Lip's void should be blocked)
+
+### 35. Can the walk-in buildings stand as they are until the art pass?
+**Blocks:** nothing · **Your time:** 10 min
+
+- **A:** Yes, they can stand. The four floor plans stay with placeholder pieces. Work can go elsewhere. The buildings look unfinished until the art arrives.
+- **B:** Change the layouts first; say what. The plans are right before art is made. Building work comes back to them.
+- **C:** Look at the review page before you decide. You see all four plans together. The question stays open.
+
+**No recommendation:** the item asks for your eyes only.
+
+**Answer:** `35: A`
+([full text](owner-packets/35.md); docs/qa/building-layouts-2026-11-04/; https://claude.ai/artifact/1TVbWAnzJ6G113uWgqjFez)
+
+### 12. What are the Steam price and release date?
+**Blocks:** the store page · **Your time:** 5 min
+
+- **A:** Keep waiting until outside players have tried the game, as you ruled on December 6. The price then rests on real reactions. The store's 30-day wait starts later.
+- **B:** Choose $9.99 now, with a date, and say whether the partner account exists. The page can be prepared. The lower price earns less for each copy.
+- **C:** Choose $19.99 now, with a date, and say whether the partner account exists. The page can be prepared. Players will expect more for it.
+
+**No recommendation:** you deferred this on December 6, and nothing since changes it.
+
+**Answer:** `12: A`
+([full text](owner-packets/12.md); deferred until after Gate T-6)
 
 ## 3. Provide — things only you can do
 
-| # | Item | What to do | Your effort |
-|---|---|---|---|
-| 13 | **Playtesters for Gate T-6 (#93, #301).** 6–8 outside testers; kit and protocol in `docs/playtest-recruitment.md` and `docs/playtest-protocol.md`; results go in `docs/playtest-packet.md`. The only human-gated ship criterion. **Hold booking (2026-11-20):** the build cannot produce a valid session yet. #652 lists the five gaps, which Claude is building. The kit now comes from `scripts/build_playtest.sh --target windows`; the CI zip shipped without dialogue. Item 48 has two session-rule questions. | Recruit, run, paste the filled packet, once #652 closes | Hours, spread out |
-| 14 | **FR-904 reference-hardware run (#175).** Headless reports 0 draw calls, so the 60 fps floor is unverified. Run the runbook on the real machine with a display and paste the frame times. | Follow `docs/testing.md` FR-904 section | 30 min |
-| 19 | **GitHub clicks.** The backlog from items (1)–(7) all landed on 2026-11-13 (log in §5). **Merged 2026-12-11** on `merge all our PRs`: #565, #538, #539, #636, #637; #634 and #635 follow when CI passes; #592 is closed. **Still yours:** merge `dramgid-vault` PR #34 (the four promoted locations and 20 NPC entities). Editor step: regenerate `locale/project.pot` (new player-facing strings in `dialogue/dom_fame_reactions.dialogue`, the Marshal's and Iris's read-back lines, and PR #513's three Karma routes). | Merge `dramgid-vault` #34; regenerate the POT (after item 81) | 5 min |
+### 13. When do outside players try the game?
+**Blocks:** the only release check that needs people · **Your time:** 60 min
+
+- **A:** Book six to eight people once a build passes its own check. Nobody's session is wasted. Booking waits for the open work to be merged and one Windows build to be tried.
+- **B:** Start asking people now, with dates to follow. Finding testers takes time and can run beside the work. You may have to move dates.
+- **C:** Hold until Chapter 1 is longer. Testers see more. The game goes longer without any outside opinion.
+
+**No recommendation:** the booking hold of November 20 has not been lifted; its five gaps are now closed.
+
+**Answer:** `13: A`
+([full text](owner-packets/13.md); recheck: stale? #652's gaps are merged, and #746 fixes five faults found in the exported build; #93, #711; docs/playtest-recruitment.md, docs/playtest-protocol.md; your time is spread over days)
+
+### 14. When do you measure the frame rate on your real machine?
+**Blocks:** proof that the game holds 60 frames a second · **Your time:** 30 min
+
+- **A:** This week, on today's build. The number is known early. It may need repeating after the open work is merged.
+- **B:** After the open work is merged. One run covers the current game. The answer comes later.
+- **C:** Just before release. Only one run is needed. A bad number then leaves little time to fix it.
+
+**No recommendation:** the item asks for the run and gives no date.
+
+**Answer:** `14: A`
+([full text](owner-packets/14.md); docs/fr-904-runbook.md; #175)
+
+### 19. Can the lore vault's waiting change be merged?
+**Blocks:** the four towns and 20 people being official lore · **Your time:** 5 min
+
+- **A:** Merge it now. The game and the vault agree. The translation file waits until the draft lines are approved.
+- **B:** Read it first, then merge. You see every new entry. It takes longer than one click.
+- **C:** Leave it open. Nothing to do. The vault keeps missing people the game already has.
+
+**No recommendation:** the item lists the click as yours.
+
+**Answer:** `19: A`
+([full text](owner-packets/19.md); vault pull request 34; then regenerate locale/project.pot after item 81)
 
 ## 4. Housekeeping — say the word
 
-| # | Item | How to answer |
-|---|---|---|
+### 100. Should November's finished two-week plan be closed?
+**Blocks:** nothing · **Your time:** 1 min
+
+- **A (recommended):** Close it and point it at the current tracker. There is one place to look. The old notes stay readable but nothing new goes there.
+- **B:** Rename it and keep using it. One long thread survives. November's plan and today's get mixed.
+- **C:** Leave it open. No click now. Two trackers then disagree about what is current.
+
+**Answer:** `100: A`
+(#617; H1 of #706)
+
+### 101. Should the ten enemy tasks lose their Codex tag?
+**Blocks:** nothing · **Your time:** 2 min
+
+- **A (recommended):** Remove the tag from all ten. The tags then match who builds, since Claude now writes the game code. It is ten clicks or one command.
+- **B:** Swap it for the Claude tag. The owner of the work is clear. That tag's own description says it is for planning.
+- **C:** Leave them. No clicks. A worker that reads tags may pick the work up by mistake.
+
+**Answer:** `101: A`
+(#603 to #612, `delegated-to-codex`; H2 of #706)
+
+### 102. What should happen to the two missed deadlines?
+**Blocks:** nothing · **Your time:** 2 min
+
+- **A (recommended):** Clear both dates until measured play shows how fast the work goes. Nothing reads overdue. There is no date pressure either.
+- **B:** Push both back four weeks. A deadline stays. The new dates are a guess.
+- **C:** Leave them. No click. Both keep reading overdue.
+
+**Answer:** `102: A`
+(the Phase 2 and Phase 3 milestones; H3 of #706)
 
 ## 5. Answered (log, newest first)
 
