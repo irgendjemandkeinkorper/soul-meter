@@ -163,7 +163,7 @@ func test_grave_patient_treads_better_and_opens_every_fight_behind() -> void:
 	other.hp = 10
 	other.max_hp = 10
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = true
+	rules.set("use_charge_time", true)  # #604 removes the property
 	var scheduler := TurnScheduler.create_default(rules)
 	var participants: Array[BattleActor] = [actor, other]
 	scheduler.setup(participants)

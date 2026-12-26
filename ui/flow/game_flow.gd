@@ -414,6 +414,9 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 			travel_plan.state = TravelPlan.State.AVOID_PROMPT
 			_persist_travel_plan()
 		return {"event": "battle_refused", "refusal": opened}
+	if bool(opened.get("finished", false)):
+		# Lost before the party could act. `_on_journey_battle_ended` has put the prompt back.
+		return {"event": "battle_ended", "message": Battle.last_result.message}
 	if not Battle.ended:
 		send_event("enter_battle")
 	return {"event": "battle_started", "caught_unaware": caught_unaware}

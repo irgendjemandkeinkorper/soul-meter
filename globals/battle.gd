@@ -427,6 +427,10 @@ func start_set_piece(
 	if ended:
 		_session_field = null
 		_ambush = false
+		if last_result != null:
+			# The fight was fought: an ambush downed the party before anyone in it acted.
+			# `battle_ended` has already gone out, so there is no session left to open.
+			return _session_allowed({"encounter_id": String(encounter), "finished": true})
 		return _session_refusal(
 			&"composition", &"present_combatant", "That encounter has no living enemies."
 		)

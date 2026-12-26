@@ -283,6 +283,32 @@ func test_a_badly_failed_slip_past_ambushes_and_ear_for_trouble_cancels_it() -> 
 		assert_bool(Battle._caught_unaware).is_false()
 
 
+## An ambush can down a hurt party before anyone in it acts. That is a lost fight, and the map says
+## so: it is not "no fight could form". The prompt stands, as after any lost journey fight.
+func test_an_ambush_that_downs_the_party_before_it_acts_is_a_lost_fight() -> void:
+	var traveler: PartyMember = GameState.party[0]
+	traveler.attributes = {}
+	traveler.skill_percentages = {}
+	traveler.hp = 1
+	var plan := _prompt_plan(_seed_for_margin(_avoidance_chance(), true))
+	plan.progress_step = 2
+	_install_plan(plan)
+	var results: Array[BattleResult] = []
+	var record := func(result: BattleResult) -> void: results.append(result)
+	Battle.battle_ended.connect(record)
+
+	var answer: Dictionary = GameFlow.resolve_encounter_prompt(true)
+
+	Battle.battle_ended.disconnect(record)
+	assert_int(results.size()).is_equal(1)
+	assert_int(int(results[0].state)).is_equal(BattleResult.State.DEFEAT)
+	assert_str(String(answer.get("event", ""))).is_equal("battle_ended")
+	assert_str(str(answer.get("message", ""))).is_equal(results[0].message)
+	assert_int(int(GameFlow.travel_plan.state)).is_equal(TravelPlan.State.AVOID_PROMPT)
+	assert_bool(Battle.session_active).is_false()
+	assert_int(traveler.hp).is_greater(0)
+
+
 func test_cancel_journey_returns_to_origin_and_clears_persistence() -> void:
 	var plan := _prompt_plan(11)
 	plan.state = TravelPlan.State.EN_ROUTE

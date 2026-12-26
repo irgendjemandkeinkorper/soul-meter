@@ -123,7 +123,8 @@ func test_an_ambush_opens_with_the_enemies_charged_and_acting_first() -> void:
 
 func _ct_controller(ambushed: bool, events: Array[CombatEvent]) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = true
+	# `set`, because #604 removes the property: every fight runs charge time there.
+	rules.set("use_charge_time", true)
 	var ally := BattleActor.new()
 	ally.display_name = "Quick ally"
 	ally.hp = 200
@@ -175,7 +176,7 @@ func _member(id: String, traits: Array) -> PartyMember:
 
 func _controller(members: Array, battle_id: StringName) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
+	rules.set("use_charge_time", false)
 	var tile_set := TileSet.new()
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(64, 32, false, Image.FORMAT_RGBA8))

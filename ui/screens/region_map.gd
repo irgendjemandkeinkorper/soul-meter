@@ -515,7 +515,7 @@ func _resolve_encounter(avoid: bool) -> void:
 		if event == &"battle_refused":
 			# No fight could form where the party stands; the prompt stays and CANCEL works.
 			_status_label.text = AMBUSH_REFUSED_STATUS
-		elif event == &"refused":
+		elif event in [&"refused", &"battle_ended"]:
 			_status_label.text = str(result.get("message", ""))
 
 
