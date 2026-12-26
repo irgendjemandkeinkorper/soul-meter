@@ -243,6 +243,10 @@ func _record(
 		base * _attribute_scale(DramgidSchema.ATTR_DOCTRINE, KARMA_SCALE_DIVISOR)
 		if kind == &"karma" else base
 	)
+	if kind == &"karma":
+		# Oath-Kept (owner 2026-12-21, character-build §2): the protagonist's good Karma gains
+		# count ×1.5. The trait reads the same protagonist the Doctrine scale does.
+		e.applied = BuildEffects.karma_delta(_protagonist_or_null(), e.applied)
 	e.delta = e.applied
 	e.fame_shift = (
 		absf(base) * witness_factor * _attribute_scale(DramgidSchema.ATTR_DECORUM)
@@ -312,6 +316,13 @@ func _tier_index(score: float, floors: PackedFloat64Array) -> int:
 ## A missing protagonist (a bare test harness, or a write before New Game) scales
 ## by 1.0 rather than zeroing the act — an unrecorded consequence is worse than
 ## an unscaled one.
+func _protagonist_or_null() -> PartyMember:
+	var state: Node = get_node_or_null(^"/root/GameState")
+	if state == null or not state.has_method("protagonist"):
+		return null
+	return state.call("protagonist") as PartyMember
+
+
 func _attribute_scale(
 	attribute_id: StringName, divisor: float = ATTRIBUTE_SCALE_DIVISOR
 ) -> float:

@@ -390,10 +390,11 @@ func _record_caught() -> void:
 	Renown.gain_infamy("player", CAUGHT_INFAMY, "Caught with a hand in a pocket.", scene)
 	KarmaActs.record(KarmaActs.CAUGHT_PICKPOCKETING_BASE, "Caught with a hand in a pocket.", scene)
 	if not pocket_faction.is_empty():
+		# Light Fingers (owner 2026-12-21, character-build §2): a caught attempt costs double.
 		Reputation.record(
 			"player",
 			pocket_faction,
-			CAUGHT_REPUTATION_DELTA,
+			CAUGHT_REPUTATION_DELTA * BuildEffects.caught_slip_reputation_scale(GameState.protagonist()),
 			"Caught stealing from %s." % npc_name,
 			scene
 		)

@@ -412,6 +412,11 @@ static func build() -> Theme:
 	t.add_type("MutedLabel")
 	t.set_type_variation("MutedLabel", "Label")
 	t.set_color("font_color", "MutedLabel", DS.ASH_DIM)
+	# #726: why a general perk cannot be taken yet ("Grit 4 needed — you have 3."). A sentence,
+	# so the body face in ASH, not the stat face: Fira Code is for numbers only.
+	t.add_type("PerkRequirementLabel")
+	t.set_type_variation("PerkRequirementLabel", "Label")
+	t.set_color("font_color", "PerkRequirementLabel", DS.ASH)
 	t.add_type("DangerLabel")
 	t.set_type_variation("DangerLabel", "Label")
 	t.set_color("font_color", "DangerLabel", DS.CINDER_3)

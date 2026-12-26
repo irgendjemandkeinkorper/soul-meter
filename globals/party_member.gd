@@ -58,6 +58,13 @@ const EQUIPMENT_DATA: JSON = preload("res://data/generated/gloot_prototree.json"
 ## #285 slice 4: what a perk carries from one battle into the next (Kept Focus: {"clarity": 1},
 ## Carried Lesson: {"tokens": 1}). Written at battle end, consumed at the next battle's start.
 @export var carried_resource: Dictionary = {}
+## Traits picked at creation (`CharacterTraits`, owner 2026-12-21): zero to two, permanent for the
+## chapter. Empty by default, so every save from before traits loads with none.
+@export var traits: PackedStringArray = PackedStringArray()
+## Tag skills (owner 2026-12-21): the Background's two Trained skills plus one free field or arms
+## pick. A tagged skill's +5% step costs half, rounded up (`Advancement.step_cost`). A save from
+## before tags reads its Background's two skills back in `from_dict`.
+@export var tagged_skills: PackedStringArray = PackedStringArray()
 @export var hp: int = 10
 @export var max_hp: int = 10
 @export var breath: int = DEFAULT_BREATH_MAX
@@ -123,6 +130,8 @@ func to_dict() -> Dictionary:
 		"advancement_points": advancement_points,
 		"perk_ids": Array(perk_ids),
 		"carried_resource": carried_resource.duplicate(true),
+		"traits": Array(traits),
+		"tagged_skills": Array(tagged_skills),
 		"hp": hp,
 		"max_hp": max_hp,
 		"breath": breath,
@@ -171,6 +180,12 @@ static func from_dict(data: Dictionary) -> PartyMember:
 	var carried: Variant = data.get("carried_resource", {})
 	if carried is Dictionary:
 		member.carried_resource = (carried as Dictionary).duplicate(true)
+	member.traits = CharacterTraits.sanitized(data.get("traits", []))
+	if data.has("tagged_skills"):
+		member.tagged_skills = ChargenData.sanitized_tags(data.get("tagged_skills", []))
+	else:
+		# A member saved before tag skills: its Background's two Trained skills are its tags.
+		member.tagged_skills = ChargenData.background_tags(member.background)
 	member.hp = int(data.get("hp", 10))
 	member.max_hp = int(data.get("max_hp", 10))
 	member.breath_max = maxi(int(data.get("breath_max", DEFAULT_BREATH_MAX)), 0)
