@@ -113,6 +113,9 @@ func test_until_dawn_rolls_the_day_over() -> void:
 func test_an_interrupted_rest_opens_a_fight_and_restores_nothing() -> void:
 	_member.attributes = {}
 	_member.skill_percentages = {}
+	# #726: a badly failed slip lets the enemies act first, which would down this hurt traveler
+	# before the fight opens. Ear for Trouble cancels that; the perk does nothing without #726.
+	_member.perk_ids = PackedStringArray(["general-ear-for-trouble"])
 	_hurt()
 	_install(_seed_where(true), 4)
 
