@@ -7,6 +7,14 @@ const MARKER_SIZE := Vector2(148.0, 44.0)
 const PARTY_MARKER_SIZE := Vector2(88.0, 30.0)
 const JOURNEY_STEP_SECONDS := 0.5
 const AMBUSH_REFUSED_STATUS := "NO GROUND TO MEET THE AMBUSH HERE  ·  CANCEL TO TURN BACK"
+## DRAFT lines, owner item 92 (#732).
+const RESTED_STATUS := "THE PARTY WAKES WHOLE  ·  INJURIES REMAIN"
+const RESTED_SLIPPED_STATUS := (
+	"SOMETHING PASSED CLOSE IN THE DARK  ·  IT DID NOT FIND YOU  ·  INJURIES REMAIN"
+)
+const REST_TOOLTIP := (
+	"Everyone wakes at full health and Breath. Injuries still need treatment. Something may find you first."
+)
 const THINNING_WORDS: Array[String] = ["HELD", "FRAYING", "THINNING", "NEAR THE WOUND"]
 
 var _locations: Array[Dictionary] = []
@@ -27,11 +35,17 @@ var _risk_label: Label
 var _integrity_label: Label
 var _travel_button: Button
 var _continue_button: Button
+var _rest_buttons: Array[Button] = []
 var _cancel_button: Button
+var _phase_label: Label
 var _status_label: Label
 var _prompt_overlay: Control
 var _prompt_name: Label
 var _prompt_risk: Label
+var _oddity_overlay: Control
+var _oddity_name: Label
+var _oddity_text: Label
+var _oddity_choices: VBoxContainer
 
 
 func _build() -> void:
@@ -45,6 +59,7 @@ func _build() -> void:
 	_build_hud()
 	_build_journey_timer()
 	_build_encounter_prompt()
+	_build_oddity_prompt()
 	_refresh()
 
 
@@ -56,11 +71,8 @@ func _build_header() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shell_header.add_child(spacer)
-	var phase := Label.new()
-	phase.name = "PhaseReadout"
-	phase.text = String(WorldClock.phase()).to_upper()
-	phase.theme_type_variation = "StatLabel"
-	shell_header.add_child(phase)
+	_phase_label = _label("PhaseReadout", String(WorldClock.phase()).to_upper(), "StatLabel")
+	shell_header.add_child(_phase_label)
 
 
 func _build_body() -> void:
@@ -176,6 +188,13 @@ func _build_route_panel() -> Control:
 	_continue_button.pressed.connect(_continue_journey)
 	column.add_child(_continue_button)
 
+	_rest_buttons = [
+		_rest_button("RestEightHoursButton", "REST 8 HOURS", RoadRest.EIGHT_HOURS),
+		_rest_button("RestUntilDawnButton", "REST UNTIL DAWN", RoadRest.UNTIL_DAWN),
+	]
+	for button: Button in _rest_buttons:
+		column.add_child(button)
+
 	_cancel_button = Button.new()
 	_cancel_button.name = "CancelJourneyButton"
 	_cancel_button.text = "CANCEL JOURNEY"
@@ -190,6 +209,15 @@ func _build_route_panel() -> Control:
 	back.pressed.connect(close)
 	column.add_child(back)
 	return panel
+
+
+func _rest_button(node_name: String, text: String, option: StringName) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.visible = false
+	button.pressed.connect(_rest_on_road.bind(option))
+	return button
 
 
 func _build_party_marker() -> void:
@@ -260,6 +288,35 @@ func _build_encounter_prompt() -> void:
 	cancel.theme_type_variation = "DangerButton"
 	cancel.pressed.connect(_cancel_journey)
 	column.add_child(cancel)
+
+
+## #732: a road oddity is a scene, its choices, then its ending. The choices are built per scene.
+func _build_oddity_prompt() -> void:
+	_oddity_overlay = CenterContainer.new()
+	_oddity_overlay.name = "OddityPrompt"
+	_oddity_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_oddity_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_oddity_overlay.visible = false
+	add_child(_oddity_overlay)
+
+	var panel := PanelContainer.new()
+	panel.name = "OddityPromptPanel"
+	panel.theme_type_variation = "JourneyEncounterPanel"
+	panel.custom_minimum_size = Vector2(640.0, 300.0)
+	_oddity_overlay.add_child(panel)
+	var column := VBoxContainer.new()
+	column.theme_type_variation = "ScreenContentColumn"
+	panel.add_child(column)
+	column.add_child(_label("OddityHeading", "ON THE ROAD", "EyebrowLabel"))
+	_oddity_name = _label("OddityName", "", "HeadingLabel")
+	column.add_child(_oddity_name)
+	_oddity_text = _label("OddityText", "", "QuoteLabel")
+	_oddity_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_oddity_text)
+	_oddity_choices = VBoxContainer.new()
+	_oddity_choices.name = "OddityChoices"
+	_oddity_choices.theme_type_variation = "ScreenContentColumn"
+	column.add_child(_oddity_choices)
 
 
 func _build_hud() -> void:
@@ -427,10 +484,11 @@ func _sync_live_plan() -> void:
 	_cancel_button.visible = true
 	_set_destination_markers_disabled(true)
 	_update_party_marker(false)
+	_refresh_rest()
+	_prompt_overlay.visible = false
+	_oddity_overlay.visible = false
 	if plan.state == TravelPlan.State.AVOID_PROMPT:
-		_show_encounter_prompt(_pending_encounter_id())
-	else:
-		_prompt_overlay.visible = false
+		_show_prompt(_pending_encounter_id())
 
 
 func _apply_live_route_details(plan: TravelPlan, route: Dictionary) -> void:
@@ -467,6 +525,7 @@ func _on_journey_tick() -> void:
 			GameFlow.travel_plan.origin_id, GameFlow.travel_plan.destination_id
 		)
 		_apply_live_route_details(GameFlow.travel_plan, route)
+		_refresh_rest()
 	var event := StringName(result.get("event", &""))
 	match event:
 		&"en_route":
@@ -474,6 +533,9 @@ func _on_journey_tick() -> void:
 		&"encounter_prompt":
 			_journey_timer.stop()
 			_show_encounter_prompt(StringName(result.get("encounter_id", &"")))
+		&"oddity_prompt":
+			_journey_timer.stop()
+			_show_oddity(StringName(result.get("encounter_id", &"")))
 		&"arrived":
 			_journey_timer.stop()
 			close()
@@ -483,6 +545,107 @@ func _on_journey_tick() -> void:
 			_status_label.text = str(result.get("message", ""))
 		_:
 			_journey_timer.stop()
+
+
+func _show_prompt(encounter_id: StringName) -> void:
+	if EncounterCatalog.is_event(encounter_id):
+		_show_oddity(encounter_id)
+	else:
+		_show_encounter_prompt(encounter_id)
+
+
+func _show_oddity(encounter_id: StringName) -> void:
+	var scene: Dictionary = EncounterCatalog.definition(encounter_id)
+	var leader := GameState.protagonist()
+	_oddity_name.text = tr(str(scene.get("display_name", ""))).to_upper()
+	_oddity_text.text = tr(str(scene.get("text", ""))).format(
+		{"name": leader.display_name if leader != null else GameState.PROTAGONIST_NAME}
+	)
+	_clear_oddity_choices()
+	for choice: Dictionary in scene.get("choices", []):
+		_add_oddity_button(
+			"Oddity_%s" % choice["id"], str(choice["text"]),
+			_choose_oddity.bind(StringName(choice["id"]))
+		)
+	_oddity_overlay.visible = true
+	_refresh_rest()
+	_continue_button.visible = false
+	_cancel_button.visible = true
+	_status_label.text = "JOURNEY INTERRUPTED"
+
+
+func _choose_oddity(choice_id: StringName) -> void:
+	var result: Dictionary = GameFlow.resolve_oddity(choice_id)
+	if str(result.get("event", "")) != "oddity_resolved":
+		_status_label.text = str(result.get("message", ""))
+		return
+	var ending := tr(str(result["text"]))
+	var gained := _gained_line(result["items"])
+	_oddity_text.text = ending if gained.is_empty() else "%s\n\n%s" % [ending, gained]
+	_clear_oddity_choices()
+	_add_oddity_button("OddityGoOnButton", "GO ON", _leave_oddity)
+
+
+func _leave_oddity() -> void:
+	_oddity_overlay.visible = false
+	_refresh_rest()
+	_continue_journey()
+
+
+func _add_oddity_button(node_name: String, text: String, on_pressed: Callable) -> void:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.pressed.connect(on_pressed)
+	_oddity_choices.add_child(button)
+
+
+func _clear_oddity_choices() -> void:
+	for child: Node in _oddity_choices.get_children():
+		_oddity_choices.remove_child(child)
+		child.queue_free()
+
+
+## "Taken: 2 Road Crusts, 1 Lamp Oil", or "" when nothing was.
+func _gained_line(item_ids: Array) -> String:
+	var counts: Dictionary = {}
+	for item_id: String in item_ids:
+		counts[item_id] = int(counts.get(item_id, 0)) + 1
+	var parts := PackedStringArray()
+	for item_id: String in counts:
+		var held: Array = GameState.inventory.get_items_with_prototype_id(item_id)
+		parts.append("%d %s" % [counts[item_id], held[0].get_title() if not held.is_empty() else item_id])
+	return "" if parts.is_empty() else tr("Taken: %s") % ", ".join(parts)
+
+
+## #732: rest is offered for as long as the road goes on, and says why when it is refused.
+func _refresh_rest() -> void:
+	var plan: TravelPlan = GameFlow.travel_plan
+	var on_road := plan != null and plan.state == TravelPlan.State.EN_ROUTE
+	var refusal: String = GameFlow.road_rest_refusal() if on_road else ""
+	for button: Button in _rest_buttons:
+		button.visible = on_road
+		button.disabled = not refusal.is_empty()
+		button.tooltip_text = REST_TOOLTIP if refusal.is_empty() else refusal
+
+
+func _rest_on_road(option: StringName) -> void:
+	_journey_timer.stop()
+	var result: Dictionary = GameFlow.rest_on_road(option)
+	_phase_label.text = String(WorldClock.phase()).to_upper()
+	match str(result.get("event", "")):
+		"rested":
+			_sync_live_plan()
+			_status_label.text = RESTED_SLIPPED_STATUS if result["slipped"] else RESTED_STATUS
+			GameFlow.open_companion_rest_talk()
+		"battle_started":
+			_prompt_overlay.visible = false
+		"battle_refused":
+			_sync_live_plan()
+			_status_label.text = AMBUSH_REFUSED_STATUS
+		_:
+			_sync_live_plan()
+			_status_label.text = str(result.get("message", ""))
 
 
 func _show_encounter_prompt(encounter_id: StringName) -> void:
@@ -495,6 +658,7 @@ func _show_encounter_prompt(encounter_id: StringName) -> void:
 		)
 	_prompt_risk.text = "ROUTE RISK  ·  %s" % String(route.get("risk_tier", &"unknown")).to_upper()
 	_prompt_overlay.visible = true
+	_refresh_rest()
 	_continue_button.visible = false
 	_cancel_button.visible = true
 	_status_label.text = "JOURNEY INTERRUPTED"
@@ -563,7 +727,9 @@ func _reset_journey_controls() -> void:
 	_travel_button.visible = true
 	_continue_button.visible = false
 	_cancel_button.visible = false
+	_refresh_rest()
 	_prompt_overlay.visible = false
+	_oddity_overlay.visible = false
 	_party_marker.visible = false
 	_set_destination_markers_disabled(false)
 

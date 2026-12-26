@@ -47,8 +47,15 @@ static func definition(encounter_id: StringName) -> Dictionary:
 	var runtime_row: Variant = _runtime_definitions.get(String(encounter_id))
 	if _runtime_definitions.has(String(encounter_id)) and runtime_row is Dictionary:
 		return (runtime_row as Dictionary).duplicate(true)
+	if not _definitions.has(String(encounter_id)):
+		return RoadOddities.definition(encounter_id)
 	var row: Variant = _definitions.get(String(encounter_id), {})
 	return row.duplicate(true) if row is Dictionary else {}
+
+
+## #732: an event entry (a road oddity) is a scene with choices. It has no enemies to fight.
+static func is_event(encounter_id: StringName) -> bool:
+	return str(definition(encounter_id).get("kind", "")) == "event"
 
 
 ## An encounter may locally override its containing location without changing

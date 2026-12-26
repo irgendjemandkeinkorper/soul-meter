@@ -14,6 +14,8 @@ signal quest_taken_up(quest: Quest)
 signal quest_step_reached(quest: Quest, objective: String)
 ## Q3: the quest the player tracks changed; null when tracking let go.
 signal pinned_quest_changed(quest: Quest)
+## #732: a soft deadline passed and the quest's worse outcome now stands.
+signal quest_lapsed(quest: FlagQuest)
 
 const LOAMROOT_SPRIGS: FetchQuest = preload("res://quests/loamroot_sprigs.tres")
 const DORTHKOR_ROAD: FlagQuest = preload("res://quests/dorthkor_road.tres")
@@ -308,6 +310,7 @@ func _ready() -> void:
 	GameState.flag_changed.connect(_on_flag_changed)
 	GameState.party_changed.connect(_offer_companion_quests_for_party)
 	QuestSystem.quest_completed.connect(_on_quest_completed)
+	WorldClock.day_changed.connect(_on_day_changed)
 
 
 func register_runtime_quests(
@@ -366,6 +369,7 @@ func clear_runtime_quests_only() -> void:
 		QuestSystem.completed.remove_quest(quest)
 		quest.objective_completed = false
 		quest.current_stage = 0
+		_clear_deadline(quest)
 	_runtime_quests.clear()
 	_runtime_dialogue_resources.clear()
 
@@ -434,6 +438,9 @@ func offer(quest: Quest) -> void:
 		return
 	# The step it starts on is part of taking it up, not a step reached.
 	_told_stage[quest.id] = (quest as FlagQuest).current_stage if quest is FlagQuest else 0
+	if quest is FlagQuest:
+		(quest as FlagQuest).taken_up_day = WorldClock.day_index()
+		(quest as FlagQuest).lapsed = false
 	_news_taken_up.append(quest)
 	_queue_quest_news()
 	if quest == DORTHKOR_ROAD:
@@ -1202,6 +1209,9 @@ func resolution_record(quest: Quest) -> Dictionary:
 	var record := {"label": "", "detail": ""}
 	if quest == null or not is_done(quest):
 		return record
+	if quest is FlagQuest and (quest as FlagQuest).closed_by_lapse():
+		record["label"] = (quest as FlagQuest).lapsed_line
+		return record
 	# Before DomSideQuest: a stub IS one, and carries no outcome arrays to read. A suspended stub
 	# made no choice; the journal states it as "TO BE CONTINUED" in place of "COMPLETED".
 	if quest is StubSideQuest:
@@ -1251,7 +1261,8 @@ func active_side_quests() -> Array[DomSideQuest]:
 func completed_side_quests() -> Array[DomSideQuest]:
 	var result: Array[DomSideQuest] = []
 	for quest: DomSideQuest in _registered_side_quests():
-		if is_done(quest):
+		# A quest its deadline closed was not resolved.
+		if is_done(quest) and not quest.closed_by_lapse():
 			result.append(quest)
 	return result
 
@@ -1419,6 +1430,7 @@ func reset() -> void:
 		quest.objective_completed = false
 		if quest is FlagQuest:
 			quest.current_stage = 0
+			_clear_deadline(quest as FlagQuest)
 	_rebaseline_quest_news()
 	unpin()
 
@@ -1489,3 +1501,43 @@ func _quest_by_id(id: int) -> Quest:
 		if quest.id == id:
 			return quest
 	return null
+
+
+# --- Soft deadlines (#732, docs/design/world-travel-2026-12-21.md §3.2) --------
+
+
+func _on_day_changed(previous_day: int, current_day: int) -> void:
+	# A copy: a lapse may close the quest, which leaves the active pool.
+	for quest: Quest in QuestSystem.get_active_quests().duplicate():
+		if not quest is FlagQuest or STORY_QUESTS.has(quest):
+			continue
+		var waiting := quest as FlagQuest
+		if waiting.soft_deadline_days <= 0 or waiting.lapsed:
+			continue
+		if waiting.taken_up_day < 0:
+			# Saved before this quest had a deadline: it waits its whole days from here.
+			waiting.taken_up_day = previous_day
+		if current_day - waiting.taken_up_day > waiting.soft_deadline_days:
+			_lapse(waiting)
+
+
+## Applies the worse outcome once. A quest it closes pays no XP and no reward.
+func _lapse(quest: FlagQuest) -> void:
+	quest.lapsed = true
+	if not quest.lapsed_flag.is_empty():
+		GameState.set_flag(quest.lapsed_flag, true)
+	if not quest.lapsed_faction_id.is_empty() and not is_zero_approx(quest.lapsed_reputation_delta):
+		Reputation.record(
+			"player", quest.lapsed_faction_id, quest.lapsed_reputation_delta, quest.lapsed_cause,
+			(quest as DomSideQuest).ledger_scene if quest is DomSideQuest else ""
+		)
+	if quest.lapsed_closes:
+		quest.objective_completed = true
+		QuestSystem.complete_quest(quest, {"resolution": "lapsed", "grant_default_reward": false})
+	SaveGame.request_autosave("quest-lapsed")
+	quest_lapsed.emit(quest)
+
+
+func _clear_deadline(quest: FlagQuest) -> void:
+	quest.taken_up_day = -1
+	quest.lapsed = false

@@ -11,7 +11,8 @@ extends RefCounted
 ## dialogue writes which reaction was spoken and the reply into GameState flags as it plays, so
 ## both survive a save and a talk that never opened is still owed. She never leaves over it.
 ##
-## Every kind of rest calls `pending()` after it has healed: the inn today, the road rest of #732.
+## Every kind of rest calls `pending()` after it has healed: the inn and
+## the road rest (#732), both through `GameFlow.open_companion_rest_talk()`.
 
 const SERAI_LUN := "serai-lun"
 const DIALOGUE_PATH := "res://dialogue/companions/serai_lun.dialogue"
