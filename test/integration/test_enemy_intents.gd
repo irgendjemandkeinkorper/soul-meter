@@ -154,6 +154,37 @@ func test_read_aloud_shares_an_armed_reveal_with_allies_spells_for_that_round_on
 	assert_dict(plain_clarity.on_ally_cast_forecast(plain.allies[1].combat_id, spell)).is_empty()
 
 
+## #611: a foe that joined mid-fight is read like any other, and the strip shows what it means to
+## do. While it was only on its way there was nothing to read.
+func test_an_admitted_enemy_s_read_intent_shows_on_the_strip() -> void:
+	var controller := _battle([_member_actor("Stuid", ["lensbearer-sacred-clarity"])])
+	var joiner := _actor("Joiner")
+	joiner.combat_id = &"joiner"
+	assert_bool(bool(controller.admit(joiner, Vector2i(3, 1), &"enemy").get("allowed", false))).is_true()
+	assert_dict(controller.shown_intent(joiner)).is_empty()
+	_keep_the_turn(controller, controller.allies[0])
+	assert_bool(controller.submit_action(&"sacred-clarity", joiner).allowed).is_true()
+
+	# Seated last, it can stand past the strip's forecast; charge brings its turn into view.
+	var charged := controller.scheduler.to_dict()
+	charged["charge"]["joiner"] = 90
+	controller.scheduler.from_dict(charged)
+	var strip := (load("res://ui/hud/regions/ct_timeline/ct_timeline_region.tscn") as PackedScene) \
+		.instantiate() as CTTimelineRegion
+	add_child(strip)
+	auto_free(strip)
+	var event := CombatEvent.new()
+	event.type = &"turn_started"
+	event.data = {"snapshot": controller.snapshot()}
+	strip.present_event(event)
+	var shown := ""
+	for index: int in strip.marker_count():
+		if strip.marker_text(index).begins_with("Joiner"):
+			shown = strip.marker_text(index)
+			break
+	assert_str(shown).contains("→ %s" % controller.allies[0].display_name)
+
+
 ## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
 ## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
 ## look at the board between the ally's own actions.

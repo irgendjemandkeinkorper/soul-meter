@@ -88,6 +88,7 @@ func _ready() -> void:
 	surrender_prompt = SurrenderPrompt.new()
 	add_child(surrender_prompt)
 	surrender_prompt.chosen.connect(_on_surrender_chosen)
+	Battle.hostile_admitted.connect(_on_hostile_admitted)
 
 
 func consume_event(event: CombatEvent) -> void:
@@ -103,6 +104,8 @@ func consume_event(event: CombatEvent) -> void:
 	weather_chip.consume_event(event)
 	act_target_panel.consume_event(event)
 	turn_timeline.consume_event(event)
+	if event.type in [&"turn_started", &"turn_ended", &"measure_started", &"battle_finished"]:
+		_refresh_coming()
 	tactical_data.consume_event(event)
 	if event.type in [&"action_resolved", &"turn_started", &"battle_finished"]:
 		_clear_target_preview()
@@ -278,12 +281,29 @@ func bind_scheduler(scheduler: TurnScheduler) -> void:
 	turn_timeline.bind_scheduler(scheduler)
 
 
+## #611: the strip's COMING row, read from the live session this interface shows.
+func _refresh_coming() -> void:
+	var rows: Array[Dictionary] = []
+	if _controller != null and _controller == Battle.controller and not Battle.ended:
+		rows = Battle.pending_reinforcements()
+	turn_timeline.set_coming(rows)
+
+
+func _on_hostile_admitted(admission: SessionAdmission) -> void:
+	if _controller == null or _controller != Battle.controller:
+		return
+	turn_timeline.hold_admitted(admission.combat_id)
+	_refresh_coming()
+
+
 func bind_controller(controller: CombatController) -> void:
 	if _controller != null and _controller != controller:
 		_release_turn_pacing()
 	if controller != null:
 		controller.enemy_turn_budget_ms = ENEMY_TURN_BUDGET_MS
 	_controller = controller
+	turn_timeline.clear_coming()
+	_refresh_coming()
 	_clear_target_preview()
 	# Binding follows event replay in the production screen; old injuries are not new hits.
 	injury_notice.clear_notices()
