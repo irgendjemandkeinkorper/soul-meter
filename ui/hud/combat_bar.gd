@@ -1306,6 +1306,9 @@ func _show_outcome() -> void:
 
 
 func _continue_after_battle(result: BattleResult) -> void:
+	# #612: a kneeling enemy still waits on the choice; it is offered before the fight is left.
+	if is_instance_valid(_interface) and _interface.open_pending_surrender():
+		return
 	if not result.succeeded() or result.spoils.is_empty():
 		GameFlow.send_event("battle_end")
 		return

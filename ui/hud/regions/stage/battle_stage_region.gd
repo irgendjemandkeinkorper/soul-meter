@@ -65,6 +65,10 @@ const COVER_ART_TILE_WIDTHS := 1.35  # prop footprint relative to a tile's width
 const ACTION_FEEDBACK_SECONDS := 0.7
 const KO_MODULATE := Color(0.5, 0.5, 0.56, 0.45)
 const KO_FALL_RADIANS := deg_to_rad(78.0)
+## #612: a surrendered enemy kneels: its body sinks to this share of its height (feet planted,
+## the pivot is at the base) and dims a little. PROVISIONAL until real kneel frames exist.
+const KNEEL_SCALE := Vector2(1.0, 0.68)
+const KNEEL_MODULATE := Color(0.78, 0.76, 0.74, 1.0)
 const NO_CELL := Vector2i(-999, -999)
 
 ## Tile dictionaries are the controller snapshot's own, held by reference: each snapshot
@@ -747,7 +751,8 @@ func _read_actors(snapshot: Dictionary) -> void:
 	if not (snapshot.has("allies") or snapshot.has("enemies")):
 		return
 	_actors.clear()
-	for side_key: String in ["allies", "enemies"]:
+	# #612: "kneeling" holds surrendered enemies still on the field; a click on one offers the choice.
+	for side_key: String in ["allies", "enemies", "kneeling"]:
 		var rows: Variant = snapshot.get(side_key, [])
 		if rows is Array:
 			for row: Variant in rows:
@@ -883,11 +888,13 @@ func _sync_units(animate_move: bool) -> void:
 			or (str(actor.get("side", "")) == "enemy" and String(actor.get("facing", "")).is_empty())
 		var alive := int(actor.get("hp", 1)) > 0
 		var was_fallen := bool(_fallen.get(id, false))
+		var kneeling := alive and bool(actor.get("surrendered", false))
 		if alive:
 			_stop_tween(_falls, id)
 			if not _hit_flashes.has(id):
-				sprite.modulate = Color.WHITE
+				sprite.modulate = KNEEL_MODULATE if kneeling else Color.WHITE
 			sprite.rotation = 0.0
+			sprite.scale = KNEEL_SCALE if kneeling else Vector2.ONE
 			_fallen[id] = false
 		elif _falls.has(id) or _pending_defeats.has(id):
 			pass

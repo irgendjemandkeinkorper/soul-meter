@@ -35,7 +35,7 @@ func test_the_rules_carry_the_owner_s_intent_sets() -> void:
 		"gnaal-breach-hound": ["flank"],
 		"gnaal-rift-scavenger": ["flank", "flee"],
 		"loam-maddened-boar": [],
-		"mustered-bloodbellow": ["call", "hold"],
+		"mustered-bloodbellow": ["call", "hold"],  # dead: never yields (owner 2026-12-21, item 88 a)
 	})
 	assert_float(rules.enemy_flee_hp_fraction).is_equal(0.25)
 	assert_float(rules.enemy_call_radius_scale).is_equal(2.0)
@@ -139,20 +139,24 @@ func test_a_flanker_walks_to_the_target_s_rear_not_its_face() -> void:
 	).is_not_equal("e")
 
 
-func test_a_scavenger_below_a_quarter_hp_backs_away_and_stays_in_the_fight() -> void:
+## #612 (owner 2026-12-21): below the flee line a scavenger with empty hands surrenders where it
+## stands, under the flee icon; only one carrying stolen loot still runs (test_enemy_surrender.gd).
+func test_a_scavenger_below_a_quarter_hp_surrenders_where_it_stands() -> void:
 	var ally := _actor("Vex", 100)
 	var scavenger := _enemy("Scavenger", &"gnaal-rift-scavenger")
 	scavenger.hp = 4  # 4 / 20 < 25%
 	var c := _fight([ally], [scavenger], {ally: Vector2i(4, 4), scavenger: Vector2i(5, 4)})
-	assert_str(str(c.plan_enemy_turn(scavenger)["kind"])).is_equal("flee")
-	var before := GridMetric.distance(_cell_of(c, scavenger), Vector2i(4, 4))
+	assert_str(str(c.plan_enemy_turn(scavenger)["kind"])).is_equal("surrender")
+	assert_str(c.intent_kind_of(scavenger)).is_equal("flee")
+	var before: Vector2i = _cell_of(c, scavenger)
 	var done := _run_until_acts(c, scavenger)
+	assert_str(String(done.type)).is_equal("combatant_surrendered")
 	assert_str(str(done.data.get("intent", ""))).is_equal("flee")
-	assert_int(GridMetric.distance(_cell_of(c, scavenger), Vector2i(4, 4))).is_greater(before)
-	assert_bool(c.enemies.has(scavenger) and scavenger.is_alive()).override_failure_message(
-		"#612 turns flight into surrender; until then it stays in charge time"
+	assert_that(_cell_of(c, scavenger)).is_equal(before)
+	assert_bool(not c.enemies.has(scavenger) and scavenger.is_alive()).override_failure_message(
+		"it kneels out of the fight, not downed"
 	).is_true()
-	assert_bool(c.scheduler.to_dict().get("charge", {}).has(String(scavenger.combat_id))).is_true()
+	assert_bool(c.scheduler.to_dict().get("charge", {}).has(String(scavenger.combat_id))).is_false()
 
 
 func test_a_scavenger_at_a_quarter_hp_or_more_does_not_flee() -> void:
@@ -287,11 +291,12 @@ func test_first_member_targeting_ignores_the_threat_score() -> void:
 
 
 func test_a_read_locks_each_kind_and_the_enemy_does_what_was_shown() -> void:
+	# [archetype, cell, hp, the read's kind, the icon and the turn's intent]
 	for row: Array in [
-		[&"bog-wight", Vector2i(9, 9), 18, "hold"],
-		[&"gnaal-breach-hound", Vector2i(7, 4), 28, "flank"],
-		[&"gnaal-rift-scavenger", Vector2i(5, 4), 3, "flee"],
-		[&"loam-maddened-boar", Vector2i(5, 4), 14, "strike"],
+		[&"bog-wight", Vector2i(9, 9), 18, "hold", "hold"],
+		[&"gnaal-breach-hound", Vector2i(7, 4), 28, "flank", "flank"],
+		[&"gnaal-rift-scavenger", Vector2i(5, 4), 3, "surrender", "flee"],  # #612
+		[&"loam-maddened-boar", Vector2i(5, 4), 14, "strike", "strike"],
 	]:
 		var stuid := _actor("Stuid", 100)
 		var enemy := _enemy(str(row[0]), row[0])
@@ -302,11 +307,11 @@ func test_a_read_locks_each_kind_and_the_enemy_does_what_was_shown() -> void:
 		assert_bool(c.lock_enemy_intent(enemy.combat_id, stuid.combat_id).allowed).is_true()
 		var shown := c.shown_intent(enemy)
 		assert_str(str(shown["kind"])).override_failure_message(str(row)).is_equal(str(row[3]))
-		assert_str(c.intent_kind_of(enemy)).is_equal(str(row[3]))
+		assert_str(c.intent_kind_of(enemy)).is_equal(str(row[4]))
 		var done := _run_until_acts(c, enemy)
 		assert_str(str(done.data.get("intent", ""))).override_failure_message(
 			"%s: revealed %s" % [str(row[0]), str(row[3])]
-		).is_equal(str(row[3]))
+		).is_equal(str(row[4]))
 		assert_bool(c.is_intent_locked(enemy.combat_id)).is_false()
 
 
@@ -349,7 +354,7 @@ func test_the_icon_shown_at_turn_start_is_the_intent_the_turn_carries_out() -> v
 	var mismatches: Array[String] = []
 	var kinds_done := {}
 	c.event_emitted.connect(func(event: CombatEvent) -> void:
-		var acted := event.type == &"enemy_called" or (
+		var acted := event.type in [&"enemy_called", &"combatant_surrendered"] or (
 			event.type == &"action_resolved" and event.data.has("intent")
 		)
 		if acted:
@@ -385,12 +390,13 @@ func test_the_icon_shown_at_turn_start_is_the_intent_the_turn_carries_out() -> v
 
 # --- Fixture --------------------------------------------------------------------------------
 
-## Ends the party's turns (Guard, else end turn) until `enemy` acts; its outcome or call.
+## Ends the party's turns (Guard, else end turn) until `enemy` acts; its outcome, call or surrender.
 func _run_until_acts(c: CombatController, enemy: BattleActor) -> CombatEvent:
 	var seen: Array[CombatEvent] = []
 	var listener := func(event: CombatEvent) -> void:
 		if event.actor_id == enemy.combat_id and (
-			event.type == &"enemy_called" or (event.type == &"action_resolved" and event.data.has("intent"))
+			event.type in [&"enemy_called", &"combatant_surrendered"]
+			or (event.type == &"action_resolved" and event.data.has("intent"))
 		):
 			seen.append(event)
 	c.event_emitted.connect(listener)

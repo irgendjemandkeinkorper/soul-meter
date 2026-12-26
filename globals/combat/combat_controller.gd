@@ -256,6 +256,10 @@ var _held_loot: Dictionary = {}
 var _snatched: Dictionary = {}
 ## #606: stolen items whose holder fell before it got away; a won fight's spoils return them.
 var _recovered_loot: Array[Dictionary] = []
+## #612: combat_id -> {actor, cell, position, outcome} for every enemy that surrendered this fight,
+## in the order they knelt. `outcome` is "" until the party chooses (SURRENDER_SPARED or
+## SURRENDER_FINISHED), or SURRENDER_LAPSED when the fight ended other than in victory first.
+var _surrendered: Dictionary = {}
 ## #606 part 2 Hold the Line: Jawbrace combat ids whose `_door_holds` entry is a held line, not a
 ## Ghorr's Hold the Door (the redirect is the same rule; the words and events differ).
 var _line_holders: Dictionary = {}
@@ -555,6 +559,7 @@ func start(
 	_held_loot.clear()
 	_snatched.clear()
 	_recovered_loot.clear()
+	_surrendered.clear()
 	_line_holders.clear()
 	_bellowed.clear()
 	_roused.clear()
@@ -1163,6 +1168,9 @@ func snapshot() -> Dictionary:
 		"active_actor_id": active_actor().combat_id if active_actor() else &"",
 		"allies": _frozen(_actor_snapshots(allies)),
 		"enemies": _frozen(_actor_snapshots(enemies)),
+		# #612: surrendered enemies, out of the fight but still on the field (kneeling, or killed
+		# where they knelt). A spared one has left and is not listed.
+		"kneeling": _frozen(_kneeling_snapshots()),
 		"tiles": _tile_snapshots(),
 		"weather": _weather_snapshot(),
 		"turn_order": _frozen(_turn_order_snapshot()),
@@ -2006,6 +2014,9 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		EnemyIntentPlanner.FLEE:
 			_resolve_enemy_flee(actor, plan)
 			return
+		EnemyIntentPlanner.SURRENDER:
+			surrender(actor)
+			return
 		EnemyIntentPlanner.GUARD_ALLY:
 			_resolve_enemy_guard_ally(actor, plan)
 			return
@@ -2626,6 +2637,190 @@ func withdraw_from_fight(actor: BattleActor, reason: StringName, payload: Dictio
 	return released
 
 
+## #612 (Roadmap P3.11), owner rulings 2026-12-21, numbers PROVISIONAL, lines DRAFT. The choice
+## the party makes over a surrendered enemy, and what is recorded for it.
+const SURRENDER_SPARED := "spared"
+const SURRENDER_FINISHED := "finished"
+## Not a choice: the fight ended in defeat or flight while it knelt; nothing is recorded.
+const SURRENDER_LAPSED := "lapsed"
+## The Soul log cause head of a spare (`SoulLog.label_for`).
+const SURRENDER_SOUL_CAUSE := "surrender:spared:%s"
+
+
+## #612: a thinking foe whose flee fires gives up where it stands. It drops its weapon and kneels:
+## it leaves the turn order without being downed and never acts again, and its body keeps its
+## step on the board (`GridBattlefieldModel.kneel_combatant`). Like an escaped thief it leaves
+## `enemies`, so it no longer counts as standing: the fight is won once no standing enemy is left.
+## Unlike one it is not gone: the party spares or finishes it (`resolve_surrender`), and Battle
+## still pays it as a defeated foe. It alerts no one. A thief holding stolen loot never surrenders,
+## and neither does an archetype without "flee" in its set: beasts, hounds and the dead (the
+## Mustered Bloodbellow among them, owner 2026-12-21 item 88 (a)) fight to the death.
+func surrender(actor: BattleActor) -> Dictionary:
+	if state == State.IDLE or state == State.FINISHED:
+		return _blocked(&"battle_not_live", "No live battle to surrender in.", {})
+	if actor == null or not enemies.has(actor) or not actor.is_alive():
+		return _blocked(&"unknown_target", "Only a standing enemy in this fight can surrender.", {})
+	if not intent_planner.intents_of(actor).has(EnemyIntentPlanner.FLEE):
+		return _blocked(&"never_yields", "%s fights to the death." % actor.display_name, {})
+	if holds_loot(actor):
+		return _blocked(&"holds_loot", "%s is running with what it stole." % actor.display_name, {})
+	var cell: Variant = _actor_cell(actor)
+	var position := battlefield.position_of(actor)
+	_surrendered[actor.combat_id] = {
+		"actor": actor, "cell": cell, "position": position, "outcome": "",
+	}
+	_locked_intents.erase(actor.combat_id)
+	if _holds.has(String(actor.combat_id)):
+		release_hold(String(actor.combat_id), "surrendered")
+	actor.guarding = false
+	if battlefield.has_method("kneel_combatant"):
+		battlefield.call("kneel_combatant", actor)
+	else:
+		battlefield.remove_combatant(actor)
+	scheduler.remove_participant(actor)
+	enemies.erase(actor)
+	if _last_turn_actor == actor:
+		_last_turn_actor = null
+	active_ally_index = allies.find(scheduler.active_actor())
+	intent_planner.invalidate()
+	# DRAFT (owner review, 2026-12-21 "terse, bleak, grim and specific").
+	_emit_event(&"combatant_surrendered", actor, null, {
+		"intent": EnemyIntentPlanner.coarse_of({"kind": EnemyIntentPlanner.SURRENDER}),
+		"kind": EnemyIntentPlanner.SURRENDER,
+		"weapon_dropped": true,
+		"message": "%s throws down the weapon and kneels in the mud." % actor.display_name,
+	})
+	return _allowed({"combat_id": String(actor.combat_id)})
+
+
+## #612: whether `combat_id` knelt this fight and still waits on the party's choice.
+func surrender_pending(combat_id: StringName) -> bool:
+	var entry: Dictionary = _surrendered.get(combat_id, {})
+	return not entry.is_empty() and str(entry["outcome"]).is_empty()
+
+
+## #612: what became of a surrendered enemy: "" (waiting), "spared", "finished" or "lapsed".
+## `""` too for an id that never surrendered (`surrendered_ids()` lists those that did).
+func surrender_outcome(combat_id: StringName) -> String:
+	return str((_surrendered.get(combat_id, {}) as Dictionary).get("outcome", ""))
+
+
+## #612: every enemy that surrendered this fight, in the order they knelt.
+func surrendered_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for id: Variant in _surrendered.keys():
+		ids.append(StringName(id))
+	return ids
+
+
+## #612: the surrendered enemies still waiting on the party's choice, in the order they knelt.
+func pending_surrenders() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for id: StringName in surrendered_ids():
+		if surrender_pending(id):
+			ids.append(id)
+	return ids
+
+
+## #612: the BattleActor of a surrendered enemy (it is no longer in `enemies`), or null.
+func surrendered_actor(combat_id: StringName) -> BattleActor:
+	return (_surrendered.get(combat_id, {}) as Dictionary).get("actor") as BattleActor
+
+
+## #612: every surrendered enemy's actor. Battle pays them as defeated foes (owner: loot and XP
+## follow the existing rules for a defeated foe, spared or finished).
+func surrendered_actors() -> Array[BattleActor]:
+	var actors: Array[BattleActor] = []
+	for id: StringName in surrendered_ids():
+		actors.append(surrendered_actor(id))
+	return actors
+
+
+## #612: the party's choice over a kneeling enemy, offered once (owner 2026-12-21). `outcome` is
+## SURRENDER_SPARED or SURRENDER_FINISHED; a second choice for the same enemy is refused, so one
+## outcome is ever written. Spared, it gets up and leaves, and the party gains
+## `CombatRules.surrender_spare_soul` through the Agreement path (an act of Agreement, tagged as a
+## quest's is; the one way combat gives Soul back). Finished, it dies where it knelt; no Soul.
+## Either way GameState records the outcome durably (`GameState.record_surrender_outcome`) for
+## companion and NPC reactions to read. Allowed during the fight and after it is won.
+func resolve_surrender(combat_id: StringName, outcome: String) -> Dictionary:
+	var entry: Dictionary = _surrendered.get(combat_id, {})
+	if entry.is_empty():
+		return _blocked(&"unknown_target", "No surrendered enemy with id %s." % combat_id, {})
+	if not str(entry["outcome"]).is_empty():
+		return _blocked(&"already_decided", "That choice has been made.", {"outcome": str(entry["outcome"])})
+	if outcome not in [SURRENDER_SPARED, SURRENDER_FINISHED]:
+		return _blocked(&"unknown_choice", "Spare it or finish it.", {})
+	var actor: BattleActor = entry["actor"]
+	entry["outcome"] = outcome
+	if battlefield != null and battlefield.has_method("release_kneeling"):
+		battlefield.call("release_kneeling", actor)
+	var credited := 0.0
+	var tags: Array[String] = []
+	var message := ""
+	if outcome == SURRENDER_SPARED:
+		var game_state := _game_state()
+		var amount := rules.surrender_spare_soul if rules != null else 0.0
+		if game_state != null and amount > 0.0:
+			var before := _soul_meter()
+			_set_soul_meter(before + amount, SURRENDER_SOUL_CAUSE % String(actor.archetype_id))
+			credited = _soul_meter() - before
+		tags.append(DomSideQuest.ACT_OF_AGREEMENT_TAG)
+		# DRAFT (owner review, 2026-12-21).
+		message = "%s is spared, and crawls away into the dark without looking back." % actor.display_name
+	else:
+		actor.hp = 0
+		# DRAFT (owner review, 2026-12-21).
+		message = "%s dies kneeling in the mud." % actor.display_name
+	var row := {}
+	var game_state_node := _game_state()
+	if game_state_node != null and game_state_node.has_method("record_surrender_outcome"):
+		row = game_state_node.call(
+			"record_surrender_outcome", outcome, String(actor.archetype_id), actor.display_name,
+			String(_encounter_id), credited, tags,
+		)
+	intent_planner.invalidate()
+	_emit_event(&"surrender_resolved", actor, null, {
+		"outcome": outcome, "soul": credited, "message": message,
+	})
+	return _allowed({"combat_id": String(combat_id), "outcome": outcome, "soul": credited, "record": row})
+
+
+## #612: the rows the snapshot shows for surrendered enemies still on the field: kneeling (alive),
+## or finished where they knelt (hp 0). A spared enemy has gone and is not listed.
+func _kneeling_snapshots() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for id: StringName in surrendered_ids():
+		var entry: Dictionary = _surrendered[id]
+		var outcome := str(entry["outcome"])
+		if outcome in [SURRENDER_SPARED, SURRENDER_LAPSED]:
+			continue
+		var actor: BattleActor = entry["actor"]
+		rows.append({
+			"id": actor.combat_id,
+			"display_name": actor.display_name,
+			"archetype_id": actor.archetype_id,
+			"member_id": actor.source_member.id if actor.source_member != null else "",
+			"portrait_path": "",
+			"side": &"enemy",
+			"hp": actor.hp,
+			"max_hp": actor.max_hp,
+			"position": entry["position"],
+			"facing": battlefield.facing_of(actor) if battlefield != null else &"",
+			"intent_kind": "",
+			"surrendered": true,
+			"surrender_outcome": outcome,
+		})
+	return rows
+
+
+## #612: a fight that ends in defeat or flight leaves no one to choose over the kneeling. Their
+## choice lapses: nothing is recorded and Battle lets them leave the field.
+func _lapse_pending_surrenders() -> void:
+	for id: StringName in pending_surrenders():
+		(_surrendered[id] as Dictionary)["outcome"] = SURRENDER_LAPSED
+
+
 ## #606: a thief that falls drops what it held; the fight's spoils give it back on a win. Runs
 ## after every event, so a death from any source (a strike, a burn, a hazard) is caught.
 func _settle_held_loot() -> void:
@@ -3026,8 +3221,9 @@ func shown_intent(enemy: BattleActor) -> Dictionary:
 	shown["resists"] = _scanned_resistances(enemy)
 	var kind := str(shown["kind"])
 	var ability := intent_planner.ability_of(enemy)
-	# #605: a call and a flee name no one; guard-ally names the friend it stands by.
-	if kind in [EnemyIntentPlanner.CALL, EnemyIntentPlanner.FLEE]:
+	# #605: a call and a flee name no one; guard-ally names the friend it stands by. #612: nor does
+	# a surrender; the read's kind says it ("surrender").
+	if kind in [EnemyIntentPlanner.CALL, EnemyIntentPlanner.FLEE, EnemyIntentPlanner.SURRENDER]:
 		return shown
 	if kind == EnemyIntentPlanner.BELLOW:
 		# #606 part 2: the roar names itself and how many it would rouse now.
@@ -5433,6 +5629,8 @@ func _release_balance_lock_if_due(current_round: int) -> void:
 func _finish(result_state: ResultState, outcome_id: StringName) -> void:
 	if state == State.FINISHED:
 		return
+	if result_state != ResultState.VICTORY:
+		_lapse_pending_surrenders()
 	for holder_id: String in _holds.keys():
 		release_hold(holder_id, "battle_ended")
 	for actor: BattleActor in allies + enemies:

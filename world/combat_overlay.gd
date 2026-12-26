@@ -114,6 +114,8 @@ var _range_visible := false
 var _poses: Dictionary = {}
 var _sprite_base: Dictionary = {}
 var _slumped: Dictionary = {}
+## #612: actor ids whose body kneels in surrender (a static pose, held until it stands or falls).
+var _kneeling: Dictionary = {}
 const NUMERIC_FONT := preload(DS.FONT_NUMERIC)
 const HitPulseScript := preload("res://ui/hud/hit_pulse.gd")
 const SpellCastScript := preload("res://ui/hud/spell_cast_effect.gd")
@@ -370,6 +372,9 @@ func _exit_tree() -> void:
 	_queue.clear()
 	_end_hold()
 	_settle_motion()
+	for id: Variant in _kneeling.keys():
+		_rest_pose(id)
+	_kneeling.clear()
 	for node: Variant in _original_colors:
 		if not is_instance_valid(node):
 			continue
@@ -463,7 +468,8 @@ func _present(event: CombatEvent) -> void:
 	if snapshot.has("allies") or snapshot.has("enemies"):
 		_actors.clear()
 		var roster := PackedStringArray()
-		for side: String in ["allies", "enemies"]:
+		# #612: surrendered enemies still on the field kneel there ("kneeling").
+		for side: String in ["allies", "enemies", "kneeling"]:
 			for actor: Dictionary in snapshot.get(side, []):
 				var id := StringName(str(actor.get("id", "")))
 				_actors[id] = actor
@@ -745,7 +751,8 @@ func _sync_actors(event: CombatEvent) -> void:
 				var flip := facing.contains("w")
 				if sprite.flip_h != flip:
 					# A body already posing (walking, striking) or down just flips; one at rest turns.
-					var turning := {} if _poses.has(id) or _moves.has(id) or _slumped.has(id) else _pose(id)
+					var held := _poses.has(id) or _moves.has(id) or _slumped.has(id) or _kneeling.has(id)
+					var turning := {} if held else _pose(id)
 					if turning.is_empty():
 						sprite.flip_h = flip
 					else:
@@ -755,6 +762,7 @@ func _sync_actors(event: CombatEvent) -> void:
 		# so the beat that presents it still reports the body at full HP (#652).
 		var field_downed := node is Hostile and (node as Hostile).state == Hostile.State.DOWNED
 		if int(actor.get("hp", 1)) <= 0 or field_downed:
+			_kneeling.erase(id)
 			if not _pending_defeats.has(id):
 				_stop_flash(id)
 				_fall(id, node)
@@ -765,6 +773,8 @@ func _sync_actors(event: CombatEvent) -> void:
 			_stop_fade(id)
 			if not _flashes.has(id):
 				node.modulate = _original_colors.get(node, Color.WHITE)
+			if bool(actor.get("surrendered", false)):
+				_kneel(id, node)
 
 
 ## #281 G9: a felled body fades to KO_TINT once, then stays there.
@@ -1092,6 +1102,20 @@ func _stop_pose(id: StringName) -> void:
 	if tween != null and tween.is_valid():
 		tween.kill()
 	_poses.erase(id)
+
+
+## #612: a surrendered body kneels where it stands, at once and for as long as it waits.
+func _kneel(id: StringName, node: Node2D) -> void:
+	if _kneeling.has(id):
+		return
+	var sprite := node.find_child("Sprite2D", true, false) as Sprite2D
+	if sprite == null:
+		return
+	_stop_pose(id)
+	if not _sprite_base.has(id):
+		_sprite_base[id] = CombatPosesScript.capture(sprite)
+	CombatPosesScript.kneel(sprite, _sprite_base[id])
+	_kneeling[id] = true
 
 
 ## Back to the resting transform, standing (a revive, reduced motion, or the fight's end).

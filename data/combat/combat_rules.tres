@@ -42,3 +42,4 @@ enemy_grip_delay_ct = 20
 enemy_grip_move_percent = 100
 enemy_gore_reach = 4
 enemy_gore_knockback = 2
+surrender_spare_soul = 2.0

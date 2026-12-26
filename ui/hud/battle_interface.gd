@@ -61,6 +61,8 @@ var _inspected_unit: Dictionary = {}
 var _inset_top := 0.0
 var _inset_bottom := 0.0
 var _vignette_tween: Tween
+## #612: the SPARE / FINISH IT choice over a kneeling enemy (built in `_ready`).
+var surrender_prompt: SurrenderPrompt
 
 
 func _ready() -> void:
@@ -83,6 +85,9 @@ func _ready() -> void:
 	combat_bar.host_aim_row(act_target_panel.aim_row)
 	vignette.texture = _vignette_texture()
 	tactical_popover.visible = false
+	surrender_prompt = SurrenderPrompt.new()
+	add_child(surrender_prompt)
+	surrender_prompt.chosen.connect(_on_surrender_chosen)
 
 
 func consume_event(event: CombatEvent) -> void:
@@ -91,8 +96,7 @@ func consume_event(event: CombatEvent) -> void:
 	var snapshot_value: Variant = event.data.get("snapshot", {})
 	if snapshot_value is Dictionary and (snapshot_value as Dictionary).has("state"):
 		stage.set_pointer_turn_available(
-			int((snapshot_value as Dictionary).get("state")) == CombatController.State.ALLY_TURN
-			and not autoplaying()
+			_pointer_open_in(int((snapshot_value as Dictionary).get("state")))
 		)
 	stage.consume_event(event)
 	_sync_reach()
@@ -159,7 +163,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func end_turn_allowed() -> bool:
 	if _controller == null or _controller.state != CombatController.State.ALLY_TURN:
 		return false
-	if autoplaying():
+	if autoplaying() or surrender_prompt.is_open():
 		return false
 	if not Battle.session_active or Battle.ended or combat_bar.outcome_shown():
 		return false
@@ -287,10 +291,7 @@ func bind_controller(controller: CombatController) -> void:
 	if controller != null and controller.scheduler != null:
 		bind_scheduler(controller.scheduler)
 	stage._set_movement(controller.snapshot().get("movement", {}) if controller != null else {})
-	stage.set_pointer_turn_available(
-		controller != null and controller.state == CombatController.State.ALLY_TURN
-		and not autoplaying()
-	)
+	stage.set_pointer_turn_available(controller != null and _pointer_open_in(controller.state))
 	_sync_reach()
 	_autoplay_wait = 0.0
 	if autoplaying():
@@ -581,6 +582,11 @@ func _refuse(message: String) -> void:
 
 
 func _on_pointer_pressed(tile: Dictionary, actor_id: StringName) -> void:
+	# #612: a kneeling enemy is not a target; clicking it offers the choice over it, on the
+	# party's turn or once the fight is won.
+	if _controller != null and actor_id != &"" and _controller.surrender_pending(actor_id):
+		open_surrender_prompt(actor_id)
+		return
 	if (
 		_controller == null
 		or _controller.state != CombatController.State.ALLY_TURN
@@ -614,6 +620,53 @@ func _on_pointer_pressed(tile: Dictionary, actor_id: StringName) -> void:
 	var destination := stage.destination_for_cell(cell)
 	if destination != &"":
 		_controller.submit_action(&"move", null, {"destination": destination})
+
+
+# --- #612 surrender: the choice over a kneeling enemy ----------------------------------------
+
+
+## The pointer is the party's on its own turn, and, once the fight is over, while a kneeling enemy
+## still waits on the choice (the outcome screen's field stays clickable for it).
+func _pointer_open_in(controller_state: int) -> bool:
+	if autoplaying():
+		return false
+	if controller_state == CombatController.State.ALLY_TURN:
+		return true
+	return (
+		controller_state == CombatController.State.FINISHED and _controller != null
+		and not _controller.pending_surrenders().is_empty()
+	)
+
+
+## Opens the choice over the kneeling enemy `combat_id`. False when it waits on no choice.
+func open_surrender_prompt(combat_id: StringName) -> bool:
+	if _controller == null or not _controller.surrender_pending(combat_id):
+		return false
+	var actor := _controller.surrendered_actor(combat_id)
+	_clear_target_preview()
+	surrender_prompt.open(combat_id, actor.display_name if actor != null else "")
+	return true
+
+
+## Opens the choice over the first kneeling enemy still waiting on one (CONTINUE asks before it
+## leaves the fight, so no choice is lost). False when none waits.
+func open_pending_surrender() -> bool:
+	if surrender_prompt.is_open():
+		return true
+	if _controller == null:
+		return false
+	for combat_id: StringName in _controller.pending_surrenders():
+		return open_surrender_prompt(combat_id)
+	return false
+
+
+func _on_surrender_chosen(combat_id: StringName, outcome: String) -> void:
+	if _controller == null:
+		return
+	var resolved := _controller.resolve_surrender(combat_id, outcome)
+	if not bool(resolved.get("allowed", false)):
+		_refuse(str(resolved.get("message", "")))
+	stage.set_pointer_turn_available(_pointer_open_in(_controller.state))
 
 
 ## The creature a pointer press means for the armed card: enemies for strikes, allies for
