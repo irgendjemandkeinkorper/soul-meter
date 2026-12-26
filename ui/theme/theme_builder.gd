@@ -510,7 +510,8 @@ static func build() -> Theme:
 	t.set_type_variation("HudLockReason", "Label")
 	t.set_font_size("font_size", "HudLockReason", DS.FS_100)
 	t.set_color("font_color", "HudLockReason", DS.ASH_DIM)
-	# Aim locations hosted on the bar's footer: action-button size; the armed one in bronze.
+	# Aim locations hosted on the bar's footer: action-button size; the armed one takes the
+	# violet selection edge (#730: bronze is END TURN's).
 	t.add_type("HudAimButton")
 	t.set_type_variation("HudAimButton", "Button")
 	t.set_font_size("font_size", "HudAimButton", DS.FS_100)
@@ -522,12 +523,10 @@ static func build() -> Theme:
 	t.add_type("HudAimButtonActive")
 	t.set_type_variation("HudAimButtonActive", "Button")
 	t.set_font_size("font_size", "HudAimButtonActive", DS.FS_100)
-	t.set_stylebox("normal", "HudAimButtonActive", _notched_style(17, DS.SPACE_1, DS.SPACE_3))
-	t.set_stylebox("hover", "HudAimButtonActive", _notched_style(18, DS.SPACE_1, DS.SPACE_3))
-	t.set_stylebox("pressed", "HudAimButtonActive", _notched_style(18, DS.SPACE_1, DS.SPACE_3))
-	t.set_stylebox("focus", "HudAimButtonActive", _notched_style(17, DS.SPACE_1, DS.SPACE_3))
-	t.set_color("font_color", "HudAimButtonActive", DS.TEXT_ON_METAL)
-	t.set_color("font_hover_color", "HudAimButtonActive", DS.TEXT_ON_METAL)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		t.set_stylebox(state, "HudAimButtonActive", _notched_style(29, DS.SPACE_1, DS.SPACE_3))
+	t.set_color("font_color", "HudAimButtonActive", DS.PARCHMENT)
+	t.set_color("font_hover_color", "HudAimButtonActive", DS.PARCHMENT)
 	t.add_type("HudActionButton")
 	t.set_type_variation("HudActionButton", "Button")
 	t.set_font_size("font_size", "HudActionButton", DS.FS_100)
@@ -537,7 +536,7 @@ static func build() -> Theme:
 	t.set_stylebox("focus", "HudActionButton", _notched_style(13, DS.SPACE_1, DS.SPACE_3))
 	t.set_stylebox("disabled", "HudActionButton", _notched_style(14, DS.SPACE_1, DS.SPACE_3))
 	# Hotbar slots (owner 2026-11-01): the command button with room on the left for its
-	# key number (HudSlotKey, bronze like the other key hints).
+	# key number (HudSlotKey).
 	t.add_type("HudSlotButton")
 	t.set_type_variation("HudSlotButton", "Button")
 	# FS_300: at FS_100 (12 px) the playtest found the commands too small to read at 1080p.
@@ -553,37 +552,33 @@ static func build() -> Theme:
 	# the label's line.
 	t.set_font("font", "HudSlotKey", numeric)
 	t.set_font_size("font_size", "HudSlotKey", DS.FS_300)
-	t.set_color("font_color", "HudSlotKey", DS.BRONZE_3)
+	t.set_color("font_color", "HudSlotKey", DS.PARCHMENT)
 	# A dimmed slot's key does nothing, so its number dims with it.
 	t.add_type("HudSlotKeyDim")
 	t.set_type_variation("HudSlotKeyDim", "HudSlotKey")
 	t.set_color("font_color", "HudSlotKeyDim", DS.ASH_DIM)
 	# Command tiles (owner 2026-11-02, item 33 follow-up: "abilities behind icons with a hover
 	# tooltip"): glyph on top, the name under it, the key and the AP in the top corners; the
-	# rest of the command's detail is on its hover card. The armed tile takes the active-aim
-	# bronze so the player can see which command a click on the field will use.
+	# rest of the command's detail is on its hover card. The armed tile is lit so the player can
+	# see which command a click on the field will use.
 	for tile_type: String in ["HudCommandTile", "HudCommandTileArmed"]:
 		t.add_type(tile_type)
 		t.set_type_variation(tile_type, "Button")
 		t.set_font("font", tile_type, display)
 		t.set_font_size("font_size", tile_type, DS.FS_100)
-		t.set_constant("icon_max_width", tile_type, 26)
+		t.set_constant("icon_max_width", tile_type, 20)
 		t.set_constant("h_separation", tile_type, DS.SPACE_1)
 		t.set_color("font_disabled_color", tile_type, DS.ASH_DIM)
 		t.set_color("icon_disabled_color", tile_type, DS.ASH_FAINT)
-	var tile_states := ["normal", "hover", "pressed", "focus", "disabled"]
-	# The glyph starts under the corner row (key, AP), so neither overlaps it.
-	for state_index: int in tile_states.size():
-		var tile_style := _notched_style(10 + state_index, DS.SPACE_8 - DS.SPACE_1, DS.SPACE_2)
-		tile_style.content_margin_bottom = DS.SPACE_2
-		t.set_stylebox(tile_states[state_index], "HudCommandTile", tile_style)
-	for state: String in tile_states:
-		var armed_style := _notched_style(18 if state == "hover" else 17, DS.SPACE_8 - DS.SPACE_1, DS.SPACE_2)
-		armed_style.content_margin_bottom = DS.SPACE_2
-		t.set_stylebox(state, "HudCommandTileArmed", armed_style)
-	t.set_color("font_color", "HudCommandTileArmed", DS.TEXT_ON_METAL)
-	t.set_color("font_hover_color", "HudCommandTileArmed", DS.TEXT_ON_METAL)
-	t.set_color("font_pressed_color", "HudCommandTileArmed", DS.TEXT_ON_METAL)
+	# #730: iron buttons on the Iron Post plate. The glyph stands between the corner badges
+	# (key, cost), which leaves a 64 px tile room for a two-line name. Armed is a selection, so it takes the violet edge: END TURN
+	# is the bar's one bronze control.
+	for state: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+		t.set_stylebox(state, "HudCommandTile", _iron_button(state))
+		t.set_stylebox(state, "HudCommandTileArmed", _iron_button("armed"))
+	t.set_color("font_color", "HudCommandTileArmed", DS.PARCHMENT)
+	t.set_color("font_hover_color", "HudCommandTileArmed", DS.PARCHMENT)
+	t.set_color("font_pressed_color", "HudCommandTileArmed", DS.PARCHMENT)
 	t.add_type("HudTileCost")
 	t.set_type_variation("HudTileCost", "Label")
 	t.set_font("font", "HudTileCost", numeric)
@@ -631,23 +626,23 @@ static func build() -> Theme:
 	t.add_type("HudLogLine")
 	t.set_type_variation("HudLogLine", "Label")
 	t.set_font("font", "HudLogLine", body)
-	t.set_font_size("font_size", "HudLogLine", DS.FS_300)
+	t.set_font_size("font_size", "HudLogLine", DS.FS_400)
 	t.set_color("font_color", "HudLogLine", DS.PARCHMENT)
 	t.add_type("HudLogCue")
 	t.set_type_variation("HudLogCue", "Label")
 	t.set_font("font", "HudLogCue", display)
-	t.set_font_size("font_size", "HudLogCue", DS.FS_100)
-	t.set_color("font_color", "HudLogCue", DS.BRONZE_3)
+	t.set_font_size("font_size", "HudLogCue", DS.FS_200)
+	t.set_color("font_color", "HudLogCue", DS.ASH)
 	t.add_type("HudLogRefusal")
 	t.set_type_variation("HudLogRefusal", "Label")
 	t.set_font("font", "HudLogRefusal", body)
-	t.set_font_size("font_size", "HudLogRefusal", DS.FS_300)
+	t.set_font_size("font_size", "HudLogRefusal", DS.FS_400)
 	t.set_color("font_color", "HudLogRefusal", DS.CINDER_3)
 	t.add_type("HudTurnStrip")
 	t.set_type_variation("HudTurnStrip", "PanelContainer")
 	var strip_style := StyleBoxFlat.new()
 	strip_style.bg_color = Color(DS.STONE_0, 0.82)
-	strip_style.border_color = DS.BRONZE_1
+	strip_style.border_color = DS.IRON_2  # #730: the bronze rule is the bottom bar's
 	strip_style.border_width_bottom = DS.BORDER_TRIM_W
 	strip_style.content_margin_left = DS.SPACE_6
 	strip_style.content_margin_right = DS.SPACE_6
@@ -666,8 +661,8 @@ static func build() -> Theme:
 	t.add_type("HudTurnMarkerActive")
 	t.set_type_variation("HudTurnMarkerActive", "PanelContainer")
 	var active_marker_style := marker_style.duplicate() as StyleBoxFlat
-	active_marker_style.bg_color = Color(DS.BRONZE_0, 0.55)
-	active_marker_style.border_color = DS.BRONZE_3
+	active_marker_style.bg_color = DS.IRON_0
+	active_marker_style.border_color = DS.IRON_3
 	active_marker_style.set_border_width_all(1)
 	t.set_stylebox("panel", "HudTurnMarkerActive", active_marker_style)
 	t.add_type("HudTurnName")
@@ -679,7 +674,7 @@ static func build() -> Theme:
 	t.set_type_variation("HudTurnNameActive", "Label")
 	t.set_font("font", "HudTurnNameActive", display)
 	t.set_font_size("font_size", "HudTurnNameActive", DS.FS_100)
-	t.set_color("font_color", "HudTurnNameActive", DS.BRONZE_4)
+	t.set_color("font_color", "HudTurnNameActive", DS.PARCHMENT)
 	t.add_type("HudTurnStat")
 	t.set_type_variation("HudTurnStat", "Label")
 	t.set_font("font", "HudTurnStat", numeric)
@@ -786,19 +781,16 @@ static func build() -> Theme:
 	# ledger strip and the focused choice's promise line. Numbers stay in the stat face.
 	t.add_type("DialogueEffectLabel")
 	t.set_type_variation("DialogueEffectLabel", "StatLabel")
-	t.set_color("font_color", "DialogueEffectLabel", DS.BRONZE_4)
-	t.add_type("DialogueOddsLabel")
-	t.set_type_variation("DialogueOddsLabel", "StatLabel")
-	t.set_color("font_color", "DialogueOddsLabel", DS.BRONZE_3)
+	t.set_color("font_color", "DialogueEffectLabel", DS.PARCHMENT)
 	t.add_type("DialogueLockReasonLabel")
 	t.set_type_variation("DialogueLockReasonLabel", "StatLabel")
 	t.set_color("font_color", "DialogueLockReasonLabel", DS.ASH)
 	t.add_type("DialogueLedgerLabel")
 	t.set_type_variation("DialogueLedgerLabel", "StatLabel")
-	t.set_color("font_color", "DialogueLedgerLabel", DS.BRONZE_3)
+	t.set_color("font_color", "DialogueLedgerLabel", DS.PARCHMENT)
 	t.add_type("DialoguePromiseLabel")
 	t.set_type_variation("DialoguePromiseLabel", "QuoteLabel")
-	t.set_color("font_color", "DialoguePromiseLabel", DS.ASH_DIM)
+	t.set_color("font_color", "DialoguePromiseLabel", DS.ASH)
 	t.add_type("DialogueBlock")
 	t.set_type_variation("DialogueBlock", "HBoxContainer")
 	t.set_constant("separation", "DialogueBlock", DS.SPACE_8)
@@ -855,18 +847,183 @@ static func build() -> Theme:
 	t.set_type_variation("HUDPartyNumbers", "StatLabel")
 	t.set_font_size("font_size", "HUDPartyNumbers", DS.FS_100)
 	t.set_color("font_color", "HUDPartyNumbers", DS.PARCHMENT)
-	var hud_portrait := StyleBoxFlat.new()
-	hud_portrait.bg_color = DS.VOID_1
-	hud_portrait.border_color = DS.IRON_2
-	hud_portrait.set_border_width_all(1)
-	hud_portrait.set_content_margin_all(1)
-	t.add_type("HUDPortraitFrame")
-	t.set_type_variation("HUDPortraitFrame", "PanelContainer")
-	t.set_stylebox("panel", "HUDPortraitFrame", hud_portrait)
+	_add_iron_post_types(t, display, body, quote, numeric)
 
 	_build_editor_variations(t, display, body, numeric)
 	_ring_focus_styles(t)
 	return t
+
+
+## The "Iron Post" look (#730, docs/design/ui-frame-iron-post-2026-12-21.md) for the combat bar,
+## the dialogue panel and the field HUD bar. Menus keep their own frames until the owner rules.
+static func _add_iron_post_types(
+	t: Theme, display: Font, body: Font, quote: Font, numeric: Font
+) -> void:
+	# The frame: a riveted iron panel, and the same iron as the bottom bar, whose feet stand on
+	# the screen's edge and whose bronze top rule is the screen's one bronze trim.
+	var panel := _iron_frame(DS.IRON_BEVEL_LG, DS.NOTCH_LG)
+	panel.shadow = DS.WELL_SHADOW
+	panel.rivet = DS.IRON_RIVET
+	panel.rivet_inset = DS.SPACE_4
+	panel.set_content_margin_all(DS.IRON_BEVEL_LG + DS.SPACE_8)
+	_set_panel(t, "IronFramePanel", panel)
+	var bar := panel.duplicate() as IronFrameStyleBox
+	for key: String in ["bevel", "notch_top", "shadow", "rivet"]:
+		bar.set(key, panel.get(key))
+	bar.notch_bottom = 0.0
+	bar.rivet_inset = DS.SPACE_1
+	bar.top_rule = DS.BRONZE_2
+	bar.top_rule_width = DS.BORDER_TRIM_W
+	t.add_type("IronBarFrame")
+	t.set_type_variation("IronBarFrame", "Panel")
+	t.set_stylebox("panel", "IronBarFrame", bar)
+	# Wells: the dark cut the player reads out of.
+	_set_panel(t, "IronWell", _iron_well(DS.SPACE_4, DS.SPACE_6))
+	_set_panel(t, "IronLineWell", _iron_well(DS.SPACE_6, DS.SPACE_8))
+	# Portrait frames, one per size.
+	for size: Array in [
+		["IronPortraitFrame", DS.IRON_BEVEL_MD, DS.NOTCH_SM],
+		["IronPortraitFrameSmall", DS.IRON_BEVEL_SM, DS.NOTCH_SM],
+		["HUDPortraitFrame", DS.IRON_BEVEL_XS, 0],
+	]:
+		var frame := _iron_frame(size[1], size[2])
+		frame.plate = DS.VOID_1
+		frame.iron_lit = DS.IRON_2
+		frame.set_content_margin_all(size[1])
+		_set_panel(t, size[0], frame)
+	_set_panel(t, "DialoguePortraitCard", StyleBoxEmpty.new())
+
+	# A skill check's chip: iron-ruled, the skill in the display face, the odds in the stat face.
+	var chip := StyleBoxFlat.new()
+	chip.bg_color = Color(DS.VOID_0, 0.0)
+	chip.border_color = DS.IRON_2
+	chip.set_border_width_all(1)
+	chip.content_margin_left = DS.SPACE_4
+	chip.content_margin_right = DS.SPACE_4
+	chip.content_margin_top = DS.SPACE_1
+	chip.content_margin_bottom = DS.SPACE_1
+	_set_panel(t, "CheckChip", chip)
+	_set_label(t, "CheckChipSkill", display, DS.FS_300, DS.PARCHMENT)
+	_set_label(t, "CheckChipOdds", numeric, DS.FS_300, DS.PARCHMENT)
+	_set_label(t, "DialogueReplyNumber", numeric, DS.FS_500, DS.ASH)
+	_set_label(t, "DialogueReplyText", body, DS.FS_600, DS.PARCHMENT)
+	_set_label(t, "DialogueTagLabel", display, DS.FS_100, DS.ASH)
+	_set_label(t, "DialogueRoleLabel", quote, DS.FS_500, DS.ASH)
+	t.set_type_variation("DialogueReplyRow", "HBoxContainer")
+	t.set_constant("separation", "DialogueReplyRow", DS.SPACE_5)
+	t.set_type_variation("DialogueChoiceMargin", "MarginContainer")
+	t.set_constant("margin_left", "DialogueChoiceMargin", DS.SPACE_6)
+	t.set_constant("margin_right", "DialogueChoiceMargin", DS.SPACE_5)
+	t.set_constant("margin_top", "DialogueChoiceMargin", DS.SPACE_4)
+	t.set_constant("margin_bottom", "DialogueChoiceMargin", DS.SPACE_4)
+	_set_rich_text(t, "DialogueLineText", body, DS.FS_LINE, DS.PARCHMENT)
+
+	# The message log. Lines older than the bright six sit in HudLogHistory; while the player
+	# scrolls back through the fight they lift to a readable ash.
+	_set_rich_text(t, "HudLogRecent", body, DS.FS_400, DS.PARCHMENT)
+	_set_rich_text(t, "HudLogHistory", body, DS.FS_400, DS.ASH_FAINT)
+	_set_rich_text(t, "HudLogHistoryRead", body, DS.FS_400, DS.ASH)
+	_set_label(t, "HudLogNumber", numeric, DS.FS_300, DS.CINDER_3)
+
+	# The combat plate: meters in sunk channels.
+	for meter: Array in [
+		["IronHealthMeter", DS.CINDER_2],
+		["IronBreathMeter", DS.METER_BREATH_B],
+		["IronBalanceMeter", DS.ASH],
+	]:
+		t.add_type(meter[0])
+		t.set_type_variation(meter[0], "ProgressBar")
+		var channel := StyleBoxFlat.new()
+		channel.bg_color = DS.VOID_0
+		channel.border_color = DS.IRON_0
+		channel.set_border_width_all(1)
+		t.set_stylebox("background", meter[0], channel)
+		var level := StyleBoxFlat.new()
+		level.bg_color = meter[1]
+		level.border_color = DS.VOID_0
+		level.set_border_width_all(1)
+		t.set_stylebox("fill", meter[0], level)
+	t.add_type("HudInjuryBadge")
+	t.set_type_variation("HudInjuryBadge", "DangerButton")
+	t.set_font_size("font_size", "HudInjuryBadge", DS.FS_100)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		t.set_stylebox(state, "HudInjuryBadge", _notched_style(
+			15 if state == "normal" else (13 if state == "focus" else 16), DS.SPACE_1, DS.SPACE_3
+		))
+	t.set_type_variation("HudPartyRow", "HBoxContainer")
+	t.set_constant("separation", "HudPartyRow", DS.SPACE_3)
+	t.set_type_variation("HudPartyEntry", "VBoxContainer")
+	t.set_constant("separation", "HudPartyEntry", DS.SPACE_1)
+
+
+static func _iron_frame(bevel: float, notch: float) -> IronFrameStyleBox:
+	var frame := IronFrameStyleBox.new()
+	frame.bevel = bevel
+	frame.notch_top = notch
+	frame.notch_bottom = notch
+	return frame
+
+
+static func _iron_well(vertical: float, horizontal: float) -> IronFrameStyleBox:
+	var well := IronFrameStyleBox.new()
+	well.plate = DS.VOID_0
+	well.shadow = DS.WELL_SHADOW
+	well.inner_rule = DS.IRON_0
+	well.content_margin_left = horizontal
+	well.content_margin_right = horizontal
+	well.content_margin_top = vertical
+	well.content_margin_bottom = vertical
+	return well
+
+
+## A command tile's iron: hover lights the edge, press darkens the metal, armed is violet.
+static func _iron_button(state: String) -> IronFrameStyleBox:
+	var button := _iron_frame(0.0, DS.NOTCH_SM)
+	button.has_plate = false
+	button.iron_lit = DS.IRON_2
+	button.edge = DS.VOID_0
+	match state:
+		"hover":
+			button.edge = DS.IRON_3
+		"pressed":
+			button.iron_lit = DS.IRON_0
+			button.iron_mid = DS.IRON_0
+		"disabled":
+			button.iron_lit = DS.STONE_2
+			button.iron_mid = DS.STONE_1
+			button.iron_low = DS.STONE_1
+		"armed", "focus":
+			button.edge = DS.VIOLET_3
+			button.edge_width = 2.0
+	# The cost badge ("30 CT") is wider than the key, so the glyph stands left of centre.
+	button.content_margin_left = DS.SPACE_1
+	button.content_margin_right = DS.SPACE_5 + DS.SPACE_1
+	button.content_margin_top = DS.SPACE_2
+	button.content_margin_bottom = DS.SPACE_1
+	return button
+
+
+static func _set_panel(t: Theme, type_name: String, style: StyleBox) -> void:
+	t.add_type(type_name)
+	t.set_type_variation(type_name, "PanelContainer")
+	t.set_stylebox("panel", type_name, style)
+
+
+static func _set_label(t: Theme, type_name: String, font: Font, size: int, color: Color) -> void:
+	t.add_type(type_name)
+	t.set_type_variation(type_name, "Label")
+	t.set_font("font", type_name, font)
+	t.set_font_size("font_size", type_name, size)
+	t.set_color("font_color", type_name, color)
+
+
+static func _set_rich_text(t: Theme, type_name: String, font: Font, size: int, color: Color) -> void:
+	t.add_type(type_name)
+	t.set_type_variation(type_name, "RichTextLabel")
+	t.set_font("normal_font", type_name, font)
+	t.set_font_size("normal_font_size", type_name, size)
+	t.set_color("default_color", type_name, color)
+	t.set_constant("line_separation", type_name, DS.SPACE_1)
 
 
 ## Developer dock controls reuse the existing palette, fonts, spacing and notched frames.

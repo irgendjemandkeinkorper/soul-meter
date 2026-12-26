@@ -6,13 +6,24 @@ extends HBoxContainer
 ## fight is on. The logic is the former command dock's (ui/screens/battle.gd): every button
 ## routes to the same Battle / controller commands, and nothing here resolves combat.
 
-const LOG_LINE_LIMIT := 40
+## #730: the newest lines stand bright and dim with age, oldest first (docs/design/
+## ui-frame-iron-post-2026-12-21.md §3); the log keeps every line of the fight behind them.
+const LOG_FRESH_LINES := 6
 
 @onready var active_unit_plate: UnitPlateRegion = %ActiveUnitPlate
 
 var cursor_readout: Label
 var log_scroll: ScrollContainer
 var log_list: VBoxContainer
+## Every line of the fight: {"text", "variation"}. The first `_log_aged` are in the history.
+var _log_entries: Array[Dictionary] = []
+var _log_aged := 0
+var _log_history: RichTextLabel
+var _log_recent: RichTextLabel
+var _log_flush_queued := false
+## False while the player has scrolled back; new lines then leave the view where it is.
+var _log_following := true
+var _damage_number := RegEx.create_from_string("\\d+(?= damage)")
 var _enemy_lbl: Label
 var _balance_lbl: Label
 var _balance_bar: ProgressBar
@@ -72,23 +83,24 @@ var _pending_result: BattleResult
 var _built := false
 
 
-## Column minimums (px) on the 1920 x 1080 logical viewport: 246 plate, 176 log (wraps, grows),
-## 720 command, 250 party (a member's name and HP on one line), 124 controls, plus the four
-## rules and their gaps, inside the bar's 1626 px. Past that the bar grows over the SoulGauge.
+## Column minimums (px) on the 1920 x 1080 logical viewport: 338 plate, 640 log (grows), 428
+## command, 124 controls, plus the three rules and their gaps, inside the bar's 1620 px. Past
+## that the bar grows over the SoulGauge. The party rows stand under the gauge (`_build`).
 ## The project scales the whole canvas (canvas_items stretch), so 1366 x 768 renders this
 ## same layout at 0.71 and nothing reflows or clips.
-const LOG_WIDTH := 176
-const COMMAND_WIDTH := 720
-const PARTY_WIDTH := 250
+const LOG_WIDTH := DS.LOG_WELL_W
+const COMMAND_WIDTH := 428
 const CONTROLS_WIDTH := 124
+## The party rows' box, from the combat bar's own right edge: under the gauge, inside the frame.
+const PARTY_RECT := Rect2(8, 52, 232, 146)
 ## Command buttons: 22 px rows so six rows of ready actions fit the column without scrolling.
 const ACTION_ROW := 22
 ## Hotbar slots stand taller than the footer's MORE and TARGET (owner playtest 2026-11-02:
 ## the commands were too small to read).
 const SLOT_ROW := 30
 ## A command tile (owner 2026-11-02, item 33 follow-up: "abilities behind icons with a hover
-## tooltip"): eight across fit the 720 px command column with their gaps; a two-line name.
-const TILE_SIZE := Vector2(84, 64)
+## tooltip"): 64 px iron buttons (#730), the eight slots in two rows of four.
+const TILE_SIZE := Vector2(102, 64)
 ## The hover card's width: one short paragraph of effect text per line set.
 const CARD_WIDTH := 300.0
 ## Owner 2026-11-01: an eight-slot hotbar, auto-filled (HotbarFill); keys 1–8 fire the slots
@@ -170,8 +182,8 @@ func _set_aiming(aiming: bool) -> void:
 	_enemy_lbl.visible = not aiming
 
 
-## Left to right, Fallout 2's reading order: who acts, what happened, what you can do, who
-## is with you, and the turn controls. The SoulGauge stays the bar's rightmost element and
+## Left to right, Fallout 2's reading order: who acts, what happened, what you can do and the
+## turn controls, with who is with you under the gauge. The SoulGauge stays the bar's rightmost element and
 ## belongs to the field HUD itself.
 func _build() -> void:
 	add_child(_rule())
@@ -182,6 +194,11 @@ func _build() -> void:
 	log_column.custom_minimum_size = Vector2(LOG_WIDTH, 0)
 	log_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(log_column)
+	# One line over the log: the cell under the pointer on the left, the Balance on the right.
+	var balance_row := HBoxContainer.new()
+	balance_row.name = "BalanceRow"
+	balance_row.theme_type_variation = "HudBarRow"
+	log_column.add_child(balance_row)
 	cursor_readout = Label.new()
 	cursor_readout.name = "CursorReadout"
 	# Empty until the pointer is over a cell: an idle "CURSOR —" told the player nothing.
@@ -190,18 +207,15 @@ func _build() -> void:
 	cursor_readout.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cursor_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cursor_readout.max_lines_visible = 2
-	log_column.add_child(cursor_readout)
-	var balance_row := HBoxContainer.new()
-	balance_row.name = "BalanceRow"
-	balance_row.theme_type_variation = "HudBarRow"
-	log_column.add_child(balance_row)
+	cursor_readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	balance_row.add_child(cursor_readout)
 	_balance_bar = ProgressBar.new()
 	_balance_bar.name = "BalanceBar"
+	_balance_bar.theme_type_variation = "IronBalanceMeter"
 	_balance_bar.min_value = Battle.BALANCE_MIN
 	_balance_bar.max_value = Battle.BALANCE_MAX
 	_balance_bar.show_percentage = false
-	_balance_bar.custom_minimum_size = Vector2(0, 6)
-	_balance_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_balance_bar.custom_minimum_size = Vector2(80, 6)
 	_balance_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	balance_row.add_child(_balance_bar)
 	_balance_lbl = Label.new()
@@ -209,16 +223,29 @@ func _build() -> void:
 	_balance_lbl.theme_type_variation = "EyebrowLabel"
 	_balance_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	balance_row.add_child(_balance_lbl)
+	var log_well := PanelContainer.new()
+	log_well.name = "LogWell"
+	log_well.theme_type_variation = "IronWell"
+	log_well.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	log_column.add_child(log_well)
 	log_scroll = ScrollContainer.new()
 	log_scroll.name = "MessageLog"
-	log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	log_column.add_child(log_scroll)
+	log_well.add_child(log_scroll)
 	log_list = VBoxContainer.new()
 	log_list.name = "Lines"
-	log_list.theme_type_variation = "HudBarColumn"
+	log_list.theme_type_variation = "HudPartyEntry"
 	log_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	log_scroll.add_child(log_list)
+	_log_history = _log_text("History", "HudLogHistory")
+	_log_history.visible = false
+	_log_recent = _log_text("Recent", "HudLogRecent")
+	# The fresh lines fill the window by themselves, so no half line of history shows above.
+	log_scroll.resized.connect(
+		func() -> void: _log_recent.custom_minimum_size.y = floorf(log_scroll.size.y)
+	)
+	log_scroll.get_v_scroll_bar().changed.connect(_on_log_range_changed)
+	log_scroll.get_v_scroll_bar().value_changed.connect(_on_log_scrolled)
 
 	add_child(_rule())
 
@@ -265,20 +292,21 @@ func _build() -> void:
 	_outcome_box.theme_type_variation = "HudBarColumn"
 	_outcome_box.visible = false
 	command_column.add_child(_outcome_box)
-	# One footer line under the ready actions: the FOE readout, MORE and the target cycler;
-	# while an aimed action quotes a hovered enemy, the AIM row takes the readout's place on
-	# that same line (the tooltip at the body already names the foe).
-	var command_footer := HBoxContainer.new()
-	command_footer.name = "CommandFooter"
-	command_footer.theme_type_variation = "HudBarRow"
-	command_column.add_child(command_footer)
-	_command_footer = command_footer
+	# While an aimed action quotes a hovered enemy, the AIM row stands over the footer line,
+	# which keeps MORE and the target cycler (the tooltip at the body already names the foe).
 	_aim_host = HBoxContainer.new()
 	_aim_host.name = "AimRow"
 	_aim_host.theme_type_variation = "HudBarRow"
-	_aim_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_aim_host.visible = false
-	command_footer.add_child(_aim_host)
+	command_column.add_child(_aim_host)
+	# One footer line under the ready actions: the FOE readout, MORE and the target cycler.
+	var command_footer := HBoxContainer.new()
+	command_footer.name = "CommandFooter"
+	command_footer.theme_type_variation = "HudBarRow"
+	# MORE keeps its place at the right while the AIM row stands in for the readout.
+	command_footer.alignment = BoxContainer.ALIGNMENT_END
+	command_column.add_child(command_footer)
+	_command_footer = command_footer
 	var aim_title := Label.new()
 	aim_title.text = tr("AIM")
 	aim_title.theme_type_variation = "EyebrowLabel"
@@ -307,23 +335,6 @@ func _build() -> void:
 
 	add_child(_rule())
 
-	var party_column := VBoxContainer.new()
-	party_column.name = "PartyColumn"
-	party_column.theme_type_variation = "HudBarColumn"
-	party_column.custom_minimum_size = Vector2(PARTY_WIDTH, 0)
-	add_child(party_column)
-	var party_title := Label.new()
-	party_title.text = "PARTY"
-	party_title.theme_type_variation = "EyebrowLabel"
-	party_column.add_child(party_title)
-	_party_box = VBoxContainer.new()
-	_party_box.name = "PartyRows"
-	_party_box.theme_type_variation = "BattleTightColumn"
-	_party_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	party_column.add_child(_party_box)
-
-	add_child(_rule())
-
 	var controls := VBoxContainer.new()
 	controls.name = "TurnControls"
 	controls.theme_type_variation = "HudBarColumn"
@@ -331,7 +342,7 @@ func _build() -> void:
 	add_child(controls)
 	_end_turn_button = _button(controls, "END TURN", Battle.end_turn)
 	_end_turn_button.name = "EndTurnButton"
-	_end_turn_button.custom_minimum_size = Vector2(CONTROLS_WIDTH, 40)
+	_end_turn_button.custom_minimum_size = Vector2(CONTROLS_WIDTH, DS.SLOT_SIZE)
 	_end_turn_button.theme_type_variation = "BronzeButton"
 	_end_turn_button.tooltip_text = tr("End your turn (Space).")
 	_withdraw_button = _button(controls, "WITHDRAW", Battle.flee)
@@ -343,6 +354,23 @@ func _build() -> void:
 	_breakdown_button.custom_minimum_size = Vector2(CONTROLS_WIDTH, 28)
 	_breakdown_button.toggle_mode = true
 	_breakdown_button.tooltip_text = tr("Accuracy and power breakdown, attunement and tactical data (B).")
+	# The party stands under the SoulGauge, in the strip of the bar the gauge reserves: a plain
+	# Control takes no width in the row, and its column hangs past the row's right edge.
+	var party_anchor := Control.new()
+	party_anchor.name = "PartyAnchor"
+	party_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(party_anchor)
+	var party_column := VBoxContainer.new()
+	party_column.name = "PartyColumn"
+	party_column.theme_type_variation = "HudBarColumn"
+	party_column.position = PARTY_RECT.position
+	party_column.size = PARTY_RECT.size
+	party_anchor.add_child(party_column)
+	_party_box = VBoxContainer.new()
+	_party_box.name = "PartyRows"
+	_party_box.theme_type_variation = "HudBarColumn"
+	_party_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	party_column.add_child(_party_box)
 	_build_command_card()
 	_built = true
 
@@ -404,7 +432,7 @@ func _command_tile(action: CombatAction) -> Button:
 	cost.theme_type_variation = "HudTileCost"
 	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost.text = Battle.action_cost_text(action)
-	cost.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, DS.SPACE_3)
+	cost.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, DS.SPACE_2)
 	tile.add_child(cost)
 	_tile_costs.append(cost)
 	tile.mouse_entered.connect(_show_card.bind(tile))
@@ -499,7 +527,7 @@ func press_end_turn() -> void:
 func _make_meter() -> ProgressBar:
 	var meter := ProgressBar.new()
 	meter.show_percentage = false
-	meter.theme_type_variation = "HealthProgressBar"
+	meter.theme_type_variation = "IronHealthMeter"
 	return meter
 
 
@@ -511,17 +539,11 @@ func _make_meter() -> ProgressBar:
 func append_log(text: String, variation: String = "HudLogLine") -> void:
 	if text.strip_edges().is_empty():
 		return
-	var line := Label.new()
-	line.text = text
-	line.theme_type_variation = variation
-	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	log_list.add_child(line)
-	while log_list.get_child_count() > LOG_LINE_LIMIT:
-		var oldest := log_list.get_child(0)
-		log_list.remove_child(oldest)
-		oldest.queue_free()
-	_scroll_log_to_end.call_deferred()
+	_log_entries.append({"text": text, "variation": variation})
+	# Several lines can land in one frame; they are drawn once.
+	if not _log_flush_queued:
+		_log_flush_queued = true
+		_flush_log.call_deferred()
 
 
 func append_cue(text: String) -> void:
@@ -530,14 +552,107 @@ func append_cue(text: String) -> void:
 
 func log_lines() -> PackedStringArray:
 	var lines := PackedStringArray()
-	for child: Node in log_list.get_children():
-		lines.append((child as Label).text)
+	for entry: Dictionary in _log_entries:
+		lines.append(str(entry["text"]))
 	return lines
 
 
-func _scroll_log_to_end() -> void:
-	if is_instance_valid(log_scroll):
-		log_scroll.scroll_vertical = int(log_scroll.get_v_scroll_bar().max_value)
+## The lines on screen by age, newest last: {"text", "color"} (tests and captures).
+func fresh_log_lines() -> Array[Dictionary]:
+	var fresh: Array[Dictionary] = []
+	for index: int in range(_log_aged, _log_entries.size()):
+		fresh.append({
+			"text": _log_entries[index]["text"],
+			"color": _log_color(_log_entries[index], _log_entries.size() - 1 - index),
+		})
+	return fresh
+
+
+func _log_text(node_name: String, variation: String) -> RichTextLabel:
+	var label := RichTextLabel.new()
+	label.name = node_name
+	label.theme_type_variation = variation
+	label.fit_content = true
+	label.scroll_active = false
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_list.add_child(label)
+	return label
+
+
+## A line that is no longer fresh moves to the history once and is never drawn again, so a long
+## fight costs six lines a frame however much it has said.
+func _flush_log() -> void:
+	_log_flush_queued = false
+	while _log_aged < _log_entries.size() - LOG_FRESH_LINES:
+		_write_log_line(_log_history, _log_entries[_log_aged], -1, _log_aged == 0)
+		_log_aged += 1
+	_log_history.visible = _log_aged > 0
+	_log_recent.clear()
+	for index: int in range(_log_aged, _log_entries.size()):
+		_write_log_line(
+			_log_recent, _log_entries[index], _log_entries.size() - 1 - index, index == _log_aged
+		)
+
+
+## `age` 0 is the newest line; -1 is history, which takes its label's own colour so scrolling
+## back can lift it. Numbers of damage are cinder at any age.
+func _write_log_line(label: RichTextLabel, entry: Dictionary, age: int, first: bool) -> void:
+	if not first:
+		label.newline()
+	var variation := str(entry["variation"])
+	label.push_font(get_theme_font("font", variation), get_theme_font_size("font_size", variation))
+	if age >= 0:
+		label.push_color(_log_color(entry, age))
+	var text := str(entry["text"]).replace("\n", " ")
+	var at := 0
+	for found: RegExMatch in _damage_number.search_all(text):
+		label.add_text(text.substr(at, found.get_start() - at))
+		label.push_font(
+			get_theme_font("font", "HudLogNumber"), get_theme_font_size("font_size", "HudLogNumber")
+		)
+		label.push_color(get_theme_color("font_color", "HudLogNumber"))
+		label.add_text(found.get_string())
+		label.pop()
+		label.pop()
+		at = found.get_end()
+	label.add_text(text.substr(at))
+	if age >= 0:
+		label.pop()
+	label.pop()
+
+
+## PARCHMENT for the two newest lines down to ASH_FAINT for the sixth. A turn cue or a refusal
+## keeps its own colour until age takes it below that.
+func _log_color(entry: Dictionary, age: int) -> Color:
+	var base := get_theme_color("font_color", str(entry["variation"]))
+	match age:
+		0, 1:
+			return base
+		2:
+			return base.lerp(DS.ASH, 0.4)
+		3:
+			return DS.ASH
+		4:
+			return DS.ASH_DIM
+		_:
+			return DS.ASH_FAINT
+
+
+func _on_log_range_changed() -> void:
+	if _log_following:
+		log_scroll.scroll_vertical = ceili(log_scroll.get_v_scroll_bar().max_value)
+
+
+## Scrolling back holds the view and lifts the old lines to a readable ash; reaching the end
+## again resumes following.
+func _on_log_scrolled(value: float) -> void:
+	var bar := log_scroll.get_v_scroll_bar()
+	_log_following = value + bar.page >= bar.max_value - 1.0
+	var variation := "HudLogHistory" if _log_following else "HudLogHistoryRead"
+	if _log_history.theme_type_variation != variation:
+		_log_history.theme_type_variation = variation
 
 
 func _on_refusal(message: String) -> void:
@@ -1016,9 +1131,6 @@ func _update_party_status() -> void:
 	# Alone, the column would repeat the unit plate; it shows once there is company.
 	var party_column := _party_box.get_parent() as Control
 	party_column.visible = Battle.allies.size() > 1
-	var rule := party_column.get_parent().get_child(party_column.get_index() - 1) as Control
-	if rule is VSeparator:
-		rule.visible = party_column.visible
 	# The rows are rebuilt only when the company changes and are refreshed in place otherwise:
 	# #681's probe timed the rebuild at ~2 ms of every paced enemy frame.
 	if _party_row_allies != Battle.allies or _party_box.get_child_count() != Battle.allies.size():
@@ -1035,11 +1147,11 @@ func _build_party_rows() -> void:
 	_party_row_allies = Battle.allies.duplicate()
 	for _actor: BattleActor in Battle.allies:
 		var entry := VBoxContainer.new()
-		entry.theme_type_variation = "BattleTightColumn"
+		entry.theme_type_variation = "HudPartyEntry"
 		_party_box.add_child(entry)
 		var hp_row := HBoxContainer.new()
 		hp_row.name = "HPRow"
-		hp_row.theme_type_variation = "BattlePartyRow"
+		hp_row.theme_type_variation = "HudPartyRow"
 		entry.add_child(hp_row)
 		var marker := Label.new()
 		marker.name = "Marker"
@@ -1059,7 +1171,7 @@ func _build_party_rows() -> void:
 		hp_row.add_child(hp)
 		var bar := _make_meter()
 		bar.name = "Meter"
-		bar.custom_minimum_size = Vector2(0, 3)
+		bar.custom_minimum_size = Vector2(0, 5)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		entry.add_child(bar)
 

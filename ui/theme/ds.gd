@@ -111,6 +111,20 @@ const BORDER_TRIM_W := 2
 const RADIUS := 0
 const NOTCH_SM := 6; const NOTCH_MD := 10; const NOTCH_LG := 16
 
+# ---- Iron Post frame (#730; docs/design/ui-frame-iron-post-2026-12-21.md) ----
+# Ruled by the owner 2026-12-21; every pixel value is PROVISIONAL. Repo-side extension: the look
+# uses the tokens above, these are only its measures.
+const IRON_BEVEL_LG := 14          # panel and bar frame
+const IRON_BEVEL_MD := 10          # dialogue portrait
+const IRON_BEVEL_SM := 6           # combat portrait
+const IRON_BEVEL_XS := 3           # party-strip portrait
+const IRON_RIVET := 8
+const WELL_SHADOW := 8             # how far a well's inset shadow reaches
+const FS_LINE := 28                # the spoken line in a dialogue well
+const PORTRAIT_LG := 240           # dialogue portrait, inside its frame
+const PORTRAIT_MD := 150           # combat portrait, frame included
+const LOG_WELL_W := 640            # the message log never narrows past this
+
 # ---- motion (seconds; stone settles, nothing springs) ----
 const DUR_INSTANT := 0.08; const DUR_FAST := 0.14; const DUR_BASE := 0.22
 const DUR_SLOW := 0.4; const DUR_AMBIENT := 2.4

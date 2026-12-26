@@ -67,7 +67,7 @@ func test_rows_show_effects_odds_and_only_earnable_locks() -> void:
 	# A row never prints its promise; the balloon shows the focused one's.
 	assert_bool(_all_text(pay).contains("It costs.")).is_false()
 
-	assert_str(_label(roll, "Tag")).is_equal("[UNDERTONE]")
+	assert_str(_label(roll, "Tag")).is_equal("UNDERTONE")
 	assert_str(_label(roll, "Odds")).is_equal("%d%%" % roundi(SkillCheck.preview("undertone")))
 
 	assert_bool(earn.locked).is_true()
