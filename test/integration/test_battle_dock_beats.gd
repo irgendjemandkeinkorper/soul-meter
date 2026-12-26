@@ -9,6 +9,8 @@ const HOSTILE_SCENE := "res://actors/hostile/hostile.tscn"
 
 var _game_state_before: Dictionary
 var _saved_party: Array[PartyMember] = []
+## The shipped rules' #606 special moves, while a test opens its fight without them.
+var _shipped_abilities: Variant = null
 
 
 func before_test() -> void:
@@ -17,6 +19,7 @@ func before_test() -> void:
 
 
 func after_test() -> void:
+	_restore_shipped_abilities()
 	if Battle.session_active:
 		Battle._end_session(null)
 	Battle.controller = null
@@ -84,7 +87,15 @@ func test_zone_battlefield_keeps_its_zone_move_cards() -> void:
 func test_dock_plate_and_ct_strip_follow_the_presented_enemy_phase() -> void:
 	# The demo company is the one the Bog Wight can actually wound (the rendered #281 pack).
 	GameState._seed_demo_data()
+	# Plain strikes only (#606 part 2): the wight's Grave Grip delays Vex's turns, and the keen
+	# wight below then strikes twice in one enemy phase and ends the fight before the dock is
+	# read. The session copies the shipped rules when it opens, so they go without the move
+	# for that moment only.
+	var shipped := load("res://data/combat/combat_rules.tres") as CombatRules
+	_shipped_abilities = shipped.enemy_abilities
+	shipped.enemy_abilities = {}
 	var session := await _grid_session("BeatWight", Vector2i(1, 0))
+	_restore_shipped_abilities()
 	var bar: CombatBar = session.bar
 	var interface := (session.hud as FieldHUD).battle_interface
 	var stage := interface.stage
@@ -194,6 +205,12 @@ func _grid_session(hostile_name: String, offset: Vector2i = Vector2i(4, 0)) -> D
 	hud.enter_combat(field)
 	await get_tree().process_frame
 	return {"scene": scene, "field": field, "hostile": hostile, "hud": hud, "bar": hud.combat_bar}
+
+
+func _restore_shipped_abilities() -> void:
+	if _shipped_abilities is Dictionary:
+		(load("res://data/combat/combat_rules.tres") as CombatRules).enemy_abilities = _shipped_abilities
+	_shipped_abilities = null
 
 
 func _close(session: Dictionary) -> void:

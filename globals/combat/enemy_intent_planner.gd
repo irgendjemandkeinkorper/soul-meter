@@ -27,6 +27,13 @@ extends RefCounted
 ## breach-hound's Hamstring Lunge also reaches a target `enemy_lunge_reach` steps away when an
 ## open step beside it lets the hound leap in, so a lunge in reach plans as a strike, not an
 ## advance. An enemy holding a stolen item (Snatch) flees whatever its HP.
+##
+## #606 part 2 (owner rulings 2026-12-21, all PROVISIONAL). The boar's Gore Charge reaches like
+## the lunge, down a clear straight line (`leap_cell`). The Bloodbellow's War Bellow is its own
+## kind, `bellow`, shown with the call icon (a roar), chosen after a call and before a strike
+## while the controller says a roar would rouse enough fellows (`CombatController.can_bellow`).
+## The Jawbrace's Hold the Line rides on guard-ally and the bog wight's Grave Grip on the strike;
+## both are the controller's to carry out.
 
 const STRIKE := "strike"
 ## A strike whose target is out of reach this turn: the enemy walks toward it. It shows the
@@ -37,12 +44,18 @@ const FLANK := "flank"
 const GUARD_ALLY := "guard-ally"
 const CALL := "call"
 const FLEE := "flee"
+## #606 part 2: the Bloodbellow's War Bellow. Not a seventh icon: it shows the call icon.
+const BELLOW := "bellow"
 ## The six SR5 icon kinds, in the order #630 drew them.
 const COARSE_KINDS: Array[String] = [STRIKE, HOLD, FLANK, GUARD_ALLY, CALL, FLEE]
 ## #606 special-move handlers, named by an enemy action's `effect_payload.enemy_move`
 ## (`CombatRules.enemy_abilities`).
 const MOVE_HAMSTRING_LUNGE := &"hamstring_lunge"
 const MOVE_SNATCH := &"snatch"
+const MOVE_HOLD_THE_LINE := &"hold_the_line"
+const MOVE_WAR_BELLOW := &"war_bellow"
+const MOVE_GRAVE_GRIP := &"grave_grip"
+const MOVE_GORE_CHARGE := &"gore_charge"
 ## The anatomy location a Hamstring Lunge bites.
 const LUNGE_LOCATION := "leg"
 
@@ -122,6 +135,8 @@ func coarse_kind(enemy: BattleActor, locked: Dictionary = {}) -> String:
 
 static func coarse_of(plan: Dictionary) -> String:
 	var kind := str(plan.get("kind", ""))
+	if kind == BELLOW:
+		return CALL
 	return STRIKE if kind == ADVANCE else kind
 
 
@@ -174,11 +189,13 @@ func plan(enemy: BattleActor, locked: Dictionary = {}) -> Dictionary:
 		return {"kind": FLEE, "target_id": _id(_nearest(enemy, party))}
 	if intents.has(CALL) and not has_called(enemy) and _controller.can_call(enemy):
 		return {"kind": CALL, "target_id": ""}
+	if has_cells and _controller.can_bellow(enemy):
+		return {"kind": BELLOW, "target_id": ""}
 	var target := best_target(enemy, party)
 	if in_reach(enemy, target) or not has_cells:
 		# Zone fights keep their attack-or-pass behaviour: there is nowhere to move.
 		return {"kind": STRIKE, "target_id": _id(target)}
-	if lunge_cell(enemy, target) != null:
+	if leap_cell(enemy, target) != null:
 		return {"kind": STRIKE, "target_id": _id(target)}
 	if intents.has(GUARD_ALLY):
 		var friend := threatened_friend(enemy)
@@ -201,7 +218,7 @@ func _keep_locked(enemy: BattleActor, locked: Dictionary, party: Array[BattleAct
 		STRIKE, ADVANCE:
 			if not target_held:
 				return {}
-			var strikes := in_reach(enemy, target) or not has_cells or lunge_cell(enemy, target) != null
+			var strikes := in_reach(enemy, target) or not has_cells or leap_cell(enemy, target) != null
 			return {"kind": STRIKE if strikes else ADVANCE, "target_id": _id(target)}
 		FLANK, HOLD:
 			return {"kind": kind, "target_id": _id(target)} if target_held and has_cells else {}
@@ -212,6 +229,8 @@ func _keep_locked(enemy: BattleActor, locked: Dictionary, party: Array[BattleAct
 			return {"kind": GUARD_ALLY, "target_id": _id(_nearest(friend, party)), "friend_id": _id(friend)}
 		CALL:
 			return {"kind": CALL, "target_id": ""} if not has_called(enemy) and _controller.can_call(enemy) else {}
+		BELLOW:
+			return {"kind": BELLOW, "target_id": ""} if has_cells and _controller.can_bellow(enemy) else {}
 		FLEE:
 			return {"kind": FLEE, "target_id": _id(_nearest(enemy, party))} if has_cells else {}
 	return {}
@@ -267,6 +286,48 @@ func lunge_cell(enemy: BattleActor, target: BattleActor) -> Variant:
 			best = cell
 			best_steps = steps
 	return best
+
+
+## #606: the step a leaping special move (Hamstring Lunge, Gore Charge) lands on to strike
+## `target` this turn from beyond reach, or null when the enemy has no such move or it does not
+## apply on this board.
+func leap_cell(enemy: BattleActor, target: BattleActor) -> Variant:
+	match move_of(ability_of(enemy)):
+		MOVE_HAMSTRING_LUNGE:
+			return lunge_cell(enemy, target)
+		MOVE_GORE_CHARGE:
+			return gore_cell(enemy, target)
+	return null
+
+
+## #606 part 2 Gore Charge: the step just short of `target` on a straight line from the boar,
+## when the target stands 2 to `enemy_gore_reach` steps away on one of the grid's straight lines
+## and every step up to it is open ground. Null otherwise: adjacent is a plain strike, and a
+## crooked or cluttered line is no charge.
+func gore_cell(enemy: BattleActor, target: BattleActor) -> Variant:
+	if move_of(ability_of(enemy)) != MOVE_GORE_CHARGE or target == null or not target.is_alive():
+		return null
+	if not _cells.has(enemy.combat_id) or not _cells.has(target.combat_id):
+		return null
+	var board := _controller.battlefield
+	if not board.has_method("cell_query"):
+		return null
+	var origin: Vector2i = _cells[enemy.combat_id]
+	var aim: Vector2i = _cells[target.combat_id]
+	var reach := _controller.rules.enemy_gore_reach if _controller.rules != null else 0
+	var distance := GridMetric.distance(origin, aim)
+	if distance < 2 or distance > reach:
+		return null
+	var step := GridMetric.straight_step(origin, aim)
+	if step == Vector2i.ZERO:
+		return null
+	for passed: int in range(1, distance):
+		var query: Dictionary = board.call("cell_query", origin + step * passed)
+		if not bool(query.get("allowed", false)) or not bool(query.get("passable", false)):
+			return null
+		if not StringName(str(query.get("occupant_id", ""))).is_empty():
+			return null
+	return aim - step
 
 
 ## Whether `target` has a leg a Hamstring Lunge can still hurt: authored, and not injured yet.

@@ -503,6 +503,9 @@ func _show_target_forecast(action: CombatAction, target: BattleActor) -> void:
 	var options := _action_options(action)
 	var payload := _controller.forecast_action(action, target, options)
 	var context := _controller.forecast_context(_controller.active_actor(), target, action, options)
+	if payload.has("redirected_to") and payload.get("context") is Dictionary:
+		# #606 part 2: a held line takes the blow; the quote reads the warden's numbers.
+		context = payload["context"]
 	# Combat polish 2026-11-02: out of reach, the quote is the walk-in order, priced from the
 	# cell the unit would act from, with the path drawn ("preview, then refuse").
 	var approach := {} if bool(payload.get("allowed", false)) else _controller.approach_query(action, target, options)
@@ -538,7 +541,10 @@ func target_quote(payload: Dictionary, context: Dictionary, target: BattleActor)
 	var hp := presented_hp(target)
 	var lines := PackedStringArray([tr("HP %d / %d") % [hp.x, hp.y]])
 	var part := tr("ORDINARY")
-	if not _aim_location.is_empty():
+	if payload.has("redirected_name"):
+		# #606 part 2 (DRAFT, owner review 2026-12-21): the blow lands on whoever holds the line.
+		lines.append(tr("HELD · %s TAKES THE BLOW") % str(payload["redirected_name"]).to_upper())
+	elif not _aim_location.is_empty():
 		var anatomy: Dictionary = target.anatomy.get(String(_aim_location), {})
 		part = str(anatomy.get("display_name", _aim_location)).to_upper()
 	if not bool(payload.get("allowed", false)):

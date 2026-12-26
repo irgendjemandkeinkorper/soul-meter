@@ -26,8 +26,19 @@ enemy_guard_ally_radius = 6
 enemy_threat_distance = 2
 enemy_isolation_distance = 2
 enemy_abilities = {
+"bog-wight": "bog-wight-grave-grip",
+"cleaned-jawbrace-guard": "jawbrace-hold-the-line",
 "gnaal-breach-hound": "gnaal-hamstring-lunge",
-"gnaal-rift-scavenger": "gnaal-snatch"
+"gnaal-rift-scavenger": "gnaal-snatch",
+"loam-maddened-boar": "boar-gore-charge",
+"mustered-bloodbellow": "bloodbellow-war-bellow"
 }
 enemy_lunge_reach = 2
 enemy_escape_distance = 8
+enemy_bellow_reach = 3
+enemy_bellow_ct = 30
+enemy_bellow_min_fellows = 2
+enemy_grip_delay_ct = 20
+enemy_grip_move_percent = 100
+enemy_gore_reach = 4
+enemy_gore_knockback = 2

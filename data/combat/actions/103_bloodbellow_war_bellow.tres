@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"bloodbellow-war-bellow"
+display_name = "War Bellow"
+kind = 5
+verb = 4
+ap_cost = 4
+ct_cost = 45
+target_profile = &"self"
+center_pull = 0
+player_available = false
+effect_payload = {"enemy_move": "war_bellow"}
+no_damage = true
+requires_voice = true
+description = "DRAFT. Bloodbellow. Roars its muster-name; every fellow within reach of the roar takes its next turn sooner. Once a fight. A crushed throat silences it."
