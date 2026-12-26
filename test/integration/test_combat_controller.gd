@@ -90,7 +90,7 @@ var rules: CombatRules
 var battlefield: BattlefieldModel
 var ally: BattleActor
 var enemy: BattleActor
-var previous_soul_meter := 50.0
+var _state_before: Dictionary = {}
 
 
 func before_test() -> void:
@@ -103,11 +103,12 @@ func before_test() -> void:
 	controller = CombatController.new()
 	controller.event_emitted.connect(func(event: CombatEvent) -> void: events.append(event))
 	controller.configure(CombatActionCatalog.all(), battlefield, rules)
-	previous_soul_meter = GameState.soul_meter
+	_state_before = GameState.to_dict()
 
 
 func after_test() -> void:
-	GameState.set_soul_meter(previous_soul_meter)
+	# The Soul meter, and the bag: a Rift-Scavenger here snatches from the real one (#606).
+	GameState.from_dict(_state_before)
 
 
 func test_cast_forecast_is_committed_once_with_matching_damage_cost_and_residue() -> void:
