@@ -63,6 +63,7 @@ func test_quick_cut_and_open_seam_seed_hunger() -> void:
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
 	assert_bool(battle["grid"].set_facing(enemy, &"n")["allowed"]).is_true()
+	_keep_the_turn(controller, battle["feeder"])
 	assert_bool(controller.submit_action(&"quick-cut", enemy)["allowed"]).is_true()
 	assert_int(_hunger(battle).hunger).is_equal(1)
 	assert_array(_hunger(battle).pending_dot_targets).contains([String(enemy.combat_id)])
@@ -81,10 +82,11 @@ func test_open_seam_needs_the_side_or_rear_and_ignores_one_point_of_defense() ->
 	var refused := controller.query_action(controller.action_by_id(&"open-seam"), enemy)
 	assert_str(String(refused["blocked_by"])).is_equal("facing")
 	assert_bool(battle["grid"].set_facing(enemy, &"n")["allowed"]).is_true()
+	_keep_the_turn(controller, feeder)
 	var cut := controller.submit_action(&"quick-cut", enemy)
 	assert_bool(cut["allowed"]).is_true()
 	var cut_damage := 60 - enemy.hp
-	feeder.action_points = 8
+	_keep_the_turn(controller, feeder)
 	var hp_before := enemy.hp
 	var seam := controller.submit_action(&"open-seam", enemy)
 	assert_bool(seam["allowed"]).is_true()
@@ -101,6 +103,7 @@ func test_blindside_prepares_only_its_caster_and_is_spent_by_the_next_working() 
 	var enemy: BattleActor = battle["enemy"]
 	var wrong := controller.query_action(controller.action_by_id(&"blindside"), battle["ally"], NO_FIZZLE)
 	assert_str(String(wrong["blocked_by"])).is_equal("target")
+	_keep_the_turn(controller, feeder)
 	var outcome := controller.submit_action(&"blindside", feeder, NO_FIZZLE)
 	assert_bool(outcome["allowed"]).is_true()
 	if bool((outcome["resolution"] as Dictionary)["fizzled"]):
@@ -159,6 +162,7 @@ func test_blindside_bite_lets_open_seam_land_on_a_blinded_target_from_the_front_
 	var feeder: BattleActor = battle["feeder"]
 	var enemy: BattleActor = battle["enemy"]
 	assert_bool(battle["grid"].set_facing(enemy, &"w")["allowed"]).is_true()
+	_keep_the_turn(controller, feeder)
 	var bite := controller.submit_action(&"blindside-bite", feeder, NO_FIZZLE)
 	assert_bool(bite["allowed"]).is_true()
 	if bool((bite["resolution"] as Dictionary)["fizzled"]):
@@ -170,12 +174,12 @@ func test_blindside_bite_lets_open_seam_land_on_a_blinded_target_from_the_front_
 	LightField.apply_blinded(enemy, &"an-ally")
 	var forecast := controller.forecast_context(feeder, enemy, controller.action_by_id(&"open-seam"))
 	assert_str(String((forecast["facing"] as Dictionary).get("id", ""))).is_equal("side")
+	_keep_the_turn(controller, feeder)
 	var seam := controller.submit_action(&"open-seam", enemy)
 	assert_bool(seam["allowed"]).is_true()
 	assert_bool(bool(seam["flanked"])).is_true()
 	assert_bool(controller.blindside_armed(feeder).is_empty()).is_true()
 	# Consumed by the attempt: a second Open Seam from the front is refused again.
-	feeder.action_points = 8
 	var again := controller.query_action(controller.action_by_id(&"open-seam"), enemy)
 	assert_str(String(again["blocked_by"])).is_equal("facing")
 
@@ -226,6 +230,7 @@ func test_eclipse_procession_follows_its_caster_and_spends_the_refrain() -> void
 	var ally: BattleActor = battle["ally"]
 	var wrong := controller.query_action(controller.action_by_id(&"eclipse-procession"), null, _with_cells([[2, 1]], NO_FIZZLE))
 	assert_str(String(wrong["blocked_by"])).is_equal("target")
+	_keep_the_turn(controller, feeder)
 	var outcome := controller.submit_action(&"eclipse-procession", null, _with_cells([[1, 1]], NO_FIZZLE))
 	assert_bool(outcome["allowed"]).is_true()
 	if bool(outcome["fizzled"]):
@@ -235,7 +240,6 @@ func test_eclipse_procession_follows_its_caster_and_spends_the_refrain() -> void
 	assert_bool(_visible(controller, ally)).is_true()
 	assert_bool(battle["grid"].displace(feeder, Vector2i(2, 2))["allowed"]).is_true()
 	assert_bool(_visible(controller, ally)).is_false()
-	feeder.action_points = 8
 	feeder.breath = 60
 	var again := controller.query_action(controller.action_by_id(&"eclipse-procession"), null, _with_cells([[2, 2]], NO_FIZZLE))
 	assert_str(String(again["blocked_by"])).is_equal("refrain_spent")
@@ -306,10 +310,11 @@ func test_eclipse_feast_ticks_every_owned_hunger_chain_inside_once_more_at_the_c
 	var feeder: BattleActor = battle["feeder"]
 	var enemy: BattleActor = battle["enemy"]
 	assert_bool(battle["grid"].set_facing(enemy, &"n")["allowed"]).is_true()
+	_keep_the_turn(controller, feeder)
 	assert_bool(controller.submit_action(&"quick-cut", enemy)["allowed"]).is_true()
 	var after_cut := enemy.hp
 	assert_int(_hunger(battle).hunger).is_equal(1)
-	feeder.action_points = 8
+	_keep_the_turn(controller, feeder)
 	var outcome := controller.submit_action(&"eclipse-feast", null, _with_cells([[1, 1]], NO_FIZZLE))
 	assert_bool(outcome["allowed"]).is_true()
 	if bool(outcome["fizzled"]):
@@ -335,8 +340,9 @@ func test_eclipse_feast_skips_a_chain_whose_target_stands_outside_the_shroud() -
 	var feeder: BattleActor = battle["feeder"]
 	var enemy: BattleActor = battle["enemy"]
 	assert_bool(battle["grid"].set_facing(enemy, &"n")["allowed"]).is_true()
+	_keep_the_turn(controller, feeder)
 	assert_bool(controller.submit_action(&"quick-cut", enemy)["allowed"]).is_true()
-	feeder.action_points = 8
+	_keep_the_turn(controller, feeder)
 	var outcome := controller.submit_action(&"eclipse-feast", null, _with_cells([[1, 1]], NO_FIZZLE))
 	if bool(outcome["fizzled"]):
 		return
@@ -355,10 +361,11 @@ func test_armed_blindside_and_feast_survive_a_save_round_trip() -> void:
 	var battle := _battle(FEEDER_CELLS, "Vhorr", 2)
 	var controller: CombatController = battle["controller"]
 	var feeder: BattleActor = battle["feeder"]
+	_keep_the_turn(controller, feeder)
 	var bite := controller.submit_action(&"blindside-bite", feeder, NO_FIZZLE)
 	if bool((bite["resolution"] as Dictionary)["fizzled"]):
 		return
-	feeder.action_points = 8
+	_keep_the_turn(controller, feeder)
 	var feast := controller.submit_action(&"eclipse-feast", null, _with_cells([[1, 1]], NO_FIZZLE))
 	if bool(feast["fizzled"]):
 		return
@@ -390,8 +397,6 @@ func _visible(controller: CombatController, actor: BattleActor) -> bool:
 
 func _battle(cells: Dictionary, patron: String = "Vhorr", harmony: int = 0) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
-	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -412,6 +417,8 @@ func _battle(cells: Dictionary, patron: String = "Vhorr", harmony: int = 0) -> D
 	var events: Array[StringName] = []
 	controller.event_emitted.connect(func(event: CombatEvent) -> void: events.append(event.type))
 	controller.start([feeder, ally], enemies, &"nightfeeder-test")
+	# All three charge at the same speed; the feeder holds the first seat, so the opening tie is its.
+	assert_object(controller.active_actor()).is_same(feeder)
 	return {"controller": controller, "feeder": feeder, "ally": ally, "enemy": enemy, "grid": grid, "events": events}
 
 
@@ -423,17 +430,41 @@ func _member(id: String, patron: String, breath_max: int) -> PartyMember:
 	return member
 
 
-## The feeder acts first each round; ending the feeder's and ally's turns lets the enemy act
-## and closes the round (one checkpoint), then the next round opens on the feeder.
+## Under charge time (#604) a checkpoint is a measure boundary. The party waits until the clock
+## crosses exactly one boundary (the enemy acts whenever its charge comes due), then until the
+## turn is back with the feeder.
 func _end_round(battle: Dictionary) -> void:
 	var controller: CombatController = battle["controller"]
+	var events: Array[StringName] = battle["events"]
+	var start := events.count(&"measure_started")
 	var guard := 0
-	while guard < 4:
+	while guard < 40:
 		guard += 1
-		assert_bool(controller.end_turn()).is_true()
-		if controller.active_actor() == battle["feeder"]:
+		var crossed := events.count(&"measure_started") - start
+		assert_int(crossed).override_failure_message("Waited past a second checkpoint.").is_less_equal(1)
+		if crossed == 1 and controller.active_actor() == battle["feeder"]:
 			return
-	assert_bool(false).override_failure_message("Round did not return to the feeder.").is_true()
+		_clear_waits(controller)
+		assert_bool(controller.end_turn()).is_true()
+	assert_bool(false).override_failure_message("The checkpoint did not return to the feeder.").is_true()
+
+
+## The wait cap stops a combatant waiting three times running. The helper passes whole rounds
+## as the AP round did, not a player stalling, so the count starts fresh before each wait.
+func _clear_waits(controller: CombatController) -> void:
+	var state := controller.scheduler.to_dict()
+	for key: String in (state["consecutive_waits"] as Dictionary).keys():
+		state["consecutive_waits"][key] = 0
+	controller.scheduler.from_dict(state)
+
+
+## Under charge time (#604) the driver plays the enemy's turn as soon as the feeder's action
+## resolves. Banked charge keeps the turn with the feeder, as the AP round once did, so a test can
+## look at the board between the feeder's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _saw(battle: Dictionary, type: StringName) -> bool:

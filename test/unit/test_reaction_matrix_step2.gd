@@ -16,6 +16,10 @@ func after() -> void:
 
 
 const NO_FIZZLE := {"fizzle": {"harmonic_accord": 100.0, "pitch": 10}}
+## #604: charge time is the only scheduler. `_cast` banks this much charge first, so the caster
+## keeps the turn across several casts as the fixture's eight-AP turn once did.
+const KEPT_CHARGE := 200
+const HOLD_UPKEEP_CT := 30
 
 
 func test_hold_light_freezes_duration_and_pays_once_per_turn() -> void:
@@ -26,14 +30,17 @@ func test_hold_light_freezes_duration_and_pays_once_per_turn() -> void:
 	var options := {"field_id": int(field.id)}
 	var outcome := _cast(b, &"hold-note", options)
 	assert_int(caster.breath).is_equal(59)
-	assert_int(caster.action_points).is_equal(7)
+	assert_int(int(outcome.ct_spent)).is_equal(HOLD_UPKEEP_CT)
+	assert_int(c.scheduler.charge_of(caster)).is_equal(KEPT_CHARGE - HOLD_UPKEEP_CT)
 	assert_dict(outcome.object.upkeep).is_equal({"ap": 1, "ct": 30, "breath": 1, "timing": "turn_start"})
 	assert_bool(c.submit_action(&"guard").allowed).is_true()
+	assert_object(_last_actor(b)).is_same(caster)
 	assert_int(_count(b, &"hold_upkeep_paid")).is_equal(0)
 	_end_round(b)
 	assert_int(int(c.light.field_by_id(int(field.id)).remaining_checkpoints)).is_equal(2)
 	assert_int(caster.breath).is_equal(58)
-	assert_int(caster.action_points).is_equal(7)
+	# The next turn opened by paying the upkeep out of its charge, once.
+	assert_array(_charge_at(b, &"hold_upkeep_paid")).is_equal([TurnScheduler.READY_AT - HOLD_UPKEEP_CT])
 	assert_int(_count(b, &"hold_upkeep_paid")).is_equal(1)
 	assert_bool(c.release_hold(String(caster.combat_id))).is_true()
 	_end_round(b)
@@ -96,19 +103,21 @@ func test_hold_rejects_unowned_missing_moving_and_out_of_reach_notes_without_pay
 	assert_int(_count(b, &"note_held")).is_equal(0)
 
 
-func test_missing_breath_or_ap_upkeep_releases_without_partial_payment() -> void:
+func test_missing_breath_or_charge_upkeep_releases_without_partial_payment() -> void:
 	var b := _battle()
 	var c: CombatController = b.controller
 	_cast(b, &"hold-note", _aftertone(b, b.ally))
 	b.caster.breath = 0
 	_end_round(b)
 	assert_int(c.snapshot().holds.size()).is_equal(0)
-	assert_int(b.caster.action_points).is_equal(8)
+	# Released at the turn's start with its charge whole: no part of the upkeep was taken.
+	assert_array(_charge_at(b, &"hold_released")).is_equal([TurnScheduler.READY_AT])
 	assert_bool(bool(b.ally.aftertones[0].held)).is_false()
 	b.caster.breath = 10
 	_cast(b, &"hold-note", {"aftertone": {"target_id": String(b.ally.combat_id), "index": 0}})
-	b.caster.action_points = 0
+	_set_charge(b, b.caster, 0)
 	c._pay_hold_upkeep(b.caster)
+	assert_int(c.scheduler.charge_of(b.caster)).is_equal(0)
 	assert_int(b.caster.breath).is_equal(9)
 	assert_int(c.snapshot().holds.size()).is_equal(0)
 	assert_int(_count(b, &"hold_upkeep_paid")).is_equal(0)
@@ -204,7 +213,7 @@ func test_t2_hold_then_anchor_one_friendly_aftertone_and_no_other() -> void:
 	_refused(b, &"anchor", _aftertone(b, b.ally, b.enemy), "not_friendly")
 
 
-func test_t2_anchor_refuses_held_non_aftertones_before_breath_and_ap() -> void:
+func test_t2_anchor_refuses_held_non_aftertones_before_breath_and_charge() -> void:
 	var b := _battle()
 	var c: CombatController = b.controller
 	var field: Dictionary = c.light.create_field(b.caster.combat_id, Vector2i(2, 1), 1, 1).field
@@ -264,16 +273,17 @@ func test_z3_z4_sever_ends_each_held_note_and_anchored_aftertones_without_refund
 				_cast(b, &"anchor", options)
 		_cast(b, &"hold-note", options)
 		var breath_before: int = b.caster.breath
-		var ap_before: int = b.caster.action_points
 		var severed := _cast(b, &"sever", {"hold_of": String(b.caster.combat_id)})
 		assert_bool(bool(severed.severed)).is_true()
 		assert_int(b.caster.breath).is_equal(breath_before - 6)
-		assert_int(b.caster.action_points).is_equal(ap_before - 3)
+		var sever_ct := c.scheduler.quote(b.caster, c.action_by_id(&"sever"))
+		assert_int(sever_ct).is_greater(0)
+		assert_int(int(severed.ct_spent)).is_equal(sever_ct)
+		assert_int(c.scheduler.charge_of(b.caster)).is_equal(KEPT_CHARGE - sever_ct)
 		assert_int(c.snapshot().holds.size()).is_equal(0)
 		assert_bool(c.light.is_empty()).is_true()
 		assert_bool(c.fire.is_empty()).is_true()
 		assert_array(b.enemy.aftertones).is_empty()
-		b.caster.action_points = 8
 		var another := _aftertone(b, b.ally)
 		_cast(b, &"anchor", another)
 		var direct := _cast(b, &"sever", another)
@@ -316,7 +326,7 @@ func test_hold_tracks_aftertone_array_shifts_and_save_round_trip_and_legacy_clea
 
 
 func test_ct_upkeep_costs_thirty_once_while_recharging_for_the_next_action() -> void:
-	var b := _battle(true)
+	var b := _battle()
 	var c: CombatController = b.controller
 	var field: Dictionary = c.light.create_field(b.caster.combat_id, Vector2i(2, 1), 1, 1).field
 	var outcome := _cast(b, &"hold-note", {"field_id": int(field.id)})
@@ -334,6 +344,7 @@ func test_ct_upkeep_costs_thirty_once_while_recharging_for_the_next_action() -> 
 
 func _cast(b: Dictionary, action_id: StringName, selection: Dictionary) -> Dictionary:
 	var c: CombatController = b.controller
+	_keep_the_turn(b)
 	var options := selection.duplicate(true)
 	options.merge(NO_FIZZLE)
 	var before: Dictionary = c.snapshot()
@@ -343,6 +354,7 @@ func _cast(b: Dictionary, action_id: StringName, selection: Dictionary) -> Dicti
 	var outcome: Dictionary = c.submit_action(action_id, null, options)
 	assert_bool(outcome.allowed).override_failure_message(str(outcome)).is_true()
 	assert_bool(bool(outcome.get("fizzled", true))).is_false()
+	assert_object(_last_actor(b)).is_same(b.caster)
 	if preview.has("object") and outcome.has("object"):
 		assert_dict(outcome.object).is_equal(preview.object)
 	return outcome
@@ -350,15 +362,17 @@ func _cast(b: Dictionary, action_id: StringName, selection: Dictionary) -> Dicti
 
 func _refused(b: Dictionary, action_id: StringName, selection: Dictionary, reason: String) -> void:
 	var c: CombatController = b.controller
+	assert_object(c.active_actor()).is_same(b.caster)
 	var breath_before: int = b.caster.breath
-	var ap_before: int = b.caster.action_points
+	var charge_before := c.scheduler.charge_of(b.caster)
 	var preview: Dictionary = c.forecast_action(c.action_by_id(action_id), null, selection)
 	var outcome: Dictionary = c.submit_action(action_id, null, selection)
 	assert_bool(outcome.allowed).is_false()
 	assert_str(String(outcome.blocked_by)).is_equal(reason)
 	assert_str(String(preview.blocked_by)).is_equal(reason)
 	assert_int(b.caster.breath).is_equal(breath_before)
-	assert_int(b.caster.action_points).is_equal(ap_before)
+	assert_int(c.scheduler.charge_of(b.caster)).is_equal(charge_before)
+	assert_object(c.active_actor()).is_same(b.caster)
 
 
 func _aftertone(b: Dictionary, carrier: BattleActor, owner: BattleActor = null) -> Dictionary:
@@ -373,19 +387,66 @@ func _count(b: Dictionary, event_type: StringName) -> int:
 	return (b.events as Array[StringName]).count(event_type)
 
 
+## The caster's charge when each event of `event_type` was emitted.
+func _charge_at(b: Dictionary, event_type: StringName) -> Array[int]:
+	var found: Array[int] = []
+	var types: Array[StringName] = b.events
+	for index: int in types.size():
+		if types[index] == event_type:
+			found.append(int((b.charges as Array[int])[index]))
+	return found
+
+
+## Who acted in the last `action_resolved`.
+func _last_actor(b: Dictionary) -> BattleActor:
+	var c: CombatController = b.controller
+	return c.actor_by_id(StringName(String(b.last_resolved_by[0])))
+
+
+## Banked charge keeps the turn with the caster, as the AP turn once did: under charge time the
+## driver hands the turn on as soon as an action leaves the actor short of READY_AT.
+func _keep_the_turn(b: Dictionary) -> void:
+	var c: CombatController = b.controller
+	assert_object(c.active_actor()).override_failure_message("The caster does not have the turn.").is_same(b.caster)
+	_set_charge(b, b.caster, KEPT_CHARGE)
+
+
+func _set_charge(b: Dictionary, actor: BattleActor, charge: int) -> void:
+	var c: CombatController = b.controller
+	var state := c.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = charge
+	c.scheduler.from_dict(state)
+
+
+## Charge time's round: a checkpoint (Aftertone, light and line countdowns, burn ticks, Wet) fires
+## when the clock crosses a measure, not when a turn ends. This ends turns until exactly one
+## measure has been crossed and the caster's turn has come round again. The clock is wound to the
+## last tick of its measure so the crossing comes before the caster is ready again, and the
+## FR-102a wait cap is cleared: the turns in between are stand-in passes, not what is under test.
 func _end_round(b: Dictionary) -> void:
 	var c: CombatController = b.controller
-	for attempt: int in 4:
-		assert_bool(c.end_turn()).is_true()
-		if c.active_actor() == b.caster:
+	var measures := _count(b, &"measure_started")
+	var state := c.scheduler.to_dict()
+	state["ticks"] = (c.scheduler.measure_index() + 1) * TurnScheduler.TICKS_PER_MEASURE - 1
+	c.scheduler.from_dict(state)
+	for attempt: int in 8:
+		_clear_waits(c)
+		assert_bool(c.end_turn()).override_failure_message(str(c.last_refusal)).is_true()
+		if _count(b, &"measure_started") > measures and c.active_actor() == b.caster:
+			assert_int(_count(b, &"measure_started") - measures).is_equal(1)
 			return
-	assert_bool(false).override_failure_message("Round did not return to the caster.").is_true()
+	assert_bool(false).override_failure_message("No measure ended with the caster's turn back.").is_true()
 
 
-func _battle(ct: bool = false) -> Dictionary:
+func _clear_waits(c: CombatController) -> void:
+	var state := c.scheduler.to_dict()
+	for key: String in (state["consecutive_waits"] as Dictionary).keys():
+		state["consecutive_waits"][key] = 0
+	c.scheduler.from_dict(state)
+
+
+func _battle() -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = ct
-	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -396,9 +457,18 @@ func _battle(ct: bool = false) -> Dictionary:
 	var c := CombatController.new()
 	c.configure(CombatActionCatalog.all(), grid, rules)
 	var events: Array[StringName] = []
-	c.event_emitted.connect(func(event: CombatEvent) -> void: events.append(event.type))
+	var charges: Array[int] = []
+	var last_resolved_by: Array[String] = [""]
+	c.event_emitted.connect(func(event: CombatEvent) -> void:
+		events.append(event.type)
+		charges.append(c.scheduler.charge_of(caster) if c.scheduler != null else 0)
+		if event.type == &"action_resolved":
+			last_resolved_by[0] = String(event.actor_id))
 	c.start([caster, ally], [enemy], &"matrix-step2")
-	return {"controller": c, "caster": caster, "ally": ally, "enemy": enemy, "grid": grid, "events": events}
+	return {
+		"controller": c, "caster": caster, "ally": ally, "enemy": enemy, "grid": grid, "events": events,
+		"charges": charges, "last_resolved_by": last_resolved_by,
+	}
 
 
 func _actor(label: String, attack: int, alacrity: int) -> BattleActor:

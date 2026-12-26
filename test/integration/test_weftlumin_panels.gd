@@ -368,12 +368,10 @@ func test_combat_panel_inspector_shows_every_readout_and_the_full_aim_quote() ->
 	var quote: Dictionary = panel.model.call("aim_forecast")
 	assert_bool(bool(quote.get("allowed", false))).override_failure_message(str(quote)).is_true()
 	var accuracy: Dictionary = quote["resolution"]["accuracy_breakdown"]
-	var use_ct := str(quote.get("scheduler_mode", "ap")) == "ct"
 	var lines := panel.aim_quote.text.split("\n")
 	assert_int(lines.size()).is_equal(4)
 	assert_str(lines[0]).is_equal("%s · COST %d %s · HIT %d%%" % [
-		str(quote["target_name"]), int(quote["ct_cost"] if use_ct else quote["ap_cost"]),
-		"CT" if use_ct else "AP", int(accuracy["effective_hit_chance"]),
+		str(quote["target_name"]), int(quote["ct_cost"]), "CT", int(accuracy["effective_hit_chance"]),
 	])
 	assert_str(lines[1]).is_equal("%d DAMAGE ON HIT" % int(quote["damage_on_hit"]))
 	assert_str(lines[2]).starts_with("Base %d%%" % int(accuracy["base"]))

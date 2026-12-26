@@ -6,8 +6,8 @@ extends RefCounted
 ## option is checked through `CombatController.query_action_for`, the same gates the player's
 ## bar runs, so the AI can only do what a player of that class could.
 ##
-## One call plans one step of a turn: act now, walk (into reach, or toward the nearest foe),
-## or pass. The controller executes it and asks again while the actor still has AP.
+## One call plans one step of a turn: act now, walk toward the nearest foe, or pass. The
+## controller executes it and asks again while the actor's turn lasts.
 ##
 ## Every value below is PROVISIONAL (balance pass pending): expected damage from the forecast
 ## the player sees, plus small fixed weights for effects the forecast does not price.
@@ -61,9 +61,9 @@ static func plan_step(controller: CombatController, actor: BattleActor, used_com
 			best = _better(best, {"kind": "act", "action": action, "target": target, "options": options, "value": value})
 	if not best.is_empty() and float(best["value"]) > PROVISIONAL_GUARD_VALUE:
 		return best
-	var walk := _walk_in(controller, actor, kit, foes)
-	if not walk.is_empty():
-		return walk
+	# Charge time has no walk-and-act planner for kit units yet: they close the distance here
+	# and strike on a later step. Whether they should plan a walk-in like the player's click
+	# (`approach_plan_ct`) is the enemy planner's decision (#605), not this file's.
 	var advance := _advance(controller, actor, foes)
 	if not advance.is_empty():
 		return advance
@@ -211,31 +211,7 @@ static func _cell_patterns(
 	return patterns
 
 
-## Walk into reach for the strongest creature action on the nearest foes: the cheapest legal
-## walk-in order (the same planner the player's click uses).
-static func _walk_in(
-	controller: CombatController, actor: BattleActor, kit: Array[CombatAction], foes: Array[BattleActor]
-) -> Dictionary:
-	var nearest := _by_distance(controller, actor, foes).slice(0, 2)
-	var best := {}
-	# Every try below plans from the same board: price the reachable stands once.
-	controller.begin_reach_memo()
-	for action: CombatAction in kit:
-		if action.kind != CombatAction.Kind.ATTACK or action.targets_cells() or action.requires_ally_target():
-			continue
-		for foe: BattleActor in nearest:
-			var plan := controller.approach_plan(actor, action, foe)
-			if not bool(plan.get("allowed", false)):
-				continue
-			var entry := {"kind": "move", "destination": plan["destination"], "total_ap": int(plan["total_ap"]), "key": "%s|%s" % [foe.combat_id, action.id]}
-			if best.is_empty() or int(entry["total_ap"]) < int(best["total_ap"]) \
-					or (int(entry["total_ap"]) == int(best["total_ap"]) and str(entry["key"]) < str(best["key"])):
-				best = entry
-	controller.end_reach_memo()
-	return best
-
-
-## Close on the nearest foe as far as the AP allows, when no walk-in order is affordable.
+## Close on the nearest foe as far as this turn's charge allows.
 static func _advance(controller: CombatController, actor: BattleActor, foes: Array[BattleActor]) -> Dictionary:
 	var here: Variant = controller.battlefield.cell_of(actor)
 	if not (here is Vector2i):
@@ -289,8 +265,8 @@ static func _by_distance(controller: CombatController, actor: BattleActor, foes:
 	return sorted
 
 
-## Higher value; then cheaper AP; then action id, then target id (deterministic).
-## AP round economy: AP is the shipped scheduler (Gate T-10), so `ap_cost` is the live price.
+## Higher value; then cheaper `ap_cost` (which `CombatRules.charge_cost_for()` turns into the
+## charge price); then action id, then target id (deterministic).
 static func _better(current: Dictionary, entry: Dictionary) -> Dictionary:
 	if current.is_empty():
 		return entry

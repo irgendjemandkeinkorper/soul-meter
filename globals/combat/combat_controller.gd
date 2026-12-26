@@ -1,35 +1,23 @@
 class_name CombatController
 extends RefCounted
 ## Command/event-driven combat session coordinator. It owns runtime turn state,
-## AP, fixed effect pipelines, and positioning queries; presentation consumes
+## fixed effect pipelines, and positioning queries; presentation consumes
 ## CombatEvent snapshots and never needs to know which battlefield backs them.
 ##
 ## FR-102a (amendment §2.1): turn order and timing are NOT decided here. `scheduler`
 ## (a `TurnScheduler`, built by `TurnScheduler.create_default(rules)`) is the single
 ## authority for "who acts next, when, may they, and what does this cost" — this file
-## never names `ApRoundScheduler` or `ChargeTimeScheduler` directly, only the interface.
-## `rules.use_charge_time` (the flag `create_default()` reads) is therefore the entire
-## abort path: flipping it swaps the scheduler implementation without touching a line
-## here. AP compatibility is retained by construction, not by a branch in this file —
-## `ApRoundScheduler` is a faithful port of the old round/phase loop expressed behind
-## the same interface CT uses (amendment §8.1: AP is not removed in the change that
-## makes CT authoritative).
+## never names `ChargeTimeScheduler` directly, only the interface. Charge time is the only
+## scheduler since #604 (ruling 6); the AP round scheduler and its `use_charge_time` flag
+## retired together.
 ##
-## Event vocabulary is versioned per amendment §2.1's mandate ("events will change
-## shape"): `round_started` / `ap_refreshed` / `round_ended` fire only when the active
-## scheduler's `advance()` reports AP round bookkeeping (i.e. only under the AP
-## scheduler) via `_translate_scheduler_extras()`. `measure_started` is the CT-native
-## replacement beat, firing whenever `advance()` reports a crossed 16-tick measure with
-## no round bookkeeping attached. `turn_started` / `turn_ended` / `enemy_turn_started`
-## keep their names — they gain new meaning (charge/ticks data instead of AP-only data)
-## rather than being replaced, since "whose turn is it" stays meaningful under both
-## models.
+## Event vocabulary (amendment §2.1, "events will change shape"): `measure_started` is the
+## cadence beat, fired whenever `advance()` reports a crossed 16-tick measure.
+## `turn_started` / `turn_ended` / `enemy_turn_started` carry charge and tick data.
 ##
-## AP COMPATIBILITY SHIM (Gate T-10, removal ticket #176). The remaining AP-named outcome keys,
-## snapshot fields, translated AP-round events, and zero-cost pass field are wire compatibility
-## for the rollback scheduler and event-driven HUD. They do not decide readiness, order, or CT
-## price; every such decision routes through `scheduler`. Delete these fields together with
-## `ApRoundScheduler` after the Gate T rollback window.
+## AP-named payload keys (`ap_cost`, `ap_remaining`, `ap` / `max_ap` on actor rows) remain for
+## wire compatibility. `ap_cost` still prices actions through `CombatRules.charge_cost_for()`;
+## the per-turn AP pool is always 0 now, which the HUD already reads as "no AP row".
 
 signal event_emitted(event: CombatEvent)
 signal battle_finished(state: ResultState, outcome_id: StringName)
@@ -698,16 +686,15 @@ func release(combat_id: StringName) -> Dictionary:
 	return _allowed({"combat_id": String(combat_id), "from_side": String(side)})
 
 
-## #668: what `action` costs `actor` on this fight's clock, labelled by that clock: "30 CT" under
-## charge time, "2 AP" only under the AP shim (until #604). The number is the scheduler's own
-## quote, so the label and the charge agree.
+## #668: what `action` costs `actor` on this fight's clock, as "30 CT". The number is the
+## scheduler's own quote, so the label and the charge agree.
 func cost_text(actor: BattleActor, action: CombatAction) -> String:
 	if action == null:
 		return ""
 	if scheduler == null:
 		return CombatRules.default_ct_text(action)
 	var amount := scheduler.quote(actor, action)
-	return ("%d AP" if _scheduler_mode() == "ap_round" else "%d CT") % amount
+	return "%d CT" % amount
 
 
 func active_actor() -> BattleActor:
@@ -1059,7 +1046,6 @@ func end_turn() -> bool:
 		return false
 	_begin_work(true)
 	var actor := active_actor()
-	var forfeited_ap := actor.action_points
 	# Yield before publishing the end-of-turn transition. Charge time can refuse a third
 	# consecutive wait, in which case the ready actor must remain in control and act.
 	var yield_result := scheduler.yield_turn(actor)
@@ -1067,18 +1053,7 @@ func end_turn() -> bool:
 		last_refusal = yield_result.duplicate(true)
 		_emit_event(&"action_refused", actor, null, {"action_id": &"", "reason": yield_result})
 		return false
-	var unused_ap_defense := 0
 	_finish_hold_turn(actor)
-	if (
-		rules != null
-		and str(scheduler.to_dict().get("scheduler", "")) == "ap_round"
-		and forfeited_ap >= 1
-	):
-		unused_ap_defense = mini(
-			forfeited_ap * rules.unused_ap_defense_per_ap,
-			rules.unused_ap_defense_cap,
-		)
-		actor.unused_ap_defense_bonus = unused_ap_defense
 	last_refusal.clear()
 	_emit_event(
 		&"turn_ended",
@@ -1087,8 +1062,6 @@ func end_turn() -> bool:
 		{
 			"ap_remaining": actor.action_points,
 			"charge_remaining": scheduler.charge_of(actor),
-			"forfeited_ap": forfeited_ap,
-			"unused_ap_defense_bonus": unused_ap_defense,
 		},
 	)
 	# Forfeits whatever resource remains — a no-op if there is nothing left to give up. This
@@ -1156,7 +1129,6 @@ func snapshot() -> Dictionary:
 		"enemies": _frozen(_actor_snapshots(enemies)),
 		"tiles": _tile_snapshots(),
 		"weather": _weather_snapshot(),
-		"scheduler_mode": _scheduler_mode(),
 		"turn_order": _frozen(_turn_order_snapshot()),
 		"movement": _movement_snapshot(),
 		"deferred": deferred_entries(),
@@ -1168,28 +1140,9 @@ func snapshot() -> Dictionary:
 
 
 ## Additive UI query surface for a selected destination. The result uses the battlefield's
-## refusal taxonomy and includes the exact AP/CT quote submit_action() will commit.
+## refusal taxonomy and includes the exact CT quote submit_action() will commit.
 func move_query(destination: StringName) -> Dictionary:
 	return query_action(action_by_id(ACTION_MOVE), null, {"destination": destination})
-
-
-## The scheduler's `to_dict()["scheduler"]`, the name a save restores it by, read once per
-## scheduler: the full `to_dict()` serializes every combatant's charge, ~0.15 ms an event with
-## 99 hostiles, to answer a name that never changes (#642).
-var _scheduler_mode_of: Array = [0, ""]
-
-
-## True when this fight runs charge time; false only under the AP round shim (#604).
-func uses_charge_time() -> bool:
-	return _scheduler_mode() != "ap_round"
-
-
-func _scheduler_mode() -> String:
-	if scheduler == null:
-		return ""
-	if int(_scheduler_mode_of[0]) != scheduler.get_instance_id():
-		_scheduler_mode_of = [scheduler.get_instance_id(), str(scheduler.to_dict().get("scheduler", ""))]
-	return _scheduler_mode_of[1]
 
 
 func _movement_snapshot() -> Dictionary:
@@ -1220,16 +1173,12 @@ func _snapshot_reach(actor: BattleActor, raw_budget: int) -> Array[Dictionary]:
 
 ## The actor's move budget in path cost units, before injuries.
 func _move_budget(actor: BattleActor) -> int:
-	var action := action_by_id(ACTION_MOVE)
-	var base_move_cost := maxi(1, rules.move_ct_cost if rules != null else 1)
-	var per_cell_ap := maxi(1, action.ap_cost if action != null else 1)
-	# Under charge time the budget is the actor's banked charge (owner ruling 2026-10-10,
-	# #281 G6a); the AP economy keeps its per-cell AP budget. A scheduler that prices moves
-	# by charge exposes `move_ct_budget()`, so the controller never names a concrete scheduler.
-	var raw_budget := int(actor.action_points / per_cell_ap) * base_move_cost
+	# The budget is the actor's banked charge (owner ruling 2026-10-10, #281 G6a). A scheduler
+	# that prices moves by charge exposes `move_ct_budget()`, so the controller never names a
+	# concrete scheduler.
 	if scheduler != null and scheduler.has_method("move_ct_budget"):
-		raw_budget = int(scheduler.call("move_ct_budget", actor))
-	return raw_budget
+		return int(scheduler.call("move_ct_budget", actor))
+	return 0
 
 
 ## `begin_reach_memo()`'s stands: `{actor_id, budget, rows}`, or empty.
@@ -1417,113 +1366,14 @@ const _APPROACHABLE_REFUSALS: Array[StringName] = [
 
 
 ## Combat polish 2026-11-02 (owner: "click on a target outside melee range and have the unit
-## walk up adjacent and attack"). When `action` on `target` is refused only for where `actor`
-## stands, this finds the cheapest reachable cell from which every gate `query_action_for`
-## runs passes, and prices walk and action as one order (AP round economy: under charge time
-## a walk spends the banked charge an action needs, so the planner stays out of it).
-##
-## Returns {} when no walk is needed, or none can help and the refusal is not about distance
-## (the action's own reason stands). Otherwise `{allowed: true, destination, cell,
-## path_cells, move_ap, action_ap, total_ap, remaining_ap}`; or, ruled "preview, then
-## refuse", blocked_by `approach_ap` with the totals when the walk is affordable but walk +
-## action is not, and `approach_out_of_reach` when a distance refusal has no affordable cure.
-func approach_plan(
-	actor: BattleActor, action: CombatAction, target: BattleActor, options: Dictionary = {}
-) -> Dictionary:
-	if actor == null or action == null or target == null or battlefield == null:
-		return {}
-	if rules != null and rules.use_charge_time:
-		return {}
-	if not bool(battlefield.capabilities().get("cells", false)):
-		return {}
-	if action.kind == CombatAction.Kind.MOVE or action.targets_cells() or target == actor:
-		return {}
-	var direct := query_action_for(actor, action, target, options)
-	if bool(direct.get("allowed", false)):
-		return {}
-	if not _APPROACHABLE_REFUSALS.has(StringName(str(direct.get("blocked_by", "")))):
-		return {}
-	var action_ap := CalledShot.priced_action(
-		action, StringName(str(options.get("aim_location", "")))
-	).ap_cost
-	var best := {}
-	var short := {}
-	# Try the stands in `_cheaper_approach()`'s order: the first that allows the action is the
-	# cheapest approach, affordable or not, so the probing stops there. On hexes a turn's reach
-	# holds about three times as many stands as on cells (owner item 34).
-	var rows := _reachable_for(actor, _move_budget(actor))
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if int(a.get("ap_cost", 0)) != int(b.get("ap_cost", 0)):
-			return int(a.get("ap_cost", 0)) < int(b.get("ap_cost", 0))
-		var a_len := (a.get("path_cells", []) as Array).size()
-		var b_len := (b.get("path_cells", []) as Array).size()
-		if a_len != b_len:
-			return a_len < b_len
-		return String(a["destination"]) < String(b["destination"])
-	)
-	for row: Dictionary in rows:
-		var described: Dictionary = battlefield.describe_position(StringName(row["destination"]))
-		if not described.has("cell"):
-			continue
-		var cell: Vector2i = described["cell"]
-		battlefield.probe_cell(actor, cell)
-		var gate := query_action_for(actor, action, target, options)
-		battlefield.clear_probe(actor)
-		if not bool(gate.get("allowed", false)):
-			continue
-		var move_ap := int(row.get("ap_cost", 0))
-		var entry := {
-			"destination": row["destination"], "cell": {"x": cell.x, "y": cell.y},
-			"path_cells": row.get("path_cells", []), "move_ap": move_ap,
-			"action_ap": action_ap, "total_ap": move_ap + action_ap,
-		}
-		if move_ap + action_ap <= actor.action_points:
-			best = entry
-		else:
-			short = entry
-		break
-	if not best.is_empty():
-		best["remaining_ap"] = actor.action_points - int(best["total_ap"])
-		best["needs_move"] = true
-		return _allowed(best)
-	if not short.is_empty():
-		# The refusal carries the order it priced (path, totals) so the hover can draw it.
-		var refusal := _blocked(
-			&"approach_ap",
-			"Move %d + %s %d = %d AP; %d AP left." % [
-				int(short["move_ap"]), action.display_name, action_ap, int(short["total_ap"]), actor.action_points,
-			],
-			{"type": &"ap", "required": int(short["total_ap"]), "available": actor.action_points},
-		)
-		refusal.merge(short)
-		return refusal
-	# Nothing reachable helps. Distance refusals say so ("out of reach this turn"); sight,
-	# height and facing keep their own reason, which says more than "out of reach".
-	if StringName(str(direct.get("blocked_by", ""))) in [&"position", &"blocked_by_range"]:
-		return _blocked(
-			&"approach_out_of_reach", "%s is out of reach this turn." % target.display_name, {"type": &"reach"},
-		)
-	return {}
-
-
-## Lower total AP, then the shorter path, then the lexically first destination (deterministic).
-static func _cheaper_approach(current: Dictionary, entry: Dictionary) -> Dictionary:
-	if current.is_empty():
-		return entry
-	if int(entry["total_ap"]) != int(current["total_ap"]):
-		return entry if int(entry["total_ap"]) < int(current["total_ap"]) else current
-	var entry_len := (entry["path_cells"] as Array).size()
-	var current_len := (current["path_cells"] as Array).size()
-	if entry_len != current_len:
-		return entry if entry_len < current_len else current
-	return entry if String(entry["destination"]) < String(current["destination"]) else current
-
-
-## Owner item 59 (a), 2026-12-11: the walk-in order under charge time. One order when the
+## walk up adjacent and attack"), under charge time by owner item 59 (a), 2026-12-11. When
+## `action` on `target` is refused only for where `actor` stands, this finds the cheapest
+## reachable cell from which every gate `query_action_for` runs passes. One order when the
 ## banked charge covers walk plus action; otherwise a refusal naming both prices. Only the
-## player's side asks (`approach_query`); the planner keeps `approach_plan`'s stance.
-## Returns {} like `approach_plan`, or `{allowed: true, destination, cell, path_cells, move_ct,
-## action_ct, total_ct, remaining_ct, charge}`; or blocked_by `approach_ct` with those prices.
+## player's side asks (`approach_query`); enemy and kit planners do not use it yet (#605).
+## Returns {} when no walk is needed or none can help, or `{allowed: true, destination, cell,
+## path_cells, move_ct, action_ct, total_ct, remaining_ct, charge}`; or blocked_by
+## `approach_ct` with those prices.
 func approach_plan_ct(
 	actor: BattleActor, action: CombatAction, target: BattleActor, options: Dictionary = {}
 ) -> Dictionary:
@@ -1589,17 +1439,13 @@ func approach_plan_ct(
 	return {}
 
 
-## The player's side of approach_plan: the active party member, on its turn, with the forecast
+## The player's side of `approach_plan_ct`: the active party member, on its turn, with the forecast
 ## it would see from the destination (`forecast` and `context`, for the hover quote).
 func approach_query(action: CombatAction, target: BattleActor, options: Dictionary = {}) -> Dictionary:
 	var actor := active_actor()
 	if state != State.ALLY_TURN or actor == null:
 		return {}
-	var plan := (
-		approach_plan_ct(actor, action, target, options)
-		if rules != null and rules.use_charge_time
-		else approach_plan(actor, action, target, options)
-	)
+	var plan := approach_plan_ct(actor, action, target, options)
 	if not bool(plan.get("allowed", false)):
 		return plan
 	var cell := Vector2i(int(plan["cell"]["x"]), int(plan["cell"]["y"]))
@@ -2072,60 +1918,26 @@ func _turn_budget_spent(taken: int, resuming: bool) -> bool:
 	return float(projected) >= enemy_turn_budget_ms * 1000.0
 
 
-## Translates the scheduler's optional round bookkeeping (`round_started` / `refreshed` /
-## `round_ended`, set only by the AP scheduler) into the legacy events, and fires the CT-
-## native `measure_started` beat when the scheduler crossed a measure with no round
-## bookkeeping attached (i.e. the CT scheduler is live). This is the one place the two
-## event vocabularies fork, and it forks on DATA the scheduler returned, never on
-## `rules.use_charge_time` — CombatController does not know which scheduler is active.
+## Applies what one `advance()` reported: the weather ticks it covered, the round number the
+## measure index implies, and, when a measure was crossed, the `measure_started` beat with its
+## checkpoints. Aftertones tick exactly once per measure boundary.
 func _translate_scheduler_extras(result: Dictionary) -> void:
 	_check_holds()
-	# A single advance() call can carry BOTH keys at once — the AP scheduler closes the old
-	# round and opens the new one in one step when the last actor's turn passes. `round_ended`
-	# must be emitted (and the balance lock checked against the round that JUST ended, not the
-	# one about to open) first, matching the original `_resolve_enemy_turn()` order — end the
-	# round, release the lock if it was due, THEN `_begin_round()` opens the next one — or the
-	# lock would release one round early and presentation would see "round 2 started" before
-	# "round 1 ended".
 	# #209: weather shares the scheduler's clock — one Weather.tick() per CT tick the
 	# scheduler just advanced, so the 16-tick measure cadences can never drift apart.
 	_advance_weather(int(result.get("ticks_elapsed", 0)))
-	if bool(result.get("round_ended", false)):
-		var ended_round := int(result.get("ended_round", round_number))
-		_emit_event(&"round_ended", null, null, {"round": ended_round})
-		_release_balance_lock_if_due(ended_round)
-		_tick_actor_aftertones()
-		_fire_checkpoint(round_number)
-		_material_checkpoint(round_number)
-		_light_checkpoint(round_number)
 	round_number = scheduler.measure_index() + 1
 	_expire_temporary_effects()
-	if bool(result.get("round_started", false)):
-		_emit_event(&"round_started", null, null, {"round": int(result.get("round", round_number))})
-		for row: Variant in result.get("refreshed", []):
-			if row is Dictionary:
-				var refreshed_actor := row.get("actor") as BattleActor
-				if refreshed_actor != null:
-					refreshed_actor.unused_ap_defense_bonus = 0
-				_emit_event(
-					&"ap_refreshed",
-					row.get("actor"),
-					null,
-					{"current_ap": row.get("current_ap", 0), "maximum_ap": row.get("maximum_ap", 0)},
-				)
-	if not result.has("round_started") and not result.has("round_ended"):
-		# AP emits round_ended; CT emits measures_crossed. These branches are exclusive because
-		# each scheduler owns one cadence, so Aftertones tick exactly once per cadence boundary.
-		var crossed := int(result.get("measures_crossed", 0))
-		if crossed > 0:
-			_emit_event(&"measure_started", null, null, {"measure": scheduler.measure_index()})
-			_tick_actor_aftertones()
-			_release_balance_lock_if_due(round_number)
-			# Hazard events during the measure that just closed were tracked under the previous
-			# round number; the checkpoint settles against that same number.
-			_fire_checkpoint(round_number - 1)
-			_material_checkpoint(round_number - 1)
-			_light_checkpoint(round_number - 1)
+	var crossed := int(result.get("measures_crossed", 0))
+	if crossed > 0:
+		_emit_event(&"measure_started", null, null, {"measure": scheduler.measure_index()})
+		_tick_actor_aftertones()
+		_release_balance_lock_if_due(round_number)
+		# Hazard events during the measure that just closed were tracked under the previous
+		# round number; the checkpoint settles against that same number.
+		_fire_checkpoint(round_number - 1)
+		_material_checkpoint(round_number - 1)
+		_light_checkpoint(round_number - 1)
 
 
 ## Resolves exactly one enemy's turn. The scheduler — not a `for foe in enemies` loop — decides
@@ -2142,6 +1954,9 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 	_locked_intents.erase(actor.combat_id)
 	var target := actor_by_id(StringName(str(plan.get("target_id", ""))))
 	if target == null:
+		# No plan (no living ally, or this fight has no enemy strike). Under charge time a turn
+		# that commits nothing leaves the enemy ready, and the driver would seat it forever.
+		_force_pass(actor)
 		return
 	var targeting := battlefield.target_query(actor, target, enemy_action.target_profile)
 	var has_cells := bool(battlefield.capabilities().get("cells", false))
@@ -2545,12 +2360,10 @@ func choose_enemy_aim(actor: BattleActor, target: BattleActor, action: CombatAct
 	return best
 
 
-## Cost-only affordability for a candidate, independent of whose turn it is: the AP
-## scheduler quotes the priced action against the actor's points; CT legality of the
-## surcharge was already settled by `_query_aim` against the action cost limit.
-func _enemy_can_pay(actor: BattleActor, priced: CombatAction) -> bool:
-	if scheduler != null and not uses_charge_time() and scheduler.has_method("quote"):
-		return int(scheduler.call("quote", actor, priced)) <= actor.action_points
+## Cost-only affordability for a candidate, independent of whose turn it is. Under charge time
+## the surcharge's legality was already settled by `_query_aim` against the action cost limit,
+## so every candidate that reaches here can be paid.
+func _enemy_can_pay(_actor: BattleActor, _priced: CombatAction) -> bool:
 	return true
 
 
@@ -2759,7 +2572,7 @@ func _pass_action() -> CombatAction:
 ## move path is priced per cell and is capped at the actor's banked charge (owner ruling
 ## 2026-10-10, #281 G6a). This is
 ## checked via `has_method()` rather than a concrete-type check so this file still never
-## names `ApRoundScheduler` or `ChargeTimeScheduler`.
+## names `ChargeTimeScheduler`.
 func _can_afford(actor: BattleActor, action: CombatAction) -> Dictionary:
 	if scheduler.has_method("can_afford"):
 		return scheduler.call("can_afford", actor, action)
@@ -4640,9 +4453,8 @@ func _apply_speech_composition(
 				continue
 			enemies.erase(target)
 			allies.append(target)
-			# Neither scheduler indexes participants by side internally — ApRoundScheduler
-			# reads `actor.side` live on every call, and ChargeTimeScheduler never looks at
-			# side at all — so flipping the field is enough. Deliberately NOT calling
+			# The scheduler never indexes participants by side (ChargeTimeScheduler never looks
+			# at side at all), so flipping the field is enough. Deliberately NOT calling
 			# remove_participant()/setup() here: that would wipe every combatant's banked
 			# charge/seat, which is exactly the "a split must not reorder survivors"
 			# guarantee the scheduler's own tests require (see test_turn_scheduler.gd).
@@ -4879,7 +4691,6 @@ func _actor_snapshots(group: Array[BattleActor]) -> Array[Dictionary]:
 			"position": battlefield.position_of(actor) if battlefield != null else &"",
 			"side": battlefield.side_of(actor) if battlefield != null else actor.side,
 			"guarding": actor.guarding,
-			"unused_ap_defense_bonus": actor.unused_ap_defense_bonus,
 			"archetype_id": actor.archetype_id,
 			"balance_band_id": actor.balance_band_id,
 			"balance_effects": _row_part(parts, &"balance_effects", actor.balance_effects, true),

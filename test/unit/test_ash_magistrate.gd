@@ -87,6 +87,7 @@ func test_burning_ticks_three_hp_at_the_next_two_checkpoints_then_ends() -> void
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
 	enemy.attack = 0
+	_keep_the_turn(controller, battle["ally"])
 	controller.submit_action(&"kindle", enemy, NO_FIZZLE)
 	var after_strike := enemy.hp
 	_end_round(battle)
@@ -115,6 +116,7 @@ func test_firebreak_needs_a_cardinal_line_within_range_and_burns_its_occupant() 
 	assert_bool(bool(forecast["cell_working"])).is_true()
 	assert_int((forecast["cells"] as Array).size()).is_equal(3)
 	var hp_before := enemy.hp
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"firebreak", null, _with_cells([[3, 0], [3, 1], [3, 2]]))
 	assert_bool(outcome["allowed"]).is_true()
 	assert_bool(controller.fire.is_burning_cell(Vector2i(3, 2))).is_true()
@@ -133,6 +135,7 @@ func test_hazard_fires_once_per_creature_per_round() -> void:
 	var battle := _battle({"ally": Vector2i(0, 1), "enemy": Vector2i(3, 1)})
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
+	_keep_the_turn(controller, battle["ally"])
 	controller.submit_action(&"firebreak", null, _with_cells([[3, 0], [3, 1], [3, 2]]))
 	var after_first := enemy.hp
 	# A second hazard inside the same round is refused; the checkpoint then ticks Burning only.
@@ -145,9 +148,11 @@ func test_douse_clears_burning_and_soaked_refuses_a_new_kindle() -> void:
 	var battle := _battle({"ally": Vector2i(0, 1), "enemy": Vector2i(3, 1)})
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
+	_keep_the_turn(controller, battle["ally"])
 	controller.submit_action(&"kindle", enemy, NO_FIZZLE)
 	assert_bool(FireField.is_burning(enemy)).is_true()
 	var hp_before := enemy.hp
+	_keep_the_turn(controller, battle["ally"])
 	var douse := controller.submit_action(&"douse", enemy, NO_FIZZLE)
 	assert_bool(douse["allowed"]).is_true()
 	assert_int(enemy.hp).is_equal(hp_before)
@@ -207,6 +212,7 @@ func test_hook_and_draw_refuses_a_burning_destination_but_herd_allows_it() -> vo
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
 	enemy.attack = 0
+	_keep_the_turn(controller, battle["ally"])
 	controller.submit_action(&"firebreak", null, _with_cells([[1, 0], [1, 1], [1, 2]]))
 	var hook := controller.query_action(controller.action_by_id(&"hook-and-draw"), enemy)
 	assert_str(String(hook["blocked_by"])).is_equal("pull_destination")
@@ -242,6 +248,7 @@ func test_sentence_of_ash_files_a_ledger_entry_and_ignites_two_rounds_later() ->
 	enemy.attack = 0
 	var cells := _with_cells([[3, 0], [3, 1], [3, 2]])
 	cells.merge(NO_FIZZLE)
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"sentence-of-ash", null, cells)
 	assert_bool(outcome["allowed"]).is_true()
 	assert_bool(bool(outcome["filed"])).is_true()
@@ -296,6 +303,7 @@ func test_crown_of_embers_releases_at_the_casters_next_turn_and_spends_the_refra
 	enemy.attack = 0
 	var cells := _with_cells([[3, 0], [3, 1], [3, 2]])
 	cells.merge(NO_FIZZLE)
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"crown-of-embers", null, cells)
 	assert_bool(outcome["allowed"]).is_true()
 	assert_bool(bool(outcome["queued"])).is_true()
@@ -316,6 +324,7 @@ func test_crown_of_embers_breaks_when_the_caster_moves() -> void:
 	enemy.attack = 0
 	var cells := _with_cells([[3, 0], [3, 1], [3, 2]])
 	cells.merge(NO_FIZZLE)
+	_keep_the_turn(controller, battle["ally"])
 	controller.submit_action(&"crown-of-embers", null, cells)
 	battle["grid"].displace(battle["ally"], Vector2i(2, 0))
 	var hp_before := enemy.hp
@@ -335,6 +344,7 @@ func test_verdict_by_fire_needs_the_triad_gate_and_fires_at_the_ledger_beat_unte
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
 	enemy.attack = 0
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"verdict-by-fire", null, cells)
 	assert_bool(outcome["allowed"]).is_true()
 	assert_bool(bool(outcome["filed"])).is_true()
@@ -357,8 +367,20 @@ func test_a_checkpoint_kill_of_the_next_actor_does_not_lose_the_battle() -> void
 	enemy.hp = 2
 	enemy.attack = 0
 	FireField.apply_burning(enemy, battle["ally"].combat_id)
-	# The enemy is alive through its own turn; the round-end burn tick kills it.
-	controller.end_turn()
+	# The enemy is alive through its own turn; the next checkpoint's burn tick kills it. Under
+	# charge time (#604) the party waits until the clock reaches that checkpoint.
+	var events: Array[StringName] = battle["events"]
+	var start := events.count(&"measure_started")
+	var guard := 0
+	while (
+		controller.state != CombatController.State.FINISHED
+		and events.count(&"measure_started") == start
+		and guard < 10
+	):
+		guard += 1
+		_clear_waits(controller)
+		assert_bool(controller.end_turn()).is_true()
+	assert_int(_count(battle, &"burn_tick")).is_equal(1)
 	assert_bool(enemy.is_alive()).is_false()
 	assert_int(controller.state).is_equal(CombatController.State.FINISHED)
 
@@ -367,6 +389,7 @@ func test_fire_and_impositions_round_trip_through_class_resource_save_data() -> 
 	var battle := _battle({"ally": Vector2i(0, 1), "enemy": Vector2i(3, 1)}, "Pazzah", 0)
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
+	_keep_the_turn(controller, battle["ally"])
 	controller.submit_action(&"firebreak", null, _with_cells([[3, 0], [3, 1], [3, 2]]))
 	var data := controller.class_resources_to_dict()
 	assert_bool(data.has(CombatController.FIRE_SAVE_KEY)).is_true()
@@ -386,9 +409,6 @@ func test_fire_and_impositions_round_trip_through_class_resource_save_data() -> 
 
 func _battle(cells: Dictionary, patron: String = "Pazzah", harmony: int = 0) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
-	# Eight AP a turn so a card and a follow-up fit in one party turn.
-	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -406,15 +426,46 @@ func _battle(cells: Dictionary, patron: String = "Pazzah", harmony: int = 0) -> 
 	var events: Array[StringName] = []
 	controller.event_emitted.connect(func(event: CombatEvent) -> void: events.append(event.type))
 	controller.start([ally], [enemy], &"ash-magistrate-test")
+	# Both charge at the same speed; the Magistrate holds the lower seat, so the opening tie is its.
+	assert_object(controller.active_actor()).is_same(ally)
 	return {"controller": controller, "ally": ally, "enemy": enemy, "grid": grid, "events": events}
 
 
-## Ends the party turn; the AP scheduler then runs the enemy and closes the round, which is
-## one fire checkpoint. Returns once the party is back in control.
+## Under charge time (#604) a fire checkpoint is a measure boundary. The Magistrate waits until
+## the clock crosses exactly one boundary (the enemy acts whenever its charge comes due), then
+## until the party is back in control.
 func _end_round(battle: Dictionary) -> void:
 	var controller: CombatController = battle["controller"]
-	assert_bool(controller.end_turn()).is_true()
-	assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	var events: Array[StringName] = battle["events"]
+	var start := events.count(&"measure_started")
+	var guard := 0
+	while guard < 40:
+		guard += 1
+		var crossed := events.count(&"measure_started") - start
+		assert_int(crossed).override_failure_message("Waited past a second checkpoint.").is_less_equal(1)
+		if crossed == 1 and controller.state == CombatController.State.ALLY_TURN:
+			return
+		_clear_waits(controller)
+		assert_bool(controller.end_turn()).is_true()
+	assert_bool(false).override_failure_message("The checkpoint did not return to the party.").is_true()
+
+
+## The wait cap stops a combatant waiting three times running. The helper passes whole rounds
+## as the AP round did, not a player stalling, so the count starts fresh before each wait.
+func _clear_waits(controller: CombatController) -> void:
+	var state := controller.scheduler.to_dict()
+	for key: String in (state["consecutive_waits"] as Dictionary).keys():
+		state["consecutive_waits"][key] = 0
+	controller.scheduler.from_dict(state)
+
+
+## Under charge time (#604) the driver plays the enemy's turn as soon as the Magistrate's action
+## resolves, and the clock can cross a checkpoint on the way. Banked charge keeps the turn with
+## the Magistrate, as the AP round once did, so a test reads the board before any checkpoint.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _saw(battle: Dictionary, type: StringName) -> bool:

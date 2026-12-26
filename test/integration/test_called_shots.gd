@@ -4,66 +4,52 @@ const Lab := preload("res://weftlumin/panels/models/combat_lab.gd")
 
 
 func test_each_visible_location_quotes_and_spends_both_authored_costs() -> void:
-	for use_ct: bool in [false, true]:
-		for location: String in ["torso", "arm", "throat"]:
-			var controller := _controller(use_ct)
-			var actor := controller.active_actor()
-			var target := controller.enemies[0]
-			var action := controller.action_by_id(&"aim-test")
-			var options := {"aim_location": location}
-			var ordinary := controller.forecast_action(action, target)
-			var forecast := controller.forecast_action(action, target, options)
-			var profile: Dictionary = action.aim_profiles[location]
-			assert_bool(forecast["allowed"]).override_failure_message(str(forecast)).is_true()
-			assert_int(forecast["ap_cost"]).is_equal(2)
-			assert_int(forecast["ct_cost"]).is_equal(30 + int(profile["ct_surcharge"]))
-			assert_int(forecast["resolution"]["hit_chance"]).is_equal(
-				int(ordinary["resolution"]["hit_chance"]) - int(profile["accuracy_penalty"])
-			)
-			var before_sequence := controller._sequence
-			var before_scheduler := controller.scheduler.to_dict().duplicate(true)
-			for _repeat: int in 3:
-				assert_dict(controller.forecast_action(action, target, options)).is_equal(forecast)
-			assert_int(controller._sequence).is_equal(before_sequence)
-			assert_dict(controller.scheduler.to_dict()).is_equal(before_scheduler)
-			var ap_before := actor.action_points
-			var hp_before := target.hp
-			var result := controller.submit_action(action.id, target, options)
-			assert_bool(result["allowed"]).is_true()
-			assert_dict(result["resolution"]).is_equal(forecast["resolution"])
-			assert_str(result["aim_location"]).is_equal(location)
-			assert_int(hp_before - target.hp).is_equal(forecast["damage"])
-			assert_int(result["ap_cost"]).is_equal(2)
-			if use_ct:
-				assert_int(result["ct_spent"]).is_equal(forecast["ct_cost"])
-			else:
-				assert_int(result["ap_remaining"]).is_equal(ap_before - 2)
-			assert_int(action.ap_cost).is_equal(1)
-			assert_int(action.ct_cost).is_equal(30)
-			assert_array(target.discovered_weakness_ids).is_empty()
-			assert_dict(target.defining_effects).is_empty()
+	for location: String in ["torso", "arm", "throat"]:
+		var controller := _controller()
+		var target := controller.enemies[0]
+		var action := controller.action_by_id(&"aim-test")
+		var options := {"aim_location": location}
+		var ordinary := controller.forecast_action(action, target)
+		var forecast := controller.forecast_action(action, target, options)
+		var profile: Dictionary = action.aim_profiles[location]
+		assert_bool(forecast["allowed"]).override_failure_message(str(forecast)).is_true()
+		assert_int(forecast["ap_cost"]).is_equal(2)
+		assert_int(forecast["ct_cost"]).is_equal(30 + int(profile["ct_surcharge"]))
+		assert_int(forecast["resolution"]["hit_chance"]).is_equal(
+			int(ordinary["resolution"]["hit_chance"]) - int(profile["accuracy_penalty"])
+		)
+		var before_sequence := controller._sequence
+		var before_scheduler := controller.scheduler.to_dict().duplicate(true)
+		for _repeat: int in 3:
+			assert_dict(controller.forecast_action(action, target, options)).is_equal(forecast)
+		assert_int(controller._sequence).is_equal(before_sequence)
+		assert_dict(controller.scheduler.to_dict()).is_equal(before_scheduler)
+		var hp_before := target.hp
+		var result := controller.submit_action(action.id, target, options)
+		assert_bool(result["allowed"]).is_true()
+		assert_dict(result["resolution"]).is_equal(forecast["resolution"])
+		assert_str(result["aim_location"]).is_equal(location)
+		assert_int(hp_before - target.hp).is_equal(forecast["damage"])
+		assert_int(result["ap_cost"]).is_equal(2)
+		assert_int(result["ct_spent"]).is_equal(forecast["ct_cost"])
+		assert_int(action.ap_cost).is_equal(1)
+		assert_int(action.ct_cost).is_equal(30)
+		assert_array(target.discovered_weakness_ids).is_empty()
+		assert_dict(target.defining_effects).is_empty()
 
 
 func test_missing_and_covered_locations_refuse_without_spending() -> void:
-	for use_ct: bool in [false, true]:
-		var controller := _controller(use_ct)
-		var target := controller.enemies[0]
-		target.anatomy.erase("throat")
-		target.anatomy["arm"]["exposed"] = false
-		_assert_refused(controller, "throat", "aim_location")
-		_assert_refused(controller, "arm", "aim_exposure")
-		_assert_refused(controller, "invented", "aim_action")
-
-
-func test_insufficient_ap_includes_the_aim_surcharge() -> void:
-	var controller := _controller(false)
-	controller.active_actor().action_points = 1
-	assert_bool(controller.forecast_action(controller.action_by_id(&"aim-test"), controller.enemies[0])["allowed"]).is_true()
-	_assert_refused(controller, "arm", "action_points")
+	var controller := _controller()
+	var target := controller.enemies[0]
+	target.anatomy.erase("throat")
+	target.anatomy["arm"]["exposed"] = false
+	_assert_refused(controller, "throat", "aim_location")
+	_assert_refused(controller, "arm", "aim_exposure")
+	_assert_refused(controller, "invented", "aim_action")
 
 
 func test_ct_actor_must_be_ready_even_for_a_supported_aim() -> void:
-	var controller := _controller(true)
+	var controller := _controller()
 	# Nobody is charged, so no combatant is active. The controller gates on the active
 	# actor before any aim query, so a supported aim still refuses with the turn reason
 	# and neither the schedule nor the target changes.
@@ -74,97 +60,94 @@ func test_ct_actor_must_be_ready_even_for_a_supported_aim() -> void:
 
 
 func test_los_blocker_cannot_be_bypassed_by_minimum_hit_chance() -> void:
-	var controller := _controller(false)
+	var controller := _controller()
 	(controller.battlefield as GridBattlefieldModel).set_elevation(Vector2i(1, 0), 10)
 	_assert_refused(controller, "throat", "blocked_by_elevation")
 
 
 func test_solid_obstacle_blocks_aimed_and_ordinary_shots_before_any_chance() -> void:
-	for use_ct: bool in [false, true]:
-		var controller := _controller(use_ct)
-		var grid := controller.battlefield as GridBattlefieldModel
-		var between: Vector2i = (grid.cell_of(controller.enemies[0]) as Vector2i) - Vector2i(1, 0)
-		grid.set_obstacle(between, true)
-		_assert_refused(controller, "throat", "blocked_by_obstacle")
-		var ordinary := controller.forecast_action(controller.action_by_id(&"aim-test"), controller.enemies[0])
-		assert_bool(ordinary["allowed"]).is_false()
-		assert_str(str(ordinary["blocked_by"])).is_equal("blocked_by_obstacle")
+	var controller := _controller()
+	var grid := controller.battlefield as GridBattlefieldModel
+	var between: Vector2i = (grid.cell_of(controller.enemies[0]) as Vector2i) - Vector2i(1, 0)
+	grid.set_obstacle(between, true)
+	_assert_refused(controller, "throat", "blocked_by_obstacle")
+	var ordinary := controller.forecast_action(controller.action_by_id(&"aim-test"), controller.enemies[0])
+	assert_bool(ordinary["allowed"]).is_false()
+	assert_str(str(ordinary["blocked_by"])).is_equal("blocked_by_obstacle")
 
 
 func test_low_cover_hides_only_cover_hidden_locations_and_high_ground_sees_over_it() -> void:
-	for use_ct: bool in [false, true]:
-		var controller := _controller(use_ct)
-		var grid := controller.battlefield as GridBattlefieldModel
-		var target := controller.enemies[0]
-		var ally := controller.active_actor()
-		target.anatomy["torso"]["hidden_by_cover"] = true
-		var enemy_cell: Vector2i = grid.cell_of(target)
-		var ally_cell: Vector2i = grid.cell_of(ally)
-		var toward_ally: Vector2i = enemy_cell + (ally_cell - enemy_cell).sign()
-		grid.set_cover(toward_ally, true)
+	var controller := _controller()
+	var grid := controller.battlefield as GridBattlefieldModel
+	var target := controller.enemies[0]
+	var ally := controller.active_actor()
+	target.anatomy["torso"]["hidden_by_cover"] = true
+	var enemy_cell: Vector2i = grid.cell_of(target)
+	var ally_cell: Vector2i = grid.cell_of(ally)
+	var toward_ally: Vector2i = enemy_cell + (ally_cell - enemy_cell).sign()
+	grid.set_cover(toward_ally, true)
 
-		_assert_refused(controller, "torso", "aim_cover")
-		var action := controller.action_by_id(&"aim-test")
-		var throat := controller.forecast_action(action, target, {"aim_location": "throat"})
-		assert_bool(throat["allowed"]).override_failure_message(str(throat)).is_true()
-		# The ordinary attack keeps its legacy cover mitigation; exposure never adds a second
-		# generic cover charge on top of it.
-		var ordinary := controller.forecast_action(action, target)
-		assert_bool(ordinary["allowed"]).is_true()
-		assert_int(int(ordinary["positioning"]["cover_bonus"])).is_equal(controller.rules.cover_defense_bonus)
-		assert_int(int(throat["positioning"]["cover_bonus"])).is_equal(controller.rules.cover_defense_bonus)
-		var aim_terms: Array = []
-		for modifier: Dictionary in throat["resolution"]["accuracy_breakdown"]["modifiers"]:
-			aim_terms.append(str(modifier["id"]))
-		assert_array(aim_terms).not_contains(["cover"])
+	_assert_refused(controller, "torso", "aim_cover")
+	var action := controller.action_by_id(&"aim-test")
+	var throat := controller.forecast_action(action, target, {"aim_location": "throat"})
+	assert_bool(throat["allowed"]).override_failure_message(str(throat)).is_true()
+	# The ordinary attack keeps its legacy cover mitigation; exposure never adds a second
+	# generic cover charge on top of it.
+	var ordinary := controller.forecast_action(action, target)
+	assert_bool(ordinary["allowed"]).is_true()
+	assert_int(int(ordinary["positioning"]["cover_bonus"])).is_equal(controller.rules.cover_defense_bonus)
+	assert_int(int(throat["positioning"]["cover_bonus"])).is_equal(controller.rules.cover_defense_bonus)
+	var aim_terms: Array = []
+	for modifier: Dictionary in throat["resolution"]["accuracy_breakdown"]["modifiers"]:
+		aim_terms.append(str(modifier["id"]))
+	assert_array(aim_terms).not_contains(["cover"])
 
-		grid.set_elevation(ally_cell, 3)
-		var over := controller.forecast_action(action, target, {"aim_location": "torso"})
-		assert_bool(over["allowed"]).override_failure_message(str(over)).is_true()
-		grid.set_elevation(ally_cell, 0)
+	grid.set_elevation(ally_cell, 3)
+	var over := controller.forecast_action(action, target, {"aim_location": "torso"})
+	assert_bool(over["allowed"]).override_failure_message(str(over)).is_true()
+	grid.set_elevation(ally_cell, 0)
 
-		grid.set_cover(toward_ally, false)
-		grid.set_cover(enemy_cell - (ally_cell - enemy_cell).sign(), true)  # cover behind the target
-		var behind := controller.forecast_action(action, target, {"aim_location": "torso"})
-		assert_bool(behind["allowed"]).override_failure_message(str(behind)).is_true()
+	grid.set_cover(toward_ally, false)
+	grid.set_cover(enemy_cell - (ally_cell - enemy_cell).sign(), true)  # cover behind the target
+	var behind := controller.forecast_action(action, target, {"aim_location": "torso"})
+	assert_bool(behind["allowed"]).override_failure_message(str(behind)).is_true()
 
 
 func test_dim_visibility_lowers_a_ranged_shot_at_forecast_and_commit_but_not_a_spell() -> void:
-	for use_ct: bool in [false, true]:
-		var controller := _controller(use_ct)
-		var grid := controller.battlefield as GridBattlefieldModel
-		var target := controller.enemies[0]
-		var action := controller.action_by_id(&"aim-test")
-		var clear := controller.forecast_action(action, target, {"aim_location": "arm"})
-		assert_bool(controller.configure_visibility(grid.cell_of(target), &"dim")["allowed"]).is_true()
-		var dim := controller.forecast_action(action, target, {"aim_location": "arm"})
-		var clear_chance := int(clear["resolution"]["accuracy_breakdown"]["hit_chance"])
-		var dim_chance := int(dim["resolution"]["accuracy_breakdown"]["hit_chance"])
-		assert_int(dim_chance).is_equal(clear_chance + int(Resolution.PROVISIONAL_TO_HIT["visibility_dim_pp"]))
-		assert_str(str(dim["context"]["visibility"]["level"])).is_equal("dim")
-		# Elemental weather is a separate system: changing it leaves the visibility term alone.
-		controller.configure_weather(&"khash")
-		assert_str(str(controller.forecast_action(action, target, {"aim_location": "arm"})["context"]["visibility"]["level"])).is_equal("dim")
-		# A direct spell carries no visibility term until an explicit profile says so.
-		var spell := action.duplicate(true) as CombatAction
-		spell.id = &"aim-spell"
-		spell.spell = true
-		spell.aim_profiles = {}
-		controller._actions[spell.id] = spell
-		var spell_forecast := controller.forecast_action(spell, target)
-		assert_bool(spell_forecast["allowed"]).override_failure_message(str(spell_forecast)).is_true()
-		assert_bool(spell_forecast["context"]["visibility"]["applies"]).is_false()
-		assert_str(str(spell_forecast["context"]["visibility"]["level"])).is_equal("dim")
+	var controller := _controller()
+	var grid := controller.battlefield as GridBattlefieldModel
+	var target := controller.enemies[0]
+	var action := controller.action_by_id(&"aim-test")
+	var clear := controller.forecast_action(action, target, {"aim_location": "arm"})
+	assert_bool(controller.configure_visibility(grid.cell_of(target), &"dim")["allowed"]).is_true()
+	var dim := controller.forecast_action(action, target, {"aim_location": "arm"})
+	var clear_chance := int(clear["resolution"]["accuracy_breakdown"]["hit_chance"])
+	var dim_chance := int(dim["resolution"]["accuracy_breakdown"]["hit_chance"])
+	assert_int(dim_chance).is_equal(clear_chance + int(Resolution.PROVISIONAL_TO_HIT["visibility_dim_pp"]))
+	assert_str(str(dim["context"]["visibility"]["level"])).is_equal("dim")
+	# Elemental weather is a separate system: changing it leaves the visibility term alone.
+	controller.configure_weather(&"khash")
+	assert_str(str(controller.forecast_action(action, target, {"aim_location": "arm"})["context"]["visibility"]["level"])).is_equal("dim")
+	# A direct spell carries no visibility term until an explicit profile says so.
+	var spell := action.duplicate(true) as CombatAction
+	spell.id = &"aim-spell"
+	spell.spell = true
+	spell.aim_profiles = {}
+	controller._actions[spell.id] = spell
+	var spell_forecast := controller.forecast_action(spell, target)
+	assert_bool(spell_forecast["allowed"]).override_failure_message(str(spell_forecast)).is_true()
+	assert_bool(spell_forecast["context"]["visibility"]["applies"]).is_false()
+	assert_str(str(spell_forecast["context"]["visibility"]["level"])).is_equal("dim")
 
-		# Commit resolves with the same context the forecast quoted (the enemy round that
-		# follows may move the target, so this is the last check on this controller).
-		var result := controller.submit_action(action.id, target, {"aim_location": "arm"})
-		assert_bool(result["allowed"]).override_failure_message(str(result)).is_true()
-		assert_dict(result["resolution"]["accuracy_breakdown"]).is_equal(dim["resolution"]["accuracy_breakdown"])
+	# Commit resolves with the same context the forecast quoted (the enemy round that
+	# follows may move the target, so this is the last check on this controller).
+	var result := controller.submit_action(action.id, target, {"aim_location": "arm"})
+	assert_bool(result["allowed"]).override_failure_message(str(result)).is_true()
+	assert_dict(result["resolution"]["accuracy_breakdown"]).is_equal(dim["resolution"]["accuracy_breakdown"])
 
 
 func test_blinded_attacker_keeps_the_facing_restriction_and_no_visibility_penalty() -> void:
-	var controller := _controller(false)
+	var controller := _controller()
 	var grid := controller.battlefield as GridBattlefieldModel
 	var target := controller.enemies[0]
 	var actor := controller.active_actor()
@@ -187,31 +170,29 @@ func test_blinded_attacker_keeps_the_facing_restriction_and_no_visibility_penalt
 
 
 func test_committed_aimed_miss_still_pays_the_extra_cost() -> void:
-	for use_ct: bool in [false, true]:
-		var controller := _controller(use_ct)
-		var target := controller.enemies[0]
-		target.attributes[&"alacrity"] = 100
-		var options := {"aim_location": "throat"}
-		var action := controller.action_by_id(&"aim-test")
-		var forecast: Dictionary = {}
-		for seed_value: int in 100:
-			controller._sequence = seed_value
-			forecast = controller.forecast_action(action, target, options)
-			if not bool(forecast["resolution"]["hit"]):
-				break
-		assert_bool(forecast["resolution"]["hit"]).is_false()
-		var hp_before := target.hp
-		var result := controller.submit_action(action.id, target, options)
-		assert_bool(result["resolution"]["hit"]).is_false()
-		assert_int(result["ap_cost"]).is_equal(2)
-		if use_ct:
-			assert_int(result["ct_spent"]).is_equal(45)
-		assert_int(target.hp).is_equal(hp_before)
-		assert_dict(target.defining_effects).is_empty()
+	var controller := _controller()
+	var target := controller.enemies[0]
+	target.attributes[&"alacrity"] = 100
+	var options := {"aim_location": "throat"}
+	var action := controller.action_by_id(&"aim-test")
+	var forecast: Dictionary = {}
+	for seed_value: int in 100:
+		controller._sequence = seed_value
+		forecast = controller.forecast_action(action, target, options)
+		if not bool(forecast["resolution"]["hit"]):
+			break
+	assert_bool(forecast["resolution"]["hit"]).is_false()
+	var hp_before := target.hp
+	var result := controller.submit_action(action.id, target, options)
+	assert_bool(result["resolution"]["hit"]).is_false()
+	assert_int(result["ap_cost"]).is_equal(2)
+	assert_int(result["ct_spent"]).is_equal(45)
+	assert_int(target.hp).is_equal(hp_before)
+	assert_dict(target.defining_effects).is_empty()
 
 
 func test_profiles_require_explicit_valid_costs_and_cannot_be_overridden_by_options() -> void:
-	var controller := _controller(false)
+	var controller := _controller()
 	var action := controller.action_by_id(&"aim-test")
 	var forecast := controller.forecast_action(action, controller.enemies[0], {
 		"aim_location": "arm", "ap_surcharge": 0, "accuracy_penalty": -100,
@@ -229,7 +210,7 @@ func test_profiles_require_explicit_valid_costs_and_cannot_be_overridden_by_opti
 
 
 func test_unopted_actions_and_legacy_battlefields_keep_ordinary_behavior() -> void:
-	var controller := _controller(false)
+	var controller := _controller()
 	var action := controller.action_by_id(&"aim-test")
 	var target := controller.enemies[0]
 	var original := controller.forecast_action(action, target)
@@ -253,7 +234,7 @@ func test_unopted_actions_and_legacy_battlefields_keep_ordinary_behavior() -> vo
 
 
 func test_aim_context_replays_after_json_round_trip_and_resources_preserve_profiles() -> void:
-	var controller := _controller(false)
+	var controller := _controller()
 	var action := controller.action_by_id(&"aim-test")
 	var target := controller.enemies[0]
 	var context := controller.forecast_context(controller.active_actor(), target, action, {"aim_location": "arm"})
@@ -286,9 +267,8 @@ func _assert_refused(controller: CombatController, location: String, reason: Str
 	assert_int(target.hp).is_equal(hp_before)
 
 
-func _controller(use_ct: bool) -> CombatController:
+func _controller() -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = use_ct
 	var tile_set := TileSet.new()
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(64, 32, false, Image.FORMAT_RGBA8))

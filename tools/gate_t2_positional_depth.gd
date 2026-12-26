@@ -112,7 +112,6 @@ static func _run_arm(use_positioning: bool, encounter_id: StringName = ENCOUNTER
 	var loaded_rules := load("res://data/combat/combat_rules.tres") as CombatRules
 	var rules: CombatRules = loaded_rules.duplicate(true) as CombatRules
 	rules.use_grid_battlefield = true
-	rules.use_charge_time = true
 	var ground: TileMapLayer = _ground()
 	var battlefield := GridBattlefieldModel.new()
 	battlefield.configure(rules)

@@ -201,6 +201,7 @@ func test_the_authored_spend_actions_reach_their_resource_through_submit_action(
 	scars.on_damage_taken(3, &"enemy-0")
 	ally.class_resource = scars
 	controller.start([ally], [enemy], &"spend-scars-command")
+	_keep_the_turn(ally)
 
 	var result := controller.submit_action(&"spend-scars")
 
@@ -439,14 +440,14 @@ func test_refused_cast_changes_no_combat_or_resource_state() -> void:
 	ally.breath = 1
 	GameState.set_soul_meter(2.0)
 	controller.start([ally], [enemy], &"cast-refusal")
-	var before_ap := ally.action_points
+	var before_charge := controller.scheduler.charge_of(ally)
 	var before_hp := enemy.hp
 
 	var result := controller.submit_action(&"cast-seam", enemy, {"ability_id": ability.id})
 
 	assert_bool(result["allowed"]).is_false()
 	assert_str(result["blocked_by"]).is_equal("soul")
-	assert_int(ally.action_points).is_equal(before_ap)
+	assert_int(controller.scheduler.charge_of(ally)).is_equal(before_charge)
 	assert_int(ally.breath).is_equal(1)
 	assert_float(GameState.soul_meter).is_equal(2.0)
 	assert_int(enemy.hp).is_equal(before_hp)
@@ -489,7 +490,6 @@ func test_resolution_refusal_happens_before_scheduler_commit() -> void:
 	invalid_attack.element_id = &"not-on-the-wheel"
 	controller.configure([invalid_attack], battlefield, rules)
 	controller.start([ally], [enemy], &"resolution-refusal")
-	var ap_before := ally.action_points
 	var scheduler_before := controller.scheduler.to_dict()
 	var event_count_before := events.size()
 
@@ -497,7 +497,6 @@ func test_resolution_refusal_happens_before_scheduler_commit() -> void:
 
 	assert_bool(bool(result.get("allowed", true))).is_false()
 	assert_str(String(result.get("blocked_by", &""))).is_equal("unknown_element")
-	assert_int(ally.action_points).is_equal(ap_before)
 	assert_dict(controller.scheduler.to_dict()).is_equal(scheduler_before)
 	assert_int(events.size()).is_equal(event_count_before + 1)
 	assert_str(String(events[-1].type)).is_equal("action_refused")
@@ -510,7 +509,6 @@ func test_enemy_resolution_refusal_happens_before_scheduler_commit_and_the_turn_
 	var invalid_attack := CombatActionCatalog.by_id(&"enemy-strike").duplicate(true) as CombatAction
 	invalid_attack.element_id = &"not-on-the-wheel"
 	var ct_rules := rules.duplicate(true) as CombatRules
-	ct_rules.use_charge_time = true
 	var target := _actor("CT Refusal Target", 30, 7, 2)
 	var foe := _actor("CT Refusal Enemy", 30, 5, 1)
 	target.side = &"ally"
@@ -571,98 +569,35 @@ func test_enemy_attack_commits_the_precommit_resolution_payload() -> void:
 	assert_dict(outcome["resolution"]).is_equal(expected_resolution)
 
 
-func test_full_round_emits_ordered_presentation_event_stream() -> void:
+## #604: the presentation stream under charge time, the only scheduler. Measures are the cadence
+## beat; the AP round events (`round_started`, `ap_refreshed`, `round_ended`) no longer exist.
+func test_a_turn_emits_ordered_presentation_event_stream() -> void:
 	controller.start([ally], [enemy])
+	var guard := 0
+	while controller.state != CombatController.State.ALLY_TURN and guard < 200:
+		guard += 1
+		controller.advance()
+	assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	var turn_from := events.size()
 	controller.submit_action(&"strike", enemy)
 	controller.end_turn()
 
 	var event_types: Array[StringName] = []
 	for event in events:
 		event_types.append(event.type)
-	assert_array(event_types.slice(0, 10)).contains_exactly([
-		&"battle_started",
-		&"round_started",
-		&"ap_refreshed",
-		&"ap_refreshed",
-		&"turn_started",
-		&"action_resolved",
-		&"turn_ended",
-		&"enemy_turn_started",
-		&"action_resolved",
-		&"round_ended",
-	])
-	assert_bool(event_types.has(&"round_started")).is_true()
-	assert_int(controller.round_number).is_equal(2)
+	assert_str(String(event_types[0])).is_equal("battle_started")
+	assert_bool(event_types.has(&"measure_started")).override_failure_message(str(event_types)).is_true()
+	for retired: StringName in [&"round_started", &"ap_refreshed", &"round_ended"]:
+		assert_bool(event_types.has(retired)).override_failure_message(str(event_types)).is_false()
+	var turn_types := event_types.slice(turn_from)
+	var resolved := turn_types.find(&"action_resolved")
+	assert_int(resolved).override_failure_message(str(turn_types)).is_greater_equal(0)
+	assert_int(turn_types.find(&"turn_ended", resolved)).override_failure_message(str(turn_types)).is_greater(resolved)
 
 	# A presentation projector can use only the latest event snapshot.
 	var projected: Dictionary = events[-1].data["snapshot"]
-	assert_int(projected["round"]).is_equal(2)
-	assert_int(projected["allies"][0]["hp"]).is_less(30)
+	assert_int(projected["round"]).is_equal(controller.round_number)
 	assert_int(projected["enemies"][0]["hp"]).is_less(30)
-
-
-func test_ap_round_boundary_expires_temporary_effects_before_next_actor() -> void:
-	controller.start([ally], [enemy])
-	ally.defining_effects["hit"] = true
-	ally.defining_effects["range_bonus"] = 1
-	ally.aftertones = [{"element": "sul", "remaining_rounds": 2, "anchored": true}]
-	controller.thunderhead_hit_until_round = controller.round_number
-	controller.range_bonus_until_round = controller.round_number
-	controller.duration_freeze_until_round = controller.round_number
-	controller.founding_anchor_restore[ally.combat_id] = {"sul:2:0": false}
-	assert_bool(controller.end_turn()).is_true()
-
-	assert_int(controller.round_number).is_equal(2)
-	assert_object(controller.active_actor()).is_equal(ally)
-	assert_bool(ally.defining_effects.has("hit")).is_false()
-	assert_bool(ally.defining_effects.has("range_bonus")).is_false()
-	assert_bool(bool(ally.aftertones[0].get("anchored", true))).is_false()
-	assert_int(controller.range_bonus_until_round).is_equal(0)
-	assert_bool(controller.founding_anchor_restore.is_empty()).is_true()
-
-
-func test_ap_refresh_derives_from_attributes_and_costs_are_deducted() -> void:
-	ally.attributes = {"edge": 4}
-	controller.start([ally], [enemy])
-
-	assert_int(ally.max_action_points).is_equal(6)
-	assert_int(ally.action_points).is_equal(6)
-	controller.submit_action(&"strike", enemy)
-	assert_int(ally.action_points).is_equal(4)
-
-
-func test_ending_ap_turn_grants_data_driven_hard_capped_defense_until_refresh() -> void:
-	rules.unused_ap_defense_per_ap = 2
-	rules.unused_ap_defense_cap = 3
-	controller.start([ally], [enemy])
-	var forfeited := ally.action_points
-
-	assert_bool(controller.end_turn()).is_true()
-
-	var ended_event: CombatEvent = null
-	for event: CombatEvent in events:
-		if event.type == &"turn_ended" and event.actor_id == ally.combat_id:
-			ended_event = event
-			break
-	assert_object(ended_event).is_not_null()
-	assert_int(ended_event.data["forfeited_ap"]).is_equal(forfeited)
-	assert_int(ended_event.data["unused_ap_defense_bonus"]).is_equal(3)
-	assert_int(ended_event.data["snapshot"]["allies"][0]["unused_ap_defense_bonus"]).is_equal(3)
-	assert_int(ally.unused_ap_defense_bonus).is_equal(0)
-
-
-func test_insufficient_ap_refusal_matches_structured_gate_shape() -> void:
-	controller.start([ally], [enemy])
-	ally.action_points = 1
-
-	var refusal := controller.submit_action(&"strike", enemy)
-	assert_bool(refusal["allowed"]).is_false()
-	assert_str(refusal["blocked_by"]).is_equal("action_points")
-	assert_str(refusal["nearest_unblock"]["type"]).is_equal("action_points")
-	assert_int(refusal["nearest_unblock"]["minimum"]).is_equal(2)
-	assert_int(refusal["nearest_unblock"]["delta"]).is_equal(1)
-	assert_int(ally.action_points).is_equal(1)
-	assert_str(events[-1].type).is_equal("action_refused")
 
 
 func test_third_charge_time_wait_is_refused_before_turn_ends_or_scheduler_advances() -> void:
@@ -690,11 +625,12 @@ func test_third_charge_time_wait_is_refused_before_turn_ends_or_scheduler_advanc
 func test_data_only_focus_action_uses_existing_pipeline() -> void:
 	controller.start([ally], [enemy])
 	controller.shift_balance(10)
+	var quote := controller.scheduler.quote(ally, controller.action_by_id(&"focus"))
 
 	var result := controller.submit_action(&"focus")
 	assert_bool(result["allowed"]).is_true()
 	assert_int(controller.balance).is_equal(5)
-	assert_int(ally.action_points).is_equal(3)
+	assert_int(int(result["ct_spent"])).is_equal(quote)
 
 
 func test_extreme_band_flips_runtime_state_for_both_sides() -> void:
@@ -734,8 +670,7 @@ func test_defining_strike_uses_skill_check_and_applies_authored_effect() -> void
 	controller.start([ally], [enemy])
 	var definition := CombatActionCatalog.by_id(&"definition")
 	var strike := CombatActionCatalog.by_id(&"strike")
-	var ap_before := ally.action_points
-	var hp_before := ally.hp
+	var quote := controller.scheduler.quote(ally, definition)
 
 	var result := controller.submit_action(
 		definition.id, enemy, {"weakness_id": weakness_id, "forced_rolls": [1]}
@@ -749,13 +684,9 @@ func test_defining_strike_uses_skill_check_and_applies_authored_effect() -> void
 	)
 	assert_bool(result["effect_applied"]).is_true()
 	assert_bool(enemy.defining_effects["crippled"]).is_true()
-	assert_int(ally.action_points).is_equal(ap_before - definition.ap_cost)
-	assert_int(definition.ap_cost).is_greater(strike.ap_cost)
-	assert_int(enemy.action_points).is_less(
-		CombatActionCatalog.by_id(&"enemy-strike").ap_cost
-	)
-	controller.end_turn()
-	assert_int(ally.hp).is_equal(hp_before)
+	assert_int(int(result["ct_spent"])).is_equal(quote)
+	assert_int(quote).is_greater(controller.scheduler.quote(ally, strike))
+	# Under AP, Cripple emptied the enemy's next turn. Its charge-time effect is owner item 62 (b).
 	var controller_source := FileAccess.get_file_as_string(
 		"res://globals/combat/combat_controller.gd"
 	)
@@ -769,7 +700,6 @@ func test_defining_strike_physical_miss_pays_cost_but_cannot_cripple() -> void:
 	enemy.archetype_id = &"loam-maddened-boar"
 	enemy.discovered_weakness_ids = [weakness_id]
 	enemy.attributes[&"alacrity"] = 100
-	rules.use_charge_time = false
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -782,7 +712,7 @@ func test_defining_strike_physical_miss_pays_cost_but_cannot_cripple() -> void:
 	assert_int(forecast["damage_on_hit"]).is_greater(0)
 	var hp_before := enemy.hp
 	var effects_before := enemy.defining_effects.duplicate(true)
-	var ap_before := ally.action_points
+	var quote := controller.scheduler.quote(ally, definition)
 	var sequence_before := controller._sequence
 	for _preview: int in 3:
 		assert_dict(controller.forecast_defining_strike(enemy, weakness_id)).is_equal(forecast)
@@ -794,7 +724,7 @@ func test_defining_strike_physical_miss_pays_cost_but_cannot_cripple() -> void:
 	assert_bool(result["check"]["success"]).is_true()
 	assert_bool(result["resolution"]["hit"]).is_false()
 	assert_int(enemy.hp).is_equal(hp_before)
-	assert_int(ally.action_points).is_equal(ap_before - definition.ap_cost)
+	assert_int(int(result["ct_spent"])).is_equal(quote)
 	assert_bool(result["effect_applied"]).is_false()
 	assert_dict(enemy.defining_effects).is_equal(effects_before)
 
@@ -850,15 +780,12 @@ func test_defining_strike_resolution_forecast_matches_forced_roll_commit() -> vo
 
 
 func test_snapshot_turn_order_keeps_spent_actors_visible() -> void:
-	# Region E contract (spec Wave 0 item 6): the round order shows EVERY living
-	# participant, acted included. peek_order() filters to who can still act, so the
-	# snapshot must come from round_overview() — a spent ally may not vanish.
+	# Region E contract: the order shows EVERY living participant, an ally who just acted
+	# included; a spent ally may not vanish from the strip.
 	ally.attributes = {"edge": 0}
 	var second := _actor("Second", 30, 6, 1)
 	controller.start([ally, second], [enemy])
 	controller.submit_action(&"strike", enemy)
-	controller.submit_action(&"strike", enemy)
-	assert_int(ally.action_points).is_equal(0)
 
 	var order: Array = controller.snapshot()["turn_order"]
 	var rows_by_id: Dictionary = {}
@@ -867,31 +794,9 @@ func test_snapshot_turn_order_keeps_spent_actors_visible() -> void:
 	for expected: BattleActor in [ally, second, enemy]:
 		assert_bool(rows_by_id.has(String(expected.combat_id)))\
 			.override_failure_message("%s missing from turn_order" % expected.display_name).is_true()
-	var spent: Dictionary = rows_by_id[String(ally.combat_id)]
-	assert_bool(spent["acted"]).is_true()
-	assert_bool(spent["pending"]).is_false()
 
 
-func test_ct_scheduler_end_turn_never_grants_unused_ap_defense() -> void:
-	var ct_rules: CombatRules = rules.duplicate(true)
-	ct_rules.use_charge_time = true
-	var ct_controller := CombatController.new()
-	ct_controller.configure(
-		CombatActionCatalog.all(), BattlefieldModel.create_default(ct_rules), ct_rules
-	)
-	ct_controller.start([ally], [enemy])
-	var guard := 0
-	while ct_controller.state != CombatController.State.ALLY_TURN and guard < 200:
-		guard += 1
-		ct_controller.advance()
-	assert_int(ct_controller.state).is_equal(CombatController.State.ALLY_TURN)
-
-	ct_controller.end_turn()
-
-	assert_int(ally.unused_ap_defense_bonus).is_equal(0)
-
-
-func test_failed_defining_check_still_consumes_extra_ap() -> void:
+func test_failed_defining_check_still_pays_its_charge() -> void:
 	var weakness_id := &"loam-maddened-boar/knee"
 	ally.source_member = _skilled_member()
 	enemy.archetype_id = &"loam-maddened-boar"
@@ -899,7 +804,7 @@ func test_failed_defining_check_still_consumes_extra_ap() -> void:
 	controller.start([ally], [enemy])
 	var definition := CombatActionCatalog.by_id(&"definition")
 	var hp_before := enemy.hp
-	var ap_before := ally.action_points
+	var quote := controller.scheduler.quote(ally, definition)
 
 	var result := controller.submit_action(
 		definition.id, enemy, {"weakness_id": weakness_id, "forced_rolls": [100]}
@@ -907,7 +812,7 @@ func test_failed_defining_check_still_consumes_extra_ap() -> void:
 
 	assert_bool(result["allowed"]).is_true()
 	assert_bool(result["check"]["success"]).is_false()
-	assert_int(ally.action_points).is_equal(ap_before - definition.ap_cost)
+	assert_int(int(result["ct_spent"])).is_equal(quote)
 	assert_int(enemy.hp).is_equal(hp_before)
 	assert_bool(enemy.defining_effects.is_empty()).is_true()
 
@@ -987,7 +892,7 @@ func test_grid_attacks_route_ratified_height_and_facing_through_resolution() -> 
 
 
 func test_weather_shares_the_scheduler_clock_and_feeds_matching_tiles() -> void:
-	var local_controller := _grid_controller(true)
+	var local_controller := _grid_controller()
 	assert_bool(bool(local_controller.configure_weather(&"zhur").get("allowed", false))).is_true()
 	# Weather ticks ride the scheduler's advance() results — the two clocks agree
 	# after start() has driven the scheduler to the first ready ally.
@@ -1010,7 +915,7 @@ func test_weather_shares_the_scheduler_clock_and_feeds_matching_tiles() -> void:
 
 
 func test_tile_states_are_lazy_without_changing_neutral_snapshots() -> void:
-	var local_controller := _grid_controller(true)
+	var local_controller := _grid_controller()
 	assert_int(local_controller.tile_states.size()).is_equal(0)
 	var before: Dictionary = local_controller.snapshot()
 	assert_int(local_controller.tile_states.size()).is_equal(0)
@@ -1025,7 +930,7 @@ func test_tile_states_are_lazy_without_changing_neutral_snapshots() -> void:
 
 
 func test_snapshot_reports_live_weather_and_charged_tiles() -> void:
-	var local_controller := _grid_controller(true)
+	var local_controller := _grid_controller()
 	local_controller.configure_weather(&"zhur")
 	(local_controller.tile_state_at(Vector2i(0, 0)) as TileState).apply_residue(&"zhur")
 	var snapshot := local_controller.snapshot()
@@ -1044,7 +949,7 @@ func test_snapshot_reports_live_weather_and_charged_tiles() -> void:
 ## #282: actor and turn-order rows are read-only so presentation and Seam v2 observers can hold
 ## them by reference. Freezing must never reach the actor's own live state.
 func test_actor_and_turn_order_rows_are_read_only_copies_shared_with_observers() -> void:
-	var local_controller := _grid_controller(true)
+	var local_controller := _grid_controller()
 	var snapshot := local_controller.snapshot()
 	for key: String in ["allies", "enemies", "turn_order"]:
 		var rows: Array = snapshot[key]
@@ -1082,7 +987,7 @@ func test_actor_and_turn_order_rows_are_read_only_copies_shared_with_observers()
 
 
 func test_tile_snapshot_is_shared_until_a_tile_changes() -> void:
-	var local_controller := _grid_controller(true)
+	var local_controller := _grid_controller()
 	var first: Array = local_controller.snapshot()["tiles"]
 	assert_bool(first.is_read_only()).is_true()
 	assert_bool(is_same(local_controller.snapshot()["tiles"], first)).is_true()
@@ -1129,7 +1034,7 @@ func test_snapshot_preserves_custom_portrait_identity_as_paths() -> void:
 
 
 func test_charged_source_tile_raises_the_forecast_and_matches_resolution_terms() -> void:
-	var local_controller := _grid_controller(true)
+	var local_controller := _grid_controller()
 	var actor := local_controller.allies[0]
 	var target := local_controller.enemies[0]
 	var strike := local_controller.action_by_id(&"strike")
@@ -1160,11 +1065,18 @@ func test_charged_source_tile_raises_the_forecast_and_matches_resolution_terms()
 	assert_int(int(charged["damage"])).is_greater(int(baseline["damage"]))
 
 
-func _grid_controller(use_charge_time: bool) -> CombatController:
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did.
+func _keep_the_turn(actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
+
+
+func _grid_controller() -> CombatController:
 	var local_rules := (
 		load("res://data/combat/combat_rules.tres") as CombatRules
 	).duplicate(true) as CombatRules
-	local_rules.use_charge_time = use_charge_time
 	var grid := GridBattlefieldModel.new()
 	grid.configure(local_rules)
 	grid.build_grid(_grid_ground())
@@ -1290,7 +1202,7 @@ func test_ranged_los_refusal_matches_at_forecast_and_commit() -> void:
 	var target := local_controller.enemies[0]
 	var shot := local_controller.action_by_id(&"test-shot")
 	(local_controller.battlefield as GridBattlefieldModel).set_elevation(Vector2i(2, 0), 10)
-	var ap_before := actor.action_points
+	var charge_before := local_controller.scheduler.charge_of(actor)
 
 	var forecast := local_controller.forecast_action(shot, target)
 	var committed := local_controller.submit_action(shot.id, target)
@@ -1300,13 +1212,12 @@ func test_ranged_los_refusal_matches_at_forecast_and_commit() -> void:
 	assert_str(String(forecast.get("blocked_by", &""))).is_equal("blocked_by_elevation")
 	assert_str(String(committed.get("blocked_by", &""))).is_equal("blocked_by_elevation")
 	assert_dict(forecast).is_equal(committed)
-	assert_int(actor.action_points).is_equal(ap_before)
+	assert_int(local_controller.scheduler.charge_of(actor)).is_equal(charge_before)
 
 
-func test_player_move_spends_path_ap_and_updates_snapshot_position() -> void:
+func test_player_move_spends_path_ct_and_updates_snapshot_position() -> void:
 	var local_controller := _positional_controller(5, 1)
 	var actor := local_controller.allies[0]
-	var ap_before := actor.action_points
 	var destination := &"c:2,0,0"
 	var query := local_controller.move_query(destination)
 
@@ -1316,18 +1227,18 @@ func test_player_move_spends_path_ap_and_updates_snapshot_position() -> void:
 	assert_int(int(query.get("ap_cost", 0))).is_equal(2)
 	assert_bool(bool(result.get("allowed", false))).is_true()
 	assert_int(int(result.get("ap_cost", 0))).is_equal(2)
-	assert_int(actor.action_points).is_equal(ap_before - 2)
+	assert_int(int(result.get("ct_spent", -1))).is_equal(int(query.get("ct_cost", -2)))
 	var ally_snapshot: Dictionary = (local_controller.snapshot()["allies"] as Array)[0]
 	# snapshot position is the opaque battlefield handle, not a raw cell
 	assert_str(String(ally_snapshot.get("position", &""))).is_equal("c:2,0,0")
 
 
-func test_player_move_refuses_occupied_destination_without_spending_ap() -> void:
+func test_player_move_refuses_occupied_destination_without_spending_charge() -> void:
 	var local_controller := _positional_controller(5, 1)
 	var actor := local_controller.allies[0]
 	var target := local_controller.enemies[0]
 	var destination := local_controller.battlefield.position_of(target)
-	var ap_before := actor.action_points
+	var charge_before := local_controller.scheduler.charge_of(actor)
 
 	var result := local_controller.submit_action(&"move", null, {"destination": destination})
 
@@ -1336,7 +1247,7 @@ func test_player_move_refuses_occupied_destination_without_spending_ap() -> void
 	assert_str(String((result.get("nearest_unblock", {}) as Dictionary).get("type", &""))).is_equal(
 		"cell_free"
 	)
-	assert_int(actor.action_points).is_equal(ap_before)
+	assert_int(local_controller.scheduler.charge_of(actor)).is_equal(charge_before)
 
 
 func test_snapshot_exposes_move_range_and_path_costs_additively() -> void:
@@ -1355,7 +1266,7 @@ func test_snapshot_exposes_move_range_and_path_costs_additively() -> void:
 ## A field click submits straight to the controller, so the Soul price has to live here too.
 ## Paradox was free from the field, even at an empty Gauge.
 func test_the_controller_gates_and_charges_an_actions_soul_price() -> void:
-	var local_controller := _grid_controller(false)
+	var local_controller := _grid_controller()
 	var foe := local_controller.enemies[0]
 	GameState.set_soul_meter(2.0)
 	var refused := local_controller.submit_action(&"paradox", foe)
@@ -1371,7 +1282,7 @@ func test_the_controller_gates_and_charges_an_actions_soul_price() -> void:
 ## FR-105a: an action turns its user to the target. Enemies and AUTO did; a manual order didn't,
 ## so the player's party showed the same back for the whole fight.
 func test_a_manual_order_turns_the_actor_to_its_target() -> void:
-	var local_controller := _grid_controller(false)
+	var local_controller := _grid_controller()
 	var grid := local_controller.battlefield as GridBattlefieldModel
 	var actor := local_controller.allies[0]
 	var foe := local_controller.enemies[0]
@@ -1438,44 +1349,41 @@ func test_enemy_position_choice_is_deterministic_across_identical_runs() -> void
 ## The planner may spend turns on height, rear and cover on the way in, never instead of going in.
 ## With the cell behind the target taken it hopped between far rear stands for the whole fight.
 func test_an_enemy_with_the_rear_cell_taken_still_gets_to_strike() -> void:
-	for charge_time: bool in [false, true]:
-		var local_rules := _positional_rules()
-		local_rules.use_charge_time = charge_time
-		var grid := GridBattlefieldModel.new()
-		grid.configure(local_rules)
-		grid.build_grid(_sized_grid_ground(9, 9))
-		var target := _actor("Shuttle Target", 2000, 1, 0)
-		var follower := _actor("Shuttle Follower", 2000, 1, 0)
-		var foe := _actor("Shuttle Enemy", 2000, 1, 0)
-		var local_events: Array[CombatEvent] = []
-		var local_controller := CombatController.new()
-		local_controller.event_emitted.connect(
-			func(event: CombatEvent) -> void: local_events.append(event)
-		)
-		local_controller.configure(CombatActionCatalog.all(), grid, local_rules)
-		local_controller.start([target, follower], [foe], &"enemy-shuttle-test")
-		assert_bool(grid.move(target, &"c:4,4,0").get("allowed", false)).is_true()
-		assert_bool(grid.move(follower, &"c:3,4,0").get("allowed", false)).is_true()
-		assert_bool(grid.move(foe, &"c:3,6,0").get("allowed", false)).is_true()
-		assert_bool(grid.set_facing(target, &"e").get("allowed", false)).is_true()
+	var local_rules := _positional_rules()
+	var grid := GridBattlefieldModel.new()
+	grid.configure(local_rules)
+	grid.build_grid(_sized_grid_ground(9, 9))
+	var target := _actor("Shuttle Target", 2000, 1, 0)
+	var follower := _actor("Shuttle Follower", 2000, 1, 0)
+	var foe := _actor("Shuttle Enemy", 2000, 1, 0)
+	var local_events: Array[CombatEvent] = []
+	var local_controller := CombatController.new()
+	local_controller.event_emitted.connect(
+		func(event: CombatEvent) -> void: local_events.append(event)
+	)
+	local_controller.configure(CombatActionCatalog.all(), grid, local_rules)
+	local_controller.start([target, follower], [foe], &"enemy-shuttle-test")
+	assert_bool(grid.move(target, &"c:4,4,0").get("allowed", false)).is_true()
+	assert_bool(grid.move(follower, &"c:3,4,0").get("allowed", false)).is_true()
+	assert_bool(grid.move(foe, &"c:3,6,0").get("allowed", false)).is_true()
+	assert_bool(grid.set_facing(target, &"e").get("allowed", false)).is_true()
 
-		var struck := false
-		for _turn: int in 24:
-			local_controller.end_turn()
-			struck = local_events.any(
-				func(event: CombatEvent) -> bool:
-					return (
-						event.actor_id == foe.combat_id
-						and event.type == &"action_resolved"
-						and StringName(event.data.get("action_id", &"")) != &"__enemy_grid_move__"
-					)
-			)
-			if struck:
-				break
-		assert_bool(struck).override_failure_message(
-			"the enemy never struck (charge time %s); it ended at %s"
-			% [charge_time, grid.position_of(foe)]
-		).is_true()
+	var struck := false
+	for _turn: int in 24:
+		local_controller.end_turn()
+		struck = local_events.any(
+			func(event: CombatEvent) -> bool:
+				return (
+					event.actor_id == foe.combat_id
+					and event.type == &"action_resolved"
+					and StringName(event.data.get("action_id", &"")) != &"__enemy_grid_move__"
+				)
+		)
+		if struck:
+			break
+	assert_bool(struck).override_failure_message(
+		"the enemy never struck; it ended at %s" % [grid.position_of(foe)]
+	).is_true()
 
 
 func test_melee_enemy_routes_around_an_occupied_elevated_line() -> void:
@@ -1496,16 +1404,19 @@ func test_melee_enemy_routes_around_an_occupied_elevated_line() -> void:
 	local_controller.start([target, blocker], [foe], &"enemy-route-test")
 	assert_bool(grid.move(blocker, &"c:2,0,0").get("allowed", false)).is_true()
 
-	assert_bool(local_controller.end_turn()).is_true()
-	assert_bool(local_controller.end_turn()).is_true()
-
-	assert_str(String(grid.position_of(foe))).is_equal("c:3,1,1")
-	var moves := local_events.filter(
-		func(event: CombatEvent) -> bool:
-			return event.actor_id == foe.combat_id \
-				and StringName(event.data.get("action_id", &"")) == &"__enemy_grid_move__"
-	)
-	assert_int(moves.size()).is_equal(1)
+	# Under charge time the foe may move more than once before the party's turns come round,
+	# so read its first walk off the event stream rather than its final cell.
+	var moves: Array[CombatEvent] = []
+	for _turn: int in 6:
+		assert_bool(local_controller.end_turn()).is_true()
+		moves = local_events.filter(
+			func(event: CombatEvent) -> bool:
+				return event.actor_id == foe.combat_id \
+					and StringName(event.data.get("action_id", &"")) == &"__enemy_grid_move__"
+		)
+		if not moves.is_empty():
+			break
+	assert_int(moves.size()).is_greater_equal(1)
 	assert_array(moves[0].data.get("path_cells", [])).contains(Vector2i(3, 1))
 
 
@@ -1561,7 +1472,6 @@ func _positional_rules() -> CombatRules:
 	var local_rules := (
 		load("res://data/combat/combat_rules.tres") as CombatRules
 	).duplicate(true) as CombatRules
-	local_rules.use_charge_time = false
 	return local_rules
 
 
@@ -1622,7 +1532,6 @@ func _positional_controller(width: int, height: int) -> CombatController:
 	var local_rules := (
 		load("res://data/combat/combat_rules.tres") as CombatRules
 	).duplicate(true) as CombatRules
-	local_rules.use_charge_time = false
 	var grid := GridBattlefieldModel.new()
 	grid.configure(local_rules)
 	grid.build_grid(_sized_grid_ground(width, height))
@@ -1751,7 +1660,6 @@ func test_a_boxed_in_enemy_under_charge_time_does_not_stall_the_battle() -> void
 	var local_rules := (
 		load("res://data/combat/combat_rules.tres") as CombatRules
 	).duplicate(true) as CombatRules
-	local_rules.use_charge_time = true
 	var grid := GridBattlefieldModel.new()
 	grid.configure(local_rules)
 	grid.build_grid(_sized_grid_ground(12, 6))
@@ -1786,43 +1694,41 @@ func test_a_boxed_in_enemy_under_charge_time_does_not_stall_the_battle() -> void
 ## #282: the A1 check deepens its projection only while the answer is open. A short peek is
 ## a prefix of a long one, so every answer must match the full-depth projection it replaced.
 func test_party_acts_before_matches_the_full_depth_projection() -> void:
-	for use_charge_time: bool in [true, false]:
-		var local_rules := (
-			load("res://data/combat/combat_rules.tres") as CombatRules
-		).duplicate(true) as CombatRules
-		local_rules.use_charge_time = use_charge_time
-		var grid := GridBattlefieldModel.new()
-		grid.configure(local_rules)
-		grid.build_grid(_sized_grid_ground(12, 6))
-		var controller_under_test := CombatController.new()
-		controller_under_test.configure(CombatActionCatalog.all(), grid, local_rules)
-		var party: Array[BattleActor] = []
-		var foes: Array[BattleActor] = []
-		for index: int in 3:
-			var ally := _actor("Ally %d" % index, 400, 1, 0)
-			ally.attributes = {&"edge": index * 8}
-			party.append(ally)
-		for index: int in 12:
-			var foe := _actor("Foe %d" % index, 400, 1, 0)
-			foe.attributes = {&"edge": (index * 7) % 48}
-			foes.append(foe)
-		controller_under_test.start(party, foes, &"a1-depth")
-		var checked := 0
-		for edge: int in [0, 12, 30, 48]:
-			for delay: int in [0, 3, 10, 40, 120, 400, 1600]:
-				var newcomer := _actor("Newcomer %d-%d" % [edge, delay], 400, 1, 0)
-				newcomer.attributes = {&"edge": edge}
-				newcomer.combat_id = StringName("newcomer-%d-%d" % [edge, delay])
-				newcomer.side = &"enemy"
-				if not bool(controller_under_test.scheduler.admit(newcomer, delay).get("allowed", false)):
-					continue
-				var expected := _party_acts_before_full_depth(controller_under_test, newcomer)
-				assert_bool(controller_under_test._party_acts_before(newcomer)).override_failure_message(
-					"ct=%s edge=%d delay=%d" % [use_charge_time, edge, delay]
-				).is_equal(expected)
-				controller_under_test.scheduler.remove_participant(newcomer)
-				checked += 1
-		assert_int(checked).is_greater(20)
+	var local_rules := (
+		load("res://data/combat/combat_rules.tres") as CombatRules
+	).duplicate(true) as CombatRules
+	var grid := GridBattlefieldModel.new()
+	grid.configure(local_rules)
+	grid.build_grid(_sized_grid_ground(12, 6))
+	var controller_under_test := CombatController.new()
+	controller_under_test.configure(CombatActionCatalog.all(), grid, local_rules)
+	var party: Array[BattleActor] = []
+	var foes: Array[BattleActor] = []
+	for index: int in 3:
+		var ally := _actor("Ally %d" % index, 400, 1, 0)
+		ally.attributes = {&"edge": index * 8}
+		party.append(ally)
+	for index: int in 12:
+		var foe := _actor("Foe %d" % index, 400, 1, 0)
+		foe.attributes = {&"edge": (index * 7) % 48}
+		foes.append(foe)
+	controller_under_test.start(party, foes, &"a1-depth")
+	var checked := 0
+	for edge: int in [0, 12, 30, 48]:
+		for delay: int in [0, 3, 10, 40, 120, 400, 1600]:
+			var newcomer := _actor("Newcomer %d-%d" % [edge, delay], 400, 1, 0)
+			newcomer.attributes = {&"edge": edge}
+			newcomer.combat_id = StringName("newcomer-%d-%d" % [edge, delay])
+			newcomer.side = &"enemy"
+			if not bool(controller_under_test.scheduler.admit(newcomer, delay).get("allowed", false)):
+				continue
+			var expected := _party_acts_before_full_depth(controller_under_test, newcomer)
+			assert_bool(controller_under_test._party_acts_before(newcomer)).override_failure_message(
+				"edge=%d delay=%d" % [edge, delay]
+			).is_equal(expected)
+			controller_under_test.scheduler.remove_participant(newcomer)
+			checked += 1
+	assert_int(checked).is_greater(20)
 
 
 ## Real schedulers settle these fixtures within the first short peek, so the deepening is
@@ -1895,7 +1801,6 @@ func test_a_fast_hostile_admitted_during_an_enemy_turn_still_acts_after_the_part
 	var local_rules := (
 		load("res://data/combat/combat_rules.tres") as CombatRules
 	).duplicate(true) as CombatRules
-	local_rules.use_charge_time = true
 	var grid := GridBattlefieldModel.new()
 	grid.configure(local_rules)
 	grid.build_grid(_sized_grid_ground(6, 4))
@@ -1960,96 +1865,92 @@ func test_a_fast_hostile_admitted_during_an_enemy_turn_still_acts_after_the_part
 
 ## The migration table's proof for step 4, driven through the real submit_action path rather
 ## than through scheduler internals: a hostile admitted mid-session does not act before the
-## party's next turn. Run against BOTH economies, because the shipped default is AP and a
-## CT-only proof would pass while the game it ships in behaves differently.
+## party's next turn, on charge time (the only scheduler since #604).
 ##
 ## "Acts" is read off the event stream, not off active_actor(): enemy turns resolve INSIDE
 ## _drive_scheduler(), so a poll of active_actor() never sees them.
 func test_a_hostile_admitted_mid_session_acts_after_the_partys_next_turn() -> void:
-	for use_charge_time: bool in [false, true]:
-		var label := "charge time" if use_charge_time else "AP rounds"
-		var local_rules := (
-			load("res://data/combat/combat_rules.tres") as CombatRules
-		).duplicate(true) as CombatRules
-		local_rules.use_charge_time = use_charge_time
-		var grid := GridBattlefieldModel.new()
-		grid.configure(local_rules)
-		grid.build_grid(_sized_grid_ground(6, 4))
-		var controller_under_test := CombatController.new()
-		controller_under_test.configure(CombatActionCatalog.all(), grid, local_rules)
-		var ally := _actor("Admission Ally", 400, 1, 0)
-		var standing := _actor("Standing Foe", 400, 1, 0)
-		var acted: Array[String] = []
-		var acted_in_round: Array[int] = []
-		controller_under_test.event_emitted.connect(
-			func(event: CombatEvent) -> void:
-				if event.type == &"action_resolved":
-					acted.append(String(event.actor_id))
-					acted_in_round.append(controller_under_test.round_number)
-		)
-		controller_under_test.start([ally], [standing], &"admission-test")
+	var label := "charge time"
+	var local_rules := (
+		load("res://data/combat/combat_rules.tres") as CombatRules
+	).duplicate(true) as CombatRules
+	var grid := GridBattlefieldModel.new()
+	grid.configure(local_rules)
+	grid.build_grid(_sized_grid_ground(6, 4))
+	var controller_under_test := CombatController.new()
+	controller_under_test.configure(CombatActionCatalog.all(), grid, local_rules)
+	var ally := _actor("Admission Ally", 400, 1, 0)
+	var standing := _actor("Standing Foe", 400, 1, 0)
+	var acted: Array[String] = []
+	var acted_in_round: Array[int] = []
+	controller_under_test.event_emitted.connect(
+		func(event: CombatEvent) -> void:
+			if event.type == &"action_resolved":
+				acted.append(String(event.actor_id))
+				acted_in_round.append(controller_under_test.round_number)
+	)
+	controller_under_test.start([ally], [standing], &"admission-test")
 
-		# The party takes a turn first, so "the party's NEXT turn" is a real later event.
-		assert_int(controller_under_test.state).override_failure_message(
-			"%s: the ally opens the battle" % label
-		).is_equal(CombatController.State.ALLY_TURN)
-		var opening: Dictionary = controller_under_test.submit_action(&"guard")
-		assert_bool(opening.get("allowed", false)).override_failure_message(
-			"%s: the opening action must resolve: %s" % [label, opening.get("message", "")]
-		).is_true()
+	# The party takes a turn first, so "the party's NEXT turn" is a real later event.
+	assert_int(controller_under_test.state).override_failure_message(
+		"%s: the ally opens the battle" % label
+	).is_equal(CombatController.State.ALLY_TURN)
+	var opening: Dictionary = controller_under_test.submit_action(&"guard")
+	assert_bool(opening.get("allowed", false)).override_failure_message(
+		"%s: the opening action must resolve: %s" % [label, opening.get("message", "")]
+	).is_true()
 
-		var newcomer := _actor("Late Arrival", 400, 1, 0)
-		var admitted: Dictionary = controller_under_test.admit(newcomer, Vector2i(4, 2), &"enemy")
-		assert_bool(admitted.get("allowed", false)).override_failure_message(
-			"%s: admission must succeed: %s" % [label, admitted.get("message", "")]
-		).is_true()
-		assert_array(controller_under_test.enemies).contains([newcomer])
-		assert_str(String(controller_under_test.battlefield.position_of(newcomer))).is_equal(
-			"c:4,2,0"
-		)
-		assert_str(String(newcomer.side)).is_equal("enemy")
-		assert_str(String(newcomer.combat_id)).is_not_empty()
-		assert_str(String(newcomer.combat_id)).is_not_equal(String(standing.combat_id))
-		var marker := acted.size()
-		var admitted_in_round := controller_under_test.round_number
-		if use_charge_time:
-			assert_int(controller_under_test.scheduler.charge_of(newcomer)).override_failure_message(
-				"%s: the controller must seat the newcomer at the AUTHORED admission_delay" % label
-			).is_equal(-local_rules.admission_delay)
+	var newcomer := _actor("Late Arrival", 400, 1, 0)
+	var admitted: Dictionary = controller_under_test.admit(newcomer, Vector2i(4, 2), &"enemy")
+	assert_bool(admitted.get("allowed", false)).override_failure_message(
+		"%s: admission must succeed: %s" % [label, admitted.get("message", "")]
+	).is_true()
+	assert_array(controller_under_test.enemies).contains([newcomer])
+	assert_str(String(controller_under_test.battlefield.position_of(newcomer))).is_equal(
+		"c:4,2,0"
+	)
+	assert_str(String(newcomer.side)).is_equal("enemy")
+	assert_str(String(newcomer.combat_id)).is_not_empty()
+	assert_str(String(newcomer.combat_id)).is_not_equal(String(standing.combat_id))
+	var marker := acted.size()
+	var admitted_in_round := controller_under_test.round_number
+	assert_int(controller_under_test.scheduler.charge_of(newcomer)).override_failure_message(
+		"%s: the controller must seat the newcomer at the AUTHORED admission_delay" % label
+	).is_equal(-local_rules.admission_delay)
 
-		var guard_count := 0
-		while guard_count < 80 and not acted.has(String(newcomer.combat_id)):
-			guard_count += 1
-			if controller_under_test.state == CombatController.State.FINISHED:
-				break
-			if controller_under_test.state == CombatController.State.ALLY_TURN:
-				var submitted: Dictionary = controller_under_test.submit_action(&"guard")
-				if not bool(submitted.get("allowed", false)):
-					controller_under_test.end_turn()
-			else:
+	var guard_count := 0
+	while guard_count < 80 and not acted.has(String(newcomer.combat_id)):
+		guard_count += 1
+		if controller_under_test.state == CombatController.State.FINISHED:
+			break
+		if controller_under_test.state == CombatController.State.ALLY_TURN:
+			var submitted: Dictionary = controller_under_test.submit_action(&"guard")
+			if not bool(submitted.get("allowed", false)):
 				controller_under_test.end_turn()
+		else:
+			controller_under_test.end_turn()
 
-		var after: Array[String] = []
-		for i in range(marker, acted.size()):
-			after.append(acted[i])
-		var newcomer_index := after.find(String(newcomer.combat_id))
-		assert_int(newcomer_index).override_failure_message(
-			"%s: the admitted hostile never acted (after admission: %s)" % [label, after]
-		).is_greater_equal(0)
-		var ally_index := after.find(String(ally.combat_id))
-		assert_int(ally_index).override_failure_message(
-			"%s: the party must act before a mob that joined mid-fight (after admission: %s)"
-			% [label, after]
-		).is_between(0, newcomer_index - 1)
-		# The sharp edge of the claim: the newcomer does not act in the round it joined.
-		# Under charge time that is admission_delay doing the work (the CT arm above pins the
-		# authored number the controller forwards). Under AP rounds it is overdetermined — a
-		# newcomer also arrives with no action points until the next refresh — so the marking
-		# admit() writes is belt and braces there rather than the only guard.
-		assert_int(acted_in_round[marker + newcomer_index]).override_failure_message(
-			"%s: a mob admitted in round %d acted in that same round"
-			% [label, admitted_in_round]
-		).is_greater(admitted_in_round)
+	var after: Array[String] = []
+	for i in range(marker, acted.size()):
+		after.append(acted[i])
+	var newcomer_index := after.find(String(newcomer.combat_id))
+	assert_int(newcomer_index).override_failure_message(
+		"%s: the admitted hostile never acted (after admission: %s)" % [label, after]
+	).is_greater_equal(0)
+	var ally_index := after.find(String(ally.combat_id))
+	assert_int(ally_index).override_failure_message(
+		"%s: the party must act before a mob that joined mid-fight (after admission: %s)"
+		% [label, after]
+	).is_between(0, newcomer_index - 1)
+	# The sharp edge of the claim: the newcomer does not act in the round it joined.
+	# Under charge time that is admission_delay doing the work (the CT arm above pins the
+	# authored number the controller forwards). Under AP rounds it is overdetermined — a
+	# newcomer also arrives with no action points until the next refresh — so the marking
+	# admit() writes is belt and braces there rather than the only guard.
+	assert_int(acted_in_round[marker + newcomer_index]).override_failure_message(
+		"%s: a mob admitted in round %d acted in that same round"
+		% [label, admitted_in_round]
+	).is_greater(admitted_in_round)
 
 
 func test_admission_is_idempotent_and_refuses_a_battle_that_is_not_running() -> void:
@@ -2129,7 +2030,6 @@ func _ct_move_controller() -> CombatController:
 	var local_rules := (
 		load("res://data/combat/combat_rules.tres") as CombatRules
 	).duplicate(true) as CombatRules
-	local_rules.use_charge_time = true
 	var grid := GridBattlefieldModel.new()
 	grid.configure(local_rules)
 	grid.build_grid(_sized_grid_ground(14, 1))
@@ -2160,7 +2060,7 @@ func test_ct_move_range_is_the_actors_banked_charge() -> void:
 	assert_int(local_controller.state).is_equal(CombatController.State.ALLY_TURN)
 	var charge := local_controller.scheduler.charge_of(ally)
 	assert_int(charge).is_equal(100)
-	# AP is never seeded under charge time; the range must not depend on it.
+	# The AP pool is never seeded; the range must not depend on it.
 	assert_int(ally.action_points).is_equal(0)
 
 	var movement: Dictionary = local_controller.snapshot().get("movement", {})

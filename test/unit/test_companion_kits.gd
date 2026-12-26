@@ -129,6 +129,8 @@ func test_hold_the_door_forecasts_and_commits_and_takes_the_next_attack() -> voi
 	var enemy: BattleActor = battle["enemies"][0]
 	assert_bool(controller.end_turn()).is_true()
 	assert_object(controller.active_actor()).is_same(warden)
+	# The warden keeps the turn after the door, so the read intent below is taken before the strike.
+	_keep_the_turn(controller, warden)
 	var hold := controller.action_by_id(&"hold-the-door")
 	assert_object(hold).is_not_null()
 	assert_bool(hold.requires_ally_target()).is_true()
@@ -182,9 +184,14 @@ func test_hold_the_door_ends_at_the_wardens_next_turn() -> void:
 	var warden: BattleActor = battle["allies"][0]
 	var guarded: BattleActor = battle["allies"][1]
 	assert_bool(bool(controller.submit_action(&"hold-the-door", guarded).get("allowed", false))).is_true()
-	assert_bool(controller.end_turn()).is_true()
-	assert_str(str(controller.signature_state(warden)["door_for"])).is_equal(String(guarded.combat_id))
-	assert_bool(controller.end_turn()).is_true()
+	assert_object(controller.active_actor()).is_same(guarded)
+	# Under charge time (#604) the turns before the warden's next one are as many as charge
+	# brings; the door holds through every one of them.
+	for step: int in 8:
+		if controller.active_actor() == warden:
+			break
+		assert_str(str(controller.signature_state(warden)["door_for"])).is_equal(String(guarded.combat_id))
+		assert_bool(controller.end_turn()).is_true()
 	assert_object(controller.active_actor()).is_same(warden)
 	assert_str(str(controller.signature_state(warden)["door_for"])).is_empty()
 
@@ -193,7 +200,7 @@ func test_hold_the_door_ends_at_the_wardens_next_turn() -> void:
 
 
 func test_double_tap_brings_the_next_turn_thirty_charge_sooner() -> void:
-	var battle := _battle(["orthos", ""], [Vector2i(5, 1)], [], true)
+	var battle := _battle(["orthos", ""], [Vector2i(5, 1)])
 	var controller: CombatController = battle["controller"]
 	var orthos: BattleActor = battle["allies"][0]
 	assert_object(controller.active_actor()).is_same(orthos)
@@ -211,14 +218,6 @@ func test_double_tap_brings_the_next_turn_thirty_charge_sooner() -> void:
 	# A reaction for 0 AP: the Orthos keeps the turn.
 	assert_object(controller.active_actor()).is_same(orthos)
 	assert_str(str(controller.query_action(controller.action_by_id(&"double-tap")).get("blocked_by", ""))).is_equal("signature_spent")
-
-
-func test_double_tap_names_why_it_is_refused_in_ap_rounds() -> void:
-	var battle := _battle(["orthos", ""], [Vector2i(5, 1)])
-	var controller: CombatController = battle["controller"]
-	var gate := controller.query_action(controller.action_by_id(&"double-tap"))
-	assert_str(str(gate.get("blocked_by", ""))).is_equal("no_charge_time")
-	assert_str(str(gate.get("message", ""))).contains("charge time")
 
 
 # ─── Snarlin: Another Face ──────────────────────────────────────────────────
@@ -426,7 +425,10 @@ func test_companion_kit_state_survives_a_mid_battle_restore() -> void:
 	assert_bool(bool(controller.submit_action(&"hold-the-door", snarlin).get("allowed", false))).is_true()
 	controller._scar_spent[String(ghorr.combat_id)] = true
 	controller._shape_spent[String(snarlin.combat_id)] = true
-	assert_bool(controller.end_turn()).is_true()
+	# Under charge time (#604) the door ends the Ghorr's turn and the Snarlin's comes next. She
+	# keeps it, so the Ghorr's next turn does not close the door before the save.
+	assert_object(controller.active_actor()).is_same(snarlin)
+	_keep_the_turn(controller, snarlin)
 	assert_bool(bool(controller.submit_action(&"another-face").get("allowed", false))).is_true()
 	var expected_ghorr := controller.signature_state(ghorr)
 	var expected_snarlin := controller.signature_state(snarlin)
@@ -456,9 +458,8 @@ static func _soul_paid(resolved: Dictionary) -> int:
 
 ## `people`: flat [ancestry_id, culture_id] pairs, one per ally. Allies stand at `ally_cells`
 ## (default (0, 1), then (0, 0)); the first ally is the fastest and acts first.
-func _battle(people: Array, enemy_cells: Array, ally_cells: Array = [], charge_time := false) -> Dictionary:
+func _battle(people: Array, enemy_cells: Array, ally_cells: Array = []) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = charge_time
 	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
@@ -491,11 +492,28 @@ func _battle(people: Array, enemy_cells: Array, ally_cells: Array = [], charge_t
 	return {"controller": controller, "allies": allies, "enemies": enemies, "rules": rules}
 
 
-## Ends the active ally's turn; the AP scheduler runs the enemies and closes the round.
+## Under charge time (#604) a round is a measure: ends turns until the next one begins, so its
+## checkpoint has run. An ally the wait cap makes act guards, which attacks no one.
 func _end_round(battle: Dictionary) -> void:
 	var controller: CombatController = battle["controller"]
-	assert_bool(controller.end_turn()).is_true()
-	assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	var from := controller.round_number
+	for step: int in 12:
+		if controller.round_number != from:
+			break
+		if not controller.end_turn():
+			assert_str(str(controller.last_refusal.get("blocked_by", ""))).is_equal("consecutive_wait_cap")
+			assert_bool(bool(controller.submit_action(&"guard").get("allowed", false))).is_true()
+		assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	assert_int(controller.round_number).is_equal(from + 1)
+
+
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
+## look at the board between the ally's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _actor(name: String, hp: int, attack: int) -> BattleActor:

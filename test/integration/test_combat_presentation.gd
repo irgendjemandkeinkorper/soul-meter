@@ -29,12 +29,22 @@ func after_test() -> void:
 	_controllers.clear()
 
 
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
+## look at the board between the ally's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
+
+
 func test_live_cast_reaches_both_views_and_reports_damage_at_impact() -> void:
 	var fixture := _views()
 	var controller: CombatController = fixture.controller
 	var stage: BattleStageRegion = fixture.stage
 	var overlay: CombatOverlay = fixture.overlay
 	var target: BattleActor = controller.enemies[0]
+	_keep_the_turn(controller, controller.allies[0])
 	var options := {"ability_id": "presentation-cast", "seed": 17}
 	var quote := controller.forecast_action(controller.action_by_id(&"cast-seam"), target, options)
 	assert_bool(quote.allowed).is_true()
@@ -243,7 +253,6 @@ func _views() -> Dictionary:
 			ground.set_cell(Vector2i(x, y), 0, Vector2i.ZERO)
 	add_child(ground)
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var model := GridBattlefieldModel.new()
 	model.configure(rules)
 	model.build_grid(ground)

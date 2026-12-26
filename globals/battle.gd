@@ -2,9 +2,9 @@ extends Node
 ## Party turn combat around the Balance Gauge. Encounter composition,
 ## contextual resolutions, and their consequences come from generated data.
 ##
-## AP COMPATIBILITY SHIM (Gate T-10, removal ticket #176). This facade still normalizes legacy
-## contextual actions that only authored `ap_cost`; all turn authority and live pricing remain
-## behind `TurnScheduler`. Remove the normalization with the AP scheduler, never independently.
+## Every fight runs charge time (#604). Contextual actions that authored no price get
+## `context_resolution_ap_cost`, which `CombatRules.charge_cost_for()` turns into their charge
+## price; all turn authority and live pricing stay behind `TurnScheduler`.
 
 signal battle_started
 signal turn_resolved
@@ -151,22 +151,13 @@ func start(encounter: Variant) -> void:
 	target_enemy_index = _next_living_index(enemies, -1)
 	balance = 0
 	enemy_rounds = 0
-	last_message = "The field hangs in balance. Each party member acts before the enemy round."
+	last_message = "The field hangs in balance."
 	ended = enemies.is_empty()
 	last_result = null
 	if ended:
 		push_error("Cannot start an empty encounter: %s" % encounter_id)
 		return
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	# D8 ("always CT now", #652 gap 2): a set-piece fought on a map runs charge time like every
-	# ambient session, and so does a Combat Lab session, which opens through the same door. The
-	# definition's flag only steers a bare `start()`, which no game scene calls; it keeps the AP
-	# scheduler reachable as the scheduler seam's alternate implementation (D8).
-	rules.use_charge_time = (
-		true
-		if _set_piece_pending
-		else bool(_definition.get("use_charge_time", rules.use_charge_time))
-	)
 	var battlefield := _battlefield_for_definition(rules)
 	if not _set_piece_seat_failure.is_empty():
 		# A set-piece that cannot seat everyone by the party does not open (2026-11-04). The
@@ -280,7 +271,7 @@ func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 	# Past this line the session is committed.
 	_release_field_grid()
 	_combat_history.clear()
-	_definition = {"battlefield": "grid", "use_charge_time": true}
+	_definition = {"battlefield": "grid"}
 	encounter_id = &""
 	last_speech_check.clear()
 	last_speech_option = &""
@@ -484,14 +475,10 @@ func _session_party() -> Array[BattleActor]:
 	return party
 
 
-## Ambient sessions are always CT: measures are the cadence chain alerts and weather ride on
-## (F0 ruling 5), and an AP round has no meaning on a field that never stopped running.
+## Ambient sessions run charge time like every fight: measures are the cadence chain alerts and
+## weather ride on (F0 ruling 5).
 func _session_rules() -> CombatRules:
-	var rules := (
-		(load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	)
-	rules.use_charge_time = true
-	return rules
+	return (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
 
 
 func _track_session_hostile(hostile: Hostile, actor: BattleActor) -> void:
@@ -501,9 +488,8 @@ func _track_session_hostile(hostile: Hostile, actor: BattleActor) -> void:
 	_register_group_context_actions(hostile)
 
 
-## F0 ruling 5: chain alerts spread one hop per `measure_started`, and on nothing else. The
-## AP scheduler never emits it, so a set-piece fought under AP simply never chains — which is
-## correct, an authored encounter has no idle neighbours to pull in.
+## F0 ruling 5: chain alerts spread one hop per `measure_started`, and on nothing else. Only an
+## ambient session chains: an authored set-piece has no idle neighbours to pull in.
 func _propagate_session_alerts() -> void:
 	# Set-pieces run CT too since #655, so the ruling is checked rather than left to the clock.
 	if not session_active or not _ambient_session or _session_field == null:
@@ -1306,8 +1292,8 @@ func defining_strike_forecast(
 	return controller.forecast_defining_strike(target, weakness_id)
 
 
-## #668: a command's cost for the acting unit, on this fight's clock ("30 CT", or "2 AP" under
-## the AP shim); outside a fight, the default charge-time price.
+## #668: a command's cost for the acting unit, on this fight's clock ("30 CT"); outside a fight,
+## the default charge-time price.
 func action_cost_text(action: CombatAction) -> String:
 	if action == null:
 		return ""
@@ -2040,7 +2026,6 @@ func _on_combat_event(event: CombatEvent) -> void:
 		target_enemy_index = _next_living_index(enemies, -1)
 	if event.type in [
 		&"action_resolved", &"action_refused", &"turn_started", &"turn_ended",
-		&"round_started", &"round_ended", &"ap_refreshed",
 	]:
 		turn_resolved.emit()
 

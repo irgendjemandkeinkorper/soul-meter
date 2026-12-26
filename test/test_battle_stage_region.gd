@@ -371,9 +371,8 @@ func test_backdrop_theme_maps_every_catalog_prefix_and_resolution_never_crashes(
 	assert_str(stage.background_texture_path()).ends_with("dorthkor-road-battlefield-v1.png")
 
 
-## #473: the hovered move quote follows the active economy. Under charge time it is the
-## path's CT and the banked charge left after it (owner 2026-10-10: move budget = banked
-## charge); the AP round economy keeps its AP quote. Both come verbatim from the snapshot.
+## #473: the hovered move quote is the path's CT and the banked charge left after it (owner
+## 2026-10-10: move budget = banked charge), verbatim from the snapshot.
 func test_hovered_move_quote_names_ct_and_remaining_charge_under_charge_time() -> void:
 	var runner := scene_runner("res://ui/hud/regions/stage/battle_stage_region.tscn")
 	var stage := runner.scene() as BattleStageRegion
@@ -383,7 +382,6 @@ func test_hovered_move_quote_names_ct_and_remaining_charge_under_charge_time() -
 	}
 	var event := CombatEvent.new()
 	event.data = {"snapshot": {
-		"scheduler_mode": "",
 		"tiles": [{"x": 0, "y": 0}, {"x": 1, "y": 0}],
 		"movement": {"ct_budget": 100, "reachable": [row]},
 	}}
@@ -392,17 +390,7 @@ func test_hovered_move_quote_names_ct_and_remaining_charge_under_charge_time() -
 	stage._hovered = Vector2i(1, 0)
 	assert_str(stage.hovered_move_quote()).is_equal("60 CT · 40 CT LEFT")
 	assert_str(stage.hovered_move_quote()).not_contains("AP")
-	assert_int(stage.hovered_ap_cost()).is_equal(3)
-
-	var ap_event := CombatEvent.new()
-	ap_event.data = {"snapshot": {
-		"scheduler_mode": "ap_round",
-		"tiles": [{"x": 0, "y": 0}, {"x": 1, "y": 0}],
-		"movement": {"ct_budget": 4, "reachable": [row]},
-	}}
-	stage.consume_event(ap_event)
-	stage._hovered = Vector2i(1, 0)
-	assert_str(stage.hovered_move_quote()).is_equal("3 AP")
+	assert_int(stage.hovered_ct_cost()).is_equal(60)
 
 
 ## #642: the controller hands out one read-only reach per priced board. The stage keeps those
@@ -422,7 +410,6 @@ func test_frozen_reach_rows_are_kept_as_given_and_read_once() -> void:
 		var budget: int = step[0]
 		var event := CombatEvent.new()
 		event.data = {"snapshot": {
-			"scheduler_mode": "",
 			"tiles": [{"x": 0, "y": 0}, {"x": 1, "y": 0}],
 			"movement": {"ct_budget": budget, "reachable": rows},
 		}}

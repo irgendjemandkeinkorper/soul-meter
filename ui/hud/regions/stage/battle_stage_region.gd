@@ -86,9 +86,8 @@ var _target_id: StringName = &""
 var _selected := Vector2i(-1, -1)
 var _hovered := Vector2i(-1, -1)
 var _reachable: Dictionary = {}
-## #473: under charge time a move is priced in CT against the actor's banked charge (owner
-## 2026-10-10); `_move_budget` is the snapshot's `movement.ct_budget`, -1 when absent.
-var _charge_time := false
+## #473: a move is priced in CT against the actor's banked charge (owner 2026-10-10);
+## `_move_budget` is the snapshot's `movement.ct_budget`, -1 when absent.
 var _move_budget := -1
 ## The read-only `movement.reachable` array `_reachable` was built from, or null (#642).
 var _reachable_source: Variant = null
@@ -302,8 +301,6 @@ func consume_event(event: CombatEvent) -> void:
 				_tiles.append(value)
 		_tile_index_stale = true
 	_read_actors(snapshot)
-	if snapshot.has("scheduler_mode"):
-		_charge_time = str(snapshot.get("scheduler_mode", "")) != "ap_round"
 	_set_movement(snapshot.get("movement", {}))
 	_read_fields(snapshot)
 	match event.type:
@@ -497,15 +494,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Display-only AP quote from the controller's movement snapshot (AP compatibility:
-## gate T-10 — the stage never computes AP, it renders what move_query priced).
-func hovered_ap_cost() -> int:
-	return int(_reachable.get(_hovered, {}).get("ap_cost", -1))
+## Display-only CT quote from the controller's movement snapshot: the stage never prices a
+## move, it renders what move_query priced. -1 off the reachable set.
+func hovered_ct_cost() -> int:
+	return int(_reachable.get(_hovered, {}).get("ct_cost", -1))
 
 
 ## #473: the hovered cell's move quote as the active economy prices it, "" off the reachable
-## set. Under charge time: the path's CT and the banked charge left after it (owner 2026-10-10:
-## move budget = banked charge), e.g. "30 CT · 70 CT LEFT". The AP economy keeps "2 AP".
+## set: the path's CT and the banked charge left after it (owner 2026-10-10: move budget =
+## banked charge), e.g. "30 CT · 70 CT LEFT".
 ## Display-only: both numbers come verbatim from the controller's movement snapshot.
 func hovered_move_quote() -> String:
 	if not _reachable.has(_hovered):
@@ -514,8 +511,6 @@ func hovered_move_quote() -> String:
 
 
 func _move_quote(row: Dictionary) -> String:
-	if not _charge_time:
-		return "%d AP" % int(row.get("ap_cost", 0))
 	var ct_cost := int(row.get("ct_cost", 0))
 	if _move_budget < 0:
 		return "%d CT" % ct_cost

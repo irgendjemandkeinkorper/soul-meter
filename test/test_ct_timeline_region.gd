@@ -8,7 +8,6 @@ func test_timeline_reads_scheduler_forecast_instead_of_estimating() -> void:
 	actor.combat_id = &"vex"
 	actor.display_name = "Vex"
 	var rules := CombatRules.new()
-	rules.use_charge_time = true
 	var scheduler := TurnScheduler.create_default(rules)
 	scheduler.setup([actor])
 	timeline.bind_scheduler(scheduler)

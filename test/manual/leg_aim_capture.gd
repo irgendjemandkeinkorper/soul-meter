@@ -5,7 +5,6 @@ extends GdUnitTestSuite
 
 func test_leg_aim_and_hobbled_move_readout() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var tile_set := TileSet.new()
 	tile_set.tile_size = Vector2i(64, 32)
 	var source := TileSetAtlasSource.new()
@@ -83,7 +82,7 @@ func test_leg_aim_and_hobbled_move_readout() -> void:
 	stage._gui_input(motion)
 	for _frame: int in 5:
 		await get_tree().process_frame
-	assert_int(stage.hovered_ap_cost()).is_equal(2)
+	assert_int(stage.hovered_ct_cost()).is_greater(0)
 	assert_str(interface.cursor_readout.text).contains("MOVE 2 AP")
 	RenderingServer.force_draw()
 	await RenderingServer.frame_post_draw

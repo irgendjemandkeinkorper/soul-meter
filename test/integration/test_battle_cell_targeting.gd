@@ -48,11 +48,11 @@ func test_a_bent_line_is_refused_on_the_panel_and_nothing_is_spent() -> void:
 	interface.select_pointer_action(&"firebreak")
 	await runner.simulate_frames(3)
 	_silence_root_controls(interface)
-	var ap_before := ally.action_points
+	var charge_before := controller.scheduler.charge_of(ally)
 	for cell: Vector2i in [Vector2i(1, 0), Vector2i(2, 1), Vector2i(3, 2)]:
 		_push_click(interface, _stage_point(interface, cell))
 		await runner.simulate_frames(1)
-	assert_int(ally.action_points).is_equal(ap_before)
+	assert_int(controller.scheduler.charge_of(ally)).is_equal(charge_before)
 	assert_bool(controller.fire.is_empty()).is_true()
 	assert_str(interface.act_target_panel.forecast.text).contains("straight")
 	assert_int(interface.pending_cells().size()).is_equal(0)
@@ -131,7 +131,6 @@ func _stage_point(interface: BattleInterface, cell: Vector2i) -> Vector2:
 func _bind_controller(interface: BattleInterface, model: GridBattlefieldModel) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) \
 		as CombatRules
-	rules.use_charge_time = false
 	var controller := CombatController.new()
 	controller.configure(CombatActionCatalog.all(), model, rules)
 	interface.bind_controller(controller)

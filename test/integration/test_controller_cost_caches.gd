@@ -54,7 +54,6 @@ func _controller() -> CombatController:
 	var rules := (
 		load("res://data/combat/combat_rules.tres") as CombatRules
 	).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_ground(FIELD))
