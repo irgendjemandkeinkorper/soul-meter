@@ -117,6 +117,9 @@ static func intent_line(intent: Dictionary) -> String:
 		parts.append("advancing")
 	elif kind != "strike" and not kind.is_empty():
 		parts.append(kind)
+	# #606: a special move rides on the strike icon; the read names it.
+	if intent.has("move_name"):
+		parts.append(str(intent["move_name"]))
 	if kind in ["strike", "flank"]:
 		if not str(intent.get("aim_location", "")).is_empty():
 			parts.append(str(intent["aim_location"]))

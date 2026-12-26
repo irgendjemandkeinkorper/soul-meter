@@ -672,9 +672,18 @@ func _group_stands_on_field(group_id: StringName) -> bool:
 		return false
 	# `_resolve_downed_groups()` has already marked every dead admitted member DOWNED.
 	for hostile: Hostile in _session_field.call("hostiles"):
-		if hostile.group_id == group_id and hostile.state != Hostile.State.DOWNED:
+		if hostile.group_id == group_id and hostile.state != Hostile.State.DOWNED and not hostile.left_field:
 			return true
 	return false
+
+
+## #606: an enemy left the fight alive (an escaped thief). Its body leaves the field, and it drops
+## out of the session, so its group resolves on its other members and it pays no kill XP.
+func _take_off_field(combat_id: StringName) -> void:
+	var tracked: Variant = _session_hostiles.get(combat_id)
+	_session_hostiles.erase(combat_id)
+	if is_instance_valid(tracked):
+		(tracked as Hostile).leave_field()
 
 
 ## Owner item 64 (c): a group's defeated flag is its placement's own when the field authored
@@ -1573,9 +1582,19 @@ func _finish(state: BattleResult.State, outcome_id: StringName) -> void:
 			_apply_flee_consequence(result, flee_outcome)
 	_ambush = false
 	_release_field_grid()
+	_return_recovered_loot(result)
 	last_result = result
 	battle_ended.emit(result)
 	_end_session(result)
+
+
+## #606: what a fallen thief dropped comes back with a won fight's spoils (owner 2026-12-21). A
+## lost or fled fight leaves it on the field: it is gone.
+func _return_recovered_loot(result: BattleResult) -> void:
+	if controller == null or not result.succeeded():
+		return
+	result.recovered_items = controller.recovered_spoils()
+	result.spoils.append_array(result.recovered_items)
 
 
 ## D7 for an ambient session. Groups already paid out when their last member fell; victory
@@ -2045,6 +2064,8 @@ func _on_combat_event(event: CombatEvent) -> void:
 		_check_session_flee()
 	if event.type == &"action_resolved":
 		_resolve_downed_groups()
+	if event.type == &"combatant_withdrew":
+		_take_off_field(event.actor_id)
 	if event.data.has("message"):
 		last_message = str(event.data["message"])
 	if controller != null:

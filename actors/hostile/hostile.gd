@@ -41,6 +41,8 @@ const SENSOR_NAME := "AlertSensor"
 var combat_id: StringName
 var cell: Vector2i
 var state: State = State.IDLE
+## #606: true once this hostile has left a running fight alive (`leave_field`).
+var left_field := false
 var _actor: BattleActor
 var _rested_breath := -1
 var _cooldown_until_msec: int = 0
@@ -120,6 +122,14 @@ func defeated_flag() -> String:
 	if not defeated_flag_override.is_empty():
 		return defeated_flag_override
 	return EncounterCatalog.defeated_flag(group_id)
+
+
+## #606: this hostile left a running fight alive (an escaped thief). It is gone from the field
+## now, not downed: no body stays behind, and it no longer holds its group open.
+func leave_field() -> void:
+	left_field = true
+	velocity = Vector2.ZERO
+	_retire()
 
 
 func _retire() -> void:
