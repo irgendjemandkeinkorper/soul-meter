@@ -148,6 +148,16 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 **Answer:** `97: A`
 ([full text](owner-packets/94.md); split from item 94 (a); one companion won 7 of 8, a party of four 6 of 6; #609, #740)
 
+### 103. Should the Bloodbellow attack the moment the North Road pack is beaten?
+**Blocks:** nothing · **Your time:** 2 min
+
+- **A (recommended):** No. It holds back until the party walks toward it. The player gets a moment to heal, save and spend the new level. The road loses one surprise.
+- **B:** Yes, as it plays now. The road is brutal and memorable. In the test game the leader went into it with one health point, straight from the last fight.
+- **C:** Move the thief back so the pack fight ends further away. The gap returns as it was. The order of scout, pack and thief gets tighter.
+
+**Answer:** `103: A`
+(new item; found 2026-12-26 playing the exported game with every open change merged; world/dorthkor_road.tscn, #740; answer with item 97)
+
 ### 95. Is it fair that a badly hurt party can lose a road ambush before it acts?
 **Blocks:** nothing · **Your time:** 2 min
 
