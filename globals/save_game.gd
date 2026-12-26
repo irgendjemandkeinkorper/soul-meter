@@ -84,6 +84,15 @@ var unit_roster := UnitRoster.new()
 var world_structures := WorldStructuresScript.new()
 ## E4.1 (#345): per-map random spawn slots. Saved as the additive `spawn_state` key.
 var spawn_director := SpawnDirector.new()
+## #712: the session clock (measured play time per beat and map). Saved as the additive
+## `session_clock` key, no schema bump: a save without it loads with an empty clock.
+var session_clock := SessionClock.new()
+
+
+func _init() -> void:
+	# A child from the start, so a SaveGame built outside the tree (tests) still frees it.
+	session_clock.name = "SessionClock"
+	add_child(session_clock)
 
 
 func _ready() -> void:
@@ -302,6 +311,7 @@ func capture_runtime_state() -> Dictionary:
 		"world_structures": world_structures.to_dict(),
 		"spawn_state": spawn_director.to_dict(),
 		"class_resources": Battle.class_resources_to_dict(),
+		"session_clock": session_clock.to_dict(),
 	}
 
 
@@ -325,6 +335,7 @@ func restore_runtime_state(snapshot: Dictionary) -> bool:
 	world_structures.from_dict(snapshot.get("world_structures", {}))
 	spawn_director.from_dict(snapshot.get("spawn_state", {}))
 	Battle.restore_class_resources(snapshot.get("class_resources", {}))
+	session_clock.from_dict(snapshot.get("session_clock", {}))
 	return restored
 
 
@@ -407,6 +418,8 @@ func _load_from(primary_path: String, fallback_path: String) -> bool:
 	_set_pending_destination(destination)
 	_elapsed_before_load = int(payload.get("elapsed_seconds", 0))
 	_run_started_unix = int(Time.get_unix_time_from_system())
+	session_clock.from_dict(payload.get("session_clock", {}))
+	session_clock.start()
 	loaded.emit()
 	load_requested.emit(destination)
 	return true
@@ -612,6 +625,8 @@ func new_game() -> void:
 	_set_pending_destination(destination)
 	_elapsed_before_load = 0
 	_run_started_unix = int(Time.get_unix_time_from_system())
+	session_clock.reset()
+	session_clock.start()
 	_pending_autosave_reason = CHECKPOINT_NAMES[Checkpoint.NEW_GAME]
 	if not _armed_ng_plus.is_empty():
 		var armed := _armed_ng_plus
@@ -709,6 +724,8 @@ func _build_payload() -> Dictionary:
 		# #223 additive key (no schema bump): per-combatant class-resource state. Mid-battle save
 		# is not a Ch1 behaviour, so this is `{}` outside a live battle; loader defaults `{}`.
 		"class_resources": Battle.class_resources_to_dict(),
+		# #712 additive key (no schema bump): the session clock; older saves start empty.
+		"session_clock": session_clock.to_dict(),
 	}
 	if scene:
 		var current_location := LocationRegistry.by_scene(scene.scene_file_path)

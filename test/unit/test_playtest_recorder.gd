@@ -248,6 +248,17 @@ func test_export_carries_the_soul_log_in_the_record_and_as_json() -> void:
 	assert_int(((parsed as Dictionary)["soul_log"] as Array).size()).is_equal(2)
 
 
+## #712: the export also writes the session clock's report, ready for the packet.
+func test_export_writes_the_session_clock_report() -> void:
+	var recorder: Node = _new_recorder()
+	var export_path: String = str(recorder.call("export_now"))
+	var clock_path := export_path.get_base_dir().path_join("session_clock.md")
+	assert_bool(FileAccess.file_exists(clock_path)).is_true()
+	assert_str(FileAccess.get_file_as_string(clock_path)).is_equal(
+		SaveGame.session_clock.report_markdown()
+	)
+
+
 func test_record_says_so_when_no_soul_changed() -> void:
 	var markdown: String = RecorderScript.build_markdown([], {}, 0, [])
 	assert_str(markdown).contains("### Soul log")
