@@ -106,19 +106,25 @@ func refresh() -> void:
 
 
 ## #285 slice 5: a read enemy's locked intent, e.g. "→ Kero · head · 70% · 9 dmg · 25% injury".
-## Every number is the controller's own forecast; this only formats it.
+## Every number is the controller's own forecast; this only formats it. #605: the other kinds
+## carry their SR5 name ("→ Kero · flank", "→ Wight · guard-ally", "call", "flee").
 static func intent_line(intent: Dictionary) -> String:
-	var parts: PackedStringArray = ["→ %s" % str(intent.get("target_name", "?"))]
-	if str(intent.get("kind", "")) != "strike":
+	var kind := str(intent.get("kind", ""))
+	var parts: PackedStringArray = []
+	if intent.has("target_name"):
+		parts.append("→ %s" % str(intent["target_name"]))
+	if kind == "advance":
 		parts.append("advancing")
-		return " · ".join(parts + _scan_parts(intent))
-	if not str(intent.get("aim_location", "")).is_empty():
-		parts.append(str(intent["aim_location"]))
-	if intent.has("hit_chance"):
-		parts.append("%d%%" % int(intent["hit_chance"]))
-		parts.append("%d dmg" % int(intent.get("damage_on_hit", 0)))
-		if int(intent.get("injury_chance", 0)) > 0:
-			parts.append("%d%% injury" % int(intent["injury_chance"]))
+	elif kind != "strike" and not kind.is_empty():
+		parts.append(kind)
+	if kind in ["strike", "flank"]:
+		if not str(intent.get("aim_location", "")).is_empty():
+			parts.append(str(intent["aim_location"]))
+		if intent.has("hit_chance"):
+			parts.append("%d%%" % int(intent["hit_chance"]))
+			parts.append("%d dmg" % int(intent.get("damage_on_hit", 0)))
+			if int(intent.get("injury_chance", 0)) > 0:
+				parts.append("%d%% injury" % int(intent["injury_chance"]))
 	return " · ".join(parts + _scan_parts(intent))
 
 

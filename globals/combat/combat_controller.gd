@@ -244,6 +244,15 @@ var _holds: Dictionary = {}
 ## #285 slice 5: intents locked by Sacred Clarity, {enemy combat_id: {action_id, target_id,
 ## aim_location, read_by}}. Battle-scoped; spent by that enemy's next turn.
 var _locked_intents: Dictionary = {}
+## #605: every enemy's coarse plan (kind, target), cached until the next combat event.
+var intent_planner := EnemyIntentPlanner.new()
+## #605 call intent: `func(enemy: BattleActor, dry_run: bool) -> int`, the idle hostiles a call
+## from `enemy` would alert (dry run) or did alert. Battle sets it for ambient sessions only;
+## unset, no enemy calls (a set-piece has no idle neighbours to call).
+var call_alerter: Callable
+## #605: the coarse intent the enemy now acting is carrying out; its outcomes record it, so the
+## shown icon and the executed turn can be compared (the mirror harness). "" outside such a turn.
+var _enemy_turn_intent := ""
 ## Effects that only ever address an object or a working, never a creature or a cell.
 const _OBJECT_ONLY_EFFECTS: Array[StringName] = [&"reclaim", &"rot_the_brace", &"sever", &"hold_note", &"anchor"]
 var _encounter_id: StringName = &""
@@ -287,6 +296,7 @@ func configure(
 	battlefield = positioning
 	rules = combat_rules
 	scheduler = TurnScheduler.create_default(rules)
+	intent_planner.configure(self)
 	skill_check_service = check_service
 	if skill_check_service == null:
 		var main_loop := Engine.get_main_loop()
@@ -523,6 +533,7 @@ func start(
 	material.reset()
 	_holds.clear()
 	_locked_intents.clear()
+	intent_planner.reset()
 	for combatant: BattleActor in allies + enemies:
 		combatant.impositions.clear()
 		combatant.signature_defense_bonus = 0
@@ -1944,14 +1955,32 @@ func _translate_scheduler_extras(result: Dictionary) -> void:
 ## which enemy this is and when. Grid-capable battlefields plan a legal move before committing;
 ## attack affordability is checked only after a target is in range.
 func _resolve_enemy_actor(actor: BattleActor) -> void:
+	_enemy_turn_intent = ""
 	if KitAI.runs(actor):
 		_resolve_kit_enemy(actor)
 		return
-	var enemy_action := action_by_id(&"enemy-strike")
+	# #605: the turn reads the board as it stands, even if a fixture moved someone without an
+	# event; on an unchanged board this is the plan the last snapshot showed.
+	intent_planner.invalidate()
 	# #285 slice 5: the turn executes the enemy's plan, so a locked (read) intent and an unread
 	# enemy run the same path. The lock is spent by this turn whatever it does.
 	var plan := plan_enemy_turn(actor)
 	_locked_intents.erase(actor.combat_id)
+	_enemy_turn_intent = EnemyIntentPlanner.coarse_of(plan)
+	match str(plan.get("kind", "")):
+		EnemyIntentPlanner.HOLD:
+			_resolve_enemy_guard(actor)
+			return
+		EnemyIntentPlanner.CALL:
+			_resolve_enemy_call(actor)
+			return
+		EnemyIntentPlanner.FLEE:
+			_resolve_enemy_flee(actor, plan)
+			return
+		EnemyIntentPlanner.GUARD_ALLY:
+			_resolve_enemy_guard_ally(actor, plan)
+			return
+	var enemy_action := action_by_id(&"enemy-strike")
 	var target := actor_by_id(StringName(str(plan.get("target_id", ""))))
 	if target == null:
 		# No plan (no living ally, or this fight has no enemy strike). Under charge time a turn
@@ -1964,24 +1993,19 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 		# One search serves the choice and the walk (#642 H3/H4): the memo's tree gives every
 		# stand `_best_enemy_position()` scores, the chosen stand's path and the move's own
 		# check, each the answer a fresh search gives. The move's write ends the memo.
-		var memo := battlefield.has_method("begin_path_memo")
-		if memo:
-			battlefield.call("begin_path_memo", actor, _enemy_move_budget(actor))
-		var destination := _best_enemy_position(actor, target)
-		if destination != &"":
-			_resolve_enemy_move(actor, target, destination)
-			if memo:
-				battlefield.call("end_path_memo")
+		var flank := str(plan.get("kind", "")) == EnemyIntentPlanner.FLANK
+		var pick := func() -> StringName:
+			var stand := _best_flank_position(actor, target) if flank else &""
+			return stand if stand != &"" else _best_enemy_position(actor, target)
+		if _enemy_walk(actor, target, pick):
 			return
-		if memo:
-			battlefield.call("end_path_memo")
 		_emit_event(
 			&"action_refused", actor, target, {"action_id": enemy_action.id, "reason": targeting}
 		)
 		_force_pass(actor)
 		return
 	var aim_options: Dictionary = {}
-	if str(plan.get("kind", "")) == "strike":
+	if str(plan.get("kind", "")) in [EnemyIntentPlanner.STRIKE, EnemyIntentPlanner.FLANK]:
 		if not str(plan.get("aim_location", "")).is_empty():
 			aim_options = {"aim_location": str(plan["aim_location"])}
 	else:
@@ -2025,9 +2049,178 @@ func _resolve_enemy_actor(actor: BattleActor) -> void:
 	outcome["ct_spent"] = int(commit_result.get("ct_spent", 0))
 	outcome["ap_remaining"] = actor.action_points
 	outcome["charge_remaining"] = int(commit_result.get("charge", 0))
+	outcome["intent"] = _enemy_turn_intent
 	_emit_event(&"action_resolved", actor, target, outcome)
 	scheduler.release(actor)
 	_change_balance(actor.balance_affinity * actor.balance_pressure, actor)
+
+
+## #605: one walk chosen by `pick` (a stand, or `&""` for none) and taken, inside one path memo
+## so the choice and the walk read the same search. False when `pick` found no stand.
+func _enemy_walk(actor: BattleActor, facing_target: BattleActor, pick: Callable) -> bool:
+	var memo := battlefield.has_method("begin_path_memo")
+	if memo:
+		battlefield.call("begin_path_memo", actor, _enemy_move_budget(actor))
+	var destination: StringName = pick.call()
+	if destination != &"":
+		_resolve_enemy_move(actor, facing_target, destination)
+	if memo:
+		battlefield.call("end_path_memo")
+	return destination != &""
+
+
+## #605 hold, and guard-ally once in place: the enemy Guards where it stands, through the
+## catalog's guard (owner 2026-12-15: existing verbs only).
+func _resolve_enemy_guard(actor: BattleActor) -> void:
+	var guard := action_by_id(&"guard")
+	if guard == null:
+		_force_pass(actor)
+		return
+	var commit_result := scheduler.commit(actor, guard)
+	if not bool(commit_result.get("allowed", false)):
+		_force_pass(actor)
+		return
+	var outcome := _apply_action(actor, actor, guard)
+	_finish_hold_turn(actor)
+	outcome["action_id"] = guard.id
+	outcome["verb"] = guard.verb
+	outcome["ap_cost"] = guard.ap_cost
+	outcome["ct_spent"] = int(commit_result.get("ct_spent", 0))
+	outcome["ap_remaining"] = actor.action_points
+	outcome["charge_remaining"] = int(commit_result.get("charge", 0))
+	outcome["intent"] = _enemy_turn_intent
+	_emit_event(&"action_resolved", actor, actor, outcome)
+	scheduler.release(actor)
+
+
+## #605 call (owner 2026-12-15): the caller spends its turn, and every idle hostile within the
+## call radius is alerted now through the session's own alert and admission path, so invariant
+## A1 still seats the party before any newcomer acts. One call per enemy per fight.
+func _resolve_enemy_call(actor: BattleActor) -> void:
+	intent_planner.mark_called(actor)
+	var reach := int(call_alerter.call(actor, true)) if call_alerter.is_valid() else 0
+	_emit_event(&"enemy_called", actor, null, {
+		"intent": EnemyIntentPlanner.CALL, "within_reach": reach,
+		"message": "%s calls for help." % actor.display_name,
+	})
+	_force_pass(actor)
+	if call_alerter.is_valid():
+		call_alerter.call(actor, false)
+
+
+## #605 flee, until #612 (owner 2026-12-15): back away from the party and stay in the fight.
+## Cornered, with no stand farther from every party member, it Guards instead.
+func _resolve_enemy_flee(actor: BattleActor, plan: Dictionary) -> void:
+	var threat := actor_by_id(StringName(str(plan.get("target_id", ""))))
+	if threat == null or not _enemy_walk(actor, threat, _flee_position.bind(actor)):
+		_resolve_enemy_guard(actor)
+
+
+## #605 guard-ally (owner 2026-12-15): stand beside the threatened friend, between it and the
+## nearest party member, then Guard. A walk that gets no nearer Guards in place.
+func _resolve_enemy_guard_ally(actor: BattleActor, plan: Dictionary) -> void:
+	var friend := actor_by_id(StringName(str(plan.get("friend_id", ""))))
+	var threat := actor_by_id(StringName(str(plan.get("target_id", ""))))
+	if friend == null or threat == null or _cell_distance(actor, friend) <= 1:
+		_resolve_enemy_guard(actor)
+		return
+	if not _enemy_walk(actor, threat, _guard_ally_position.bind(actor, friend, threat)):
+		_resolve_enemy_guard(actor)
+
+
+## Steps between two combatants on cells; -1 when either has no cell.
+func _cell_distance(a: BattleActor, b: BattleActor) -> int:
+	var from: Dictionary = battlefield.describe_position(battlefield.position_of(a))
+	var to: Dictionary = battlefield.describe_position(battlefield.position_of(b))
+	if not from.has("cell") or not to.has("cell"):
+		return -1
+	return GridMetric.distance(from["cell"], to["cell"])
+
+
+## The reachable stand that leaves `actor` farthest from its nearest party member, if any is
+## farther than where it stands. Ties break on the position's text, as `_best_enemy_position`.
+func _flee_position(actor: BattleActor) -> StringName:
+	var party_cells: Array[Vector2i] = []
+	for ally: BattleActor in allies:
+		if ally.is_alive():
+			var at: Dictionary = battlefield.describe_position(battlefield.position_of(ally))
+			if at.has("cell"):
+				party_cells.append(at["cell"])
+	var held: Dictionary = battlefield.describe_position(battlefield.position_of(actor))
+	if party_cells.is_empty() or not held.has("cell"):
+		return &""
+	var best := &""
+	var best_gap := _nearest_gap(held["cell"], party_cells)
+	for candidate: StringName in battlefield.reachable_positions(actor, _enemy_move_budget(actor)):
+		var described: Dictionary = battlefield.describe_position(candidate)
+		if not described.has("cell"):
+			continue
+		var gap := _nearest_gap(described["cell"], party_cells)
+		if gap > best_gap or (gap == best_gap and best != &"" and String(candidate) < String(best)):
+			best = candidate
+			best_gap = gap
+	return best
+
+
+static func _nearest_gap(cell: Vector2i, others: Array[Vector2i]) -> int:
+	var gap := 2147483647
+	for other: Vector2i in others:
+		gap = mini(gap, GridMetric.distance(cell, other))
+	return gap
+
+
+## A reachable stand beside `friend`, nearest `threat` (between the two); else the stand that
+## gets nearest `friend`, if nearer than now. `&""` when no walk helps.
+func _guard_ally_position(actor: BattleActor, friend: BattleActor, threat: BattleActor) -> StringName:
+	var friend_at: Dictionary = battlefield.describe_position(battlefield.position_of(friend))
+	var threat_at: Dictionary = battlefield.describe_position(battlefield.position_of(threat))
+	if not friend_at.has("cell") or not threat_at.has("cell"):
+		return &""
+	var friend_cell: Vector2i = friend_at["cell"]
+	var threat_cell: Vector2i = threat_at["cell"]
+	var best := &""
+	var best_key: Array = [2, _cell_distance(actor, friend), 0]
+	for candidate: StringName in battlefield.reachable_positions(actor, _enemy_move_budget(actor)):
+		var described: Dictionary = battlefield.describe_position(candidate)
+		if not described.has("cell"):
+			continue
+		var to_friend := GridMetric.distance(described["cell"], friend_cell)
+		var key: Array = (
+			[0, GridMetric.distance(described["cell"], threat_cell), 0] if to_friend <= 1
+			else [1, to_friend, 0]
+		)
+		if key < best_key or (key == best_key and best != &"" and String(candidate) < String(best)):
+			best = candidate
+			best_key = key
+	return best
+
+
+## #605 flank: a reachable stand beside `target` and off its front, the rear before a side;
+## `&""` when none is in reach this turn (the walk then advances as a strike does).
+func _best_flank_position(actor: BattleActor, target: BattleActor) -> StringName:
+	var target_at: Dictionary = battlefield.describe_position(battlefield.position_of(target))
+	var facing := battlefield.facing_of(target)
+	if not target_at.has("cell") or facing == &"":
+		return &""
+	var target_cell: Vector2i = target_at["cell"]
+	var rear := _opposite_facing(facing)
+	var jump := actor.jump()
+	var best := &""
+	var best_rank := 2
+	for candidate: StringName in battlefield.reachable_positions(actor, _enemy_move_budget(actor)):
+		var described: Dictionary = battlefield.describe_position(candidate)
+		if not described.has("cell") or GridMetric.distance(described["cell"], target_cell) != 1:
+			continue
+		if absi(int(described.get("elevation", 0)) - int(target_at.get("elevation", 0))) > jump:
+			continue
+		var side := _facing_for_delta((described["cell"] as Vector2i) - target_cell)
+		if side == &"" or side == facing:
+			continue
+		var rank := 0 if side == rear else 1
+		if rank < best_rank or (rank == best_rank and String(candidate) < String(best)):
+			best = candidate
+			best_rank = rank
+	return best
 
 
 ## Steps a class-kit enemy may take in one turn before it must pass: a guard against any
@@ -2181,31 +2374,68 @@ func reachable_for(actor: BattleActor) -> Array[Dictionary]:
 ## Unread, it is the Chapter 1 plan: strike the first living ally with the best forecast aim.
 ## Read (Sacred Clarity), the target and aim are held unless the target has fallen or the aim
 ## has closed. Forecast data only, so planning early and planning at turn time agree.
+## #605: the enemy's whole plan for its next turn: the planner's coarse choice (kind, target,
+## friend) with the strike's detail added. `kind` is one of EnemyIntentPlanner's; "advance" is a
+## strike whose target is out of reach. A Sacred Clarity read keeps its kind and target while
+## they stay possible, and its aim while that stays legal (rulings 2026-10-29).
 func plan_enemy_turn(actor: BattleActor) -> Dictionary:
 	var enemy_action := action_by_id(&"enemy-strike")
 	var locked: Dictionary = _locked_intents.get(actor.combat_id, {})
-	var target := actor_by_id(StringName(str(locked.get("target_id", ""))))
-	var held := target != null and target.is_alive() and allies.has(target)
-	if not held:
-		target = _first_living(allies)
-	if target == null or enemy_action == null:
+	var coarse := intent_planner.plan(actor, locked)
+	if coarse.is_empty() or enemy_action == null:
 		return {}
-	var plan := {
-		"kind": "strike", "action_id": String(enemy_action.id),
-		"target_id": String(target.combat_id), "aim_location": "",
-	}
-	var targeting := battlefield.target_query(actor, target, enemy_action.target_profile)
-	if not bool(targeting.get("allowed", false)) and bool(battlefield.capabilities().get("cells", false)):
-		plan["kind"] = "advance"
+	var plan := coarse.duplicate()
+	plan["action_id"] = String(enemy_action.id)
+	plan["aim_location"] = ""
+	var kind := str(plan["kind"])
+	var target := actor_by_id(StringName(str(plan.get("target_id", ""))))
+	var strikes_now := kind == EnemyIntentPlanner.STRIKE or (
+		kind == EnemyIntentPlanner.FLANK and intent_planner.in_reach(actor, target)
+	)
+	if not strikes_now or target == null:
 		return plan
 	var locked_aim := StringName(str(locked.get("aim_location", "")))
-	if held and str(locked.get("kind", "")) == "strike" and (
-		locked_aim.is_empty() or _enemy_aim_open(actor, target, enemy_action, locked_aim)
-	):
+	var held := str(locked.get("target_id", "")) == String(target.combat_id) and str(locked.get("kind", "")) == kind
+	if held and (locked_aim.is_empty() or _enemy_aim_open(actor, target, enemy_action, locked_aim)):
 		plan["aim_location"] = String(locked_aim)
 	else:
 		plan["aim_location"] = str(choose_enemy_aim(actor, target, enemy_action).get("aim_location", ""))
 	return plan
+
+
+## #605 SR5: the coarse intent kind a living enemy shows now, `""` for anyone else. A class-kit
+## enemy shows the kind of the step its kit would open its turn with.
+func intent_kind_of(actor: BattleActor) -> String:
+	if actor == null or not actor.is_alive() or not enemies.has(actor):
+		return ""
+	if KitAI.runs(actor):
+		return intent_planner.cached_value(actor, _kit_intent_kind)
+	return intent_planner.coarse_kind(actor, _locked_intents.get(actor.combat_id, {}))
+
+
+func _kit_intent_kind(actor: BattleActor) -> String:
+	var step := KitAI.plan_step(self, actor, _kit_used.get(actor.combat_id, []))
+	match str(step.get("kind", "pass")):
+		"move":
+			return EnemyIntentPlanner.STRIKE
+		"act":
+			var action := step.get("action") as CombatAction
+			var target := step.get("target") as BattleActor
+			if target != null and target != actor and enemies.has(target):
+				return EnemyIntentPlanner.GUARD_ALLY
+			if action != null and action.kind == CombatAction.Kind.GUARD:
+				return EnemyIntentPlanner.HOLD
+			if target == null or target == actor:
+				return EnemyIntentPlanner.HOLD if action == null or action.verb not in [
+					CombatAction.Verb.ATTACK, CombatAction.Verb.CAST
+				] else EnemyIntentPlanner.STRIKE
+			return EnemyIntentPlanner.STRIKE
+	return EnemyIntentPlanner.HOLD
+
+
+## #605 call: whether a call from `enemy` would alert anyone now.
+func can_call(enemy: BattleActor) -> bool:
+	return call_alerter.is_valid() and int(call_alerter.call(enemy, true)) > 0
 
 
 func _enemy_aim_open(actor: BattleActor, target: BattleActor, action: CombatAction, location: StringName) -> bool:
@@ -2223,11 +2453,14 @@ func lock_enemy_intent(enemy_id: StringName, read_by: StringName) -> Dictionary:
 		return _blocked(&"no_target", "Sacred Clarity needs a living enemy.", {"type": &"living_enemy"})
 	if _locked_intents.has(enemy_id):
 		return _blocked(&"intent_read", "%s is already read." % enemy.display_name, {})
+	# A read is never served from the cache: it plans from the board as it stands now.
+	intent_planner.invalidate()
 	var plan := plan_enemy_turn(enemy)
 	if plan.is_empty():
 		return _blocked(&"no_target", "%s has no one to act against." % enemy.display_name, {})
 	plan["read_by"] = String(read_by)
 	_locked_intents[enemy_id] = plan
+	intent_planner.invalidate()
 	_discover_by_scan(enemy)
 	return _allowed({"intent": shown_intent(enemy)})
 
@@ -2258,10 +2491,27 @@ func shown_intent(enemy: BattleActor) -> Dictionary:
 	if enemy == null or not _locked_intents.has(enemy.combat_id):
 		return {}
 	var shown := plan_enemy_turn(enemy)
+	if shown.is_empty():
+		return {}
+	shown["weaknesses"] = _scanned_weaknesses(enemy)
+	shown["element"] = String(enemy.element_id)
+	shown["resists"] = _scanned_resistances(enemy)
+	var kind := str(shown["kind"])
+	# #605: a call and a flee name no one; guard-ally names the friend it stands by.
+	if kind in [EnemyIntentPlanner.CALL, EnemyIntentPlanner.FLEE]:
+		return shown
+	if kind == EnemyIntentPlanner.GUARD_ALLY:
+		var friend := actor_by_id(StringName(str(shown.get("friend_id", ""))))
+		if friend != null:
+			shown["target_name"] = friend.display_name
+		return shown
 	var target := actor_by_id(StringName(str(shown.get("target_id", ""))))
 	if target == null:
 		return {}
-	if str(shown.get("kind", "")) == "strike":
+	var strikes_now := kind == EnemyIntentPlanner.STRIKE or (
+		kind == EnemyIntentPlanner.FLANK and intent_planner.in_reach(enemy, target)
+	)
+	if strikes_now:
 		# Hold the Door: show the strike where it will land, as the commit resolves it.
 		var warden := _door_warden(enemy, target, action_by_id(StringName(str(shown.get("action_id", "")))))
 		if warden != target:
@@ -2271,10 +2521,7 @@ func shown_intent(enemy: BattleActor) -> Dictionary:
 			shown["aim_location"] = ""
 			target = warden
 	shown["target_name"] = target.display_name
-	shown["weaknesses"] = _scanned_weaknesses(enemy)
-	shown["element"] = String(enemy.element_id)
-	shown["resists"] = _scanned_resistances(enemy)
-	if str(shown["kind"]) != "strike":
+	if not strikes_now:
 		return shown
 	var action := action_by_id(StringName(str(shown["action_id"])))
 	var options := {}
@@ -2465,6 +2712,10 @@ func _enemy_position_score(
 
 
 ## The CT an enemy may spend walking: the largest action's, less for its injuries.
+func enemy_move_budget(actor: BattleActor) -> int:
+	return _enemy_move_budget(actor)
+
+
 func _enemy_move_budget(actor: BattleActor) -> int:
 	return int(
 		float(rules.maximum_action_ct_cost if rules != null else 0)
@@ -2501,6 +2752,7 @@ func _resolve_enemy_move(actor: BattleActor, target: BattleActor, destination: S
 	outcome["ct_spent"] = int(commit_result.get("ct_spent", 0))
 	outcome["ap_remaining"] = actor.action_points
 	outcome["charge_remaining"] = int(commit_result.get("charge", 0))
+	outcome["intent"] = _enemy_turn_intent
 	_emit_event(&"action_resolved", actor, target, outcome)
 	_face_toward(actor, target)
 	scheduler.release(actor)
@@ -4572,6 +4824,10 @@ func _emit_event(
 	event.actor_id = actor.combat_id if actor else &""
 	event.target_id = target.combat_id if target else &""
 	event.data = payload.duplicate(true)
+	# #605: the board changed since the last event, so every cached plan is stale; the snapshot
+	# below must show the plans this state gives (SR5: an icon never outlives its plan).
+	intent_planner.invalidate()
+	intent_planner.observe(event)
 	event.data["snapshot"] = snapshot()
 	# The parent event goes out BEFORE any hook runs: a hook that enqueues or cancels emits a
 	# child event with a higher sequence, and replay must see parent then child, monotonic.
@@ -4708,6 +4964,8 @@ func _actor_snapshots(group: Array[BattleActor]) -> Array[Dictionary]:
 			),
 			"impositions": _row_part(parts, &"impositions", actor.impositions, true),
 			"intent": _row_part(parts, &"intent", shown_intent(actor), false),
+			# #605 SR5: the coarse kind every living enemy shows ("" for allies and the fallen).
+			"intent_kind": intent_kind_of(actor),
 		}
 		row.make_read_only()
 		result.append(row)

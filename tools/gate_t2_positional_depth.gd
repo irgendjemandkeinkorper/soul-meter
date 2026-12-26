@@ -14,13 +14,20 @@ extends SceneTree
 ## - Arm A: the shared ally policy includes elevation, facing, and rear-access scoring.
 ## - Arm B: the same policy with those positional score terms set to zero.
 ## - Enemy policy: production CombatController AI in both arms; it seeks reachable height and
-##   faces the party through the BattlefieldModel capability seam.
+##   faces the party through the BattlefieldModel capability seam. Since #605 its target choice
+##   and intent sets are pinned to the pre-#605 enemy (see "Enemy policy pinned" below).
 ## - PASS threshold (OWNER-AMENDED 2026-08-24 after run 4, #169 — the original "Arm A victory
 ##   AND Arm B defeat" stands as the first clause): Arm A victory AND EITHER Arm B defeat OR
 ##   (Arm B loses at least one party member while Arm A loses none). The HP-differential
 ##   rider from the first amendment was dropped by the owner's final ruling (2026-08-24,
 ##   final-ruleset rerun): a party death against a full-strength squad is the decisive
 ##   differential. History and caveats: docs/gate-t2-evidence.md.
+## - Enemy policy pinned (owner, 2026-12-15, #605): #605's threat score focuses the lowest-HP
+##   member in reach, and against it the positional arm splits the party and loses (no score
+##   variant tried passes). The owner pinned this harness to the AI the gate was ratified
+##   against: no intent sets, and every enemy targets the first living party member
+##   (`EnemyIntentPlanner.first_member_targeting`). Play uses the #605 AI. Gate T-2 therefore
+##   measures positional depth against the pre-#605 enemy, not the production one.
 ## - Probe party Reason (2026-10-10, #283 F3b): CT now keys on Reason (`5 + Reason`). The probe
 ##   party had no Reason, which would run it at 5 — below any real party member (Reason 2..5).
 ##   It is authored at Reason 2, the floor of the real range. Run 6 in the evidence doc.
@@ -112,6 +119,7 @@ static func _run_arm(use_positioning: bool, encounter_id: StringName = ENCOUNTER
 	var loaded_rules := load("res://data/combat/combat_rules.tres") as CombatRules
 	var rules: CombatRules = loaded_rules.duplicate(true) as CombatRules
 	rules.use_grid_battlefield = true
+	rules.enemy_intent_sets = {}  # pinned to the pre-#605 enemy (header note)
 	var ground: TileMapLayer = _ground()
 	var battlefield := GridBattlefieldModel.new()
 	battlefield.configure(rules)
@@ -134,6 +142,7 @@ static func _run_arm(use_positioning: bool, encounter_id: StringName = ENCOUNTER
 	actions.append(move_action)
 	var controller := CombatController.new()
 	controller.configure(actions, battlefield, rules)
+	controller.intent_planner.first_member_targeting = true
 	controller.start(allies, enemies, StringName("gate-t2-%d" % SEED))
 
 	var decisions := 0

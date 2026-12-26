@@ -319,6 +319,12 @@ func _wrote() -> void:
 	_path_memo = {}
 
 
+## `_revision`: every seat, occupancy, side, terrain or rules write and every rebuild (#642).
+## Facing is not a board write; nothing keyed on this may depend on facing.
+func board_revision() -> int:
+	return _revision
+
+
 func _touch(cell: Vector2i) -> void:
 	_cell_revisions[cell] = _revision
 

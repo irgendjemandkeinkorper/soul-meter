@@ -48,6 +48,21 @@ extends Resource
 ## continuation of the previous turn. DeepSeek sweeps the number in F2.
 @export var admission_delay: int = 40
 
+## #605 (Roadmap P3.3), owner rulings 2026-12-15 — all PROVISIONAL. The enemy intents each
+## archetype may plan beyond strike (`EnemyIntentPlanner`): "hold", "flank", "guard-ally", "call",
+## "flee". Every enemy also strikes, and advances when its target is out of reach.
+@export var enemy_intent_sets: Dictionary = {}
+## Below this fraction of maximum HP, an archetype with "flee" backs away from the party.
+@export_range(0.0, 1.0) var enemy_flee_hp_fraction: float = 0.25
+## A call alerts every idle hostile within this many times the caller's chain radius.
+@export var enemy_call_radius_scale: float = 2.0
+## Guard-ally looks for a threatened friend within this many cells of itself...
+@export var enemy_guard_ally_radius: int = 6
+## ...where "threatened" means a party member stands within this many cells of the friend.
+@export var enemy_threat_distance: int = 2
+## The threat score's "isolated": no other living party member within this many cells.
+@export var enemy_isolation_distance: int = 2
+
 
 func action_points_for(actor: BattleActor) -> int:
 	var divisor := maxi(1, attribute_points_per_ap)

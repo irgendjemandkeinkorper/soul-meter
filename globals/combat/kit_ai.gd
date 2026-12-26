@@ -61,9 +61,9 @@ static func plan_step(controller: CombatController, actor: BattleActor, used_com
 			best = _better(best, {"kind": "act", "action": action, "target": target, "options": options, "value": value})
 	if not best.is_empty() and float(best["value"]) > PROVISIONAL_GUARD_VALUE:
 		return best
-	# Charge time has no walk-and-act planner for kit units yet: they close the distance here
-	# and strike on a later step. Whether they should plan a walk-in like the player's click
-	# (`approach_plan_ct`) is the enemy planner's decision (#605), not this file's.
+	# Under charge time an enemy turn is one action: kit units close the distance here and strike
+	# on a later turn, as every archetype enemy does. #605 kept that: no enemy plans the player's
+	# walk-in (`approach_plan_ct`).
 	var advance := _advance(controller, actor, foes)
 	if not advance.is_empty():
 		return advance

@@ -12,3 +12,16 @@ maximum_action_points = 8
 context_resolution_ap_cost = 2
 cover_defense_bonus = 2
 flank_power_bonus = 2
+enemy_intent_sets = {
+"bog-wight": ["hold"],
+"cleaned-jawbrace-guard": ["hold", "guard-ally", "call"],
+"gnaal-breach-hound": ["flank"],
+"gnaal-rift-scavenger": ["flank", "flee"],
+"loam-maddened-boar": [],
+"mustered-bloodbellow": ["call", "hold"]
+}
+enemy_flee_hp_fraction = 0.25
+enemy_call_radius_scale = 2.0
+enemy_guard_ally_radius = 6
+enemy_threat_distance = 2
+enemy_isolation_distance = 2

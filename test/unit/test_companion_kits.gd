@@ -121,11 +121,13 @@ func test_ghorr_take_ten_off_alacrity_checks_only() -> void:
 
 
 func test_hold_the_door_forecasts_and_commits_and_takes_the_next_attack() -> void:
-	# The Vael is the first living ally, so the scripted enemy at (1, 1) aims its strike there.
+	# The enemy at (1, 1) reaches both; the Vael has the lower HP, so the threat score (#605) aims
+	# the strike there.
 	var battle := _battle(["vael", "", "ghorr", ""], [Vector2i(1, 1)])
 	var controller: CombatController = battle["controller"]
 	var guarded: BattleActor = battle["allies"][0]
 	var warden: BattleActor = battle["allies"][1]
+	guarded.hp -= 10
 	var enemy: BattleActor = battle["enemies"][0]
 	assert_bool(controller.end_turn()).is_true()
 	assert_object(controller.active_actor()).is_same(warden)
