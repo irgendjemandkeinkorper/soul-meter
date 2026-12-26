@@ -386,3 +386,32 @@ func test_a_click_on_the_north_road_walks_the_player() -> void:
 		click.global_position = click.position
 		viewport.push_input(click, true)
 	assert_bool(controller.has_path()).is_true()
+
+
+## #711, #744: any scenery rectangle that takes the mouse hides the ground under it from clicks.
+## The keys still walk there, so only a mouse player notices.
+func test_no_map_scenery_takes_the_mouse() -> void:
+	var maps := 0
+	var files: Array[String] = []
+	for folder: String in ["res://world", "res://world/interiors"]:
+		for file: String in DirAccess.get_files_at(folder):
+			if file.ends_with(".tscn"):
+				files.append(folder.path_join(file))
+	for file: String in files:
+		var root: Node = auto_free((load(file) as PackedScene).instantiate())
+		if root.find_child("Player", true, false) == null:
+			continue
+		maps += 1
+		for node: Node in root.find_children("*", "Control", true, false):
+			var control := node as Control
+			var in_layer := false
+			var above: Node = control.get_parent()
+			while above != null:
+				in_layer = in_layer or above is CanvasLayer or above is Control
+				above = above.get_parent()
+			if in_layer or control is BaseButton:
+				continue
+			assert_int(control.mouse_filter).override_failure_message(
+				"%s: %s takes mouse clicks" % [file, root.get_path_to(control)]
+			).is_equal(Control.MOUSE_FILTER_IGNORE)
+	assert_int(maps).is_greater(20)
