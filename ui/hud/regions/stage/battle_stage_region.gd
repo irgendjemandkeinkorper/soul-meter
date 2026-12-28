@@ -65,6 +65,10 @@ const COVER_ART_TILE_WIDTHS := 1.35  # prop footprint relative to a tile's width
 const ACTION_FEEDBACK_SECONDS := 0.7
 const KO_MODULATE := Color(0.5, 0.5, 0.56, 0.45)
 const KO_FALL_RADIANS := deg_to_rad(78.0)
+## #612: a surrendered enemy kneels: its body sinks to this share of its height (feet planted,
+## the pivot is at the base) and dims a little. PROVISIONAL until real kneel frames exist.
+const KNEEL_SCALE := Vector2(1.0, 0.68)
+const KNEEL_MODULATE := Color(0.78, 0.76, 0.74, 1.0)
 const NO_CELL := Vector2i(-999, -999)
 
 ## Tile dictionaries are the controller snapshot's own, held by reference: each snapshot
@@ -86,9 +90,8 @@ var _target_id: StringName = &""
 var _selected := Vector2i(-1, -1)
 var _hovered := Vector2i(-1, -1)
 var _reachable: Dictionary = {}
-## #473: under charge time a move is priced in CT against the actor's banked charge (owner
-## 2026-10-10); `_move_budget` is the snapshot's `movement.ct_budget`, -1 when absent.
-var _charge_time := false
+## #473: a move is priced in CT against the actor's banked charge (owner 2026-10-10);
+## `_move_budget` is the snapshot's `movement.ct_budget`, -1 when absent.
 var _move_budget := -1
 ## The read-only `movement.reachable` array `_reachable` was built from, or null (#642).
 var _reachable_source: Variant = null
@@ -302,8 +305,6 @@ func consume_event(event: CombatEvent) -> void:
 				_tiles.append(value)
 		_tile_index_stale = true
 	_read_actors(snapshot)
-	if snapshot.has("scheduler_mode"):
-		_charge_time = str(snapshot.get("scheduler_mode", "")) != "ap_round"
 	_set_movement(snapshot.get("movement", {}))
 	_read_fields(snapshot)
 	match event.type:
@@ -497,15 +498,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Display-only AP quote from the controller's movement snapshot (AP compatibility:
-## gate T-10 — the stage never computes AP, it renders what move_query priced).
-func hovered_ap_cost() -> int:
-	return int(_reachable.get(_hovered, {}).get("ap_cost", -1))
+## Display-only CT quote from the controller's movement snapshot: the stage never prices a
+## move, it renders what move_query priced. -1 off the reachable set.
+func hovered_ct_cost() -> int:
+	return int(_reachable.get(_hovered, {}).get("ct_cost", -1))
 
 
 ## #473: the hovered cell's move quote as the active economy prices it, "" off the reachable
-## set. Under charge time: the path's CT and the banked charge left after it (owner 2026-10-10:
-## move budget = banked charge), e.g. "30 CT · 70 CT LEFT". The AP economy keeps "2 AP".
+## set: the path's CT and the banked charge left after it (owner 2026-10-10: move budget =
+## banked charge), e.g. "30 CT · 70 CT LEFT".
 ## Display-only: both numbers come verbatim from the controller's movement snapshot.
 func hovered_move_quote() -> String:
 	if not _reachable.has(_hovered):
@@ -514,8 +515,6 @@ func hovered_move_quote() -> String:
 
 
 func _move_quote(row: Dictionary) -> String:
-	if not _charge_time:
-		return "%d AP" % int(row.get("ap_cost", 0))
 	var ct_cost := int(row.get("ct_cost", 0))
 	if _move_budget < 0:
 		return "%d CT" % ct_cost
@@ -752,7 +751,8 @@ func _read_actors(snapshot: Dictionary) -> void:
 	if not (snapshot.has("allies") or snapshot.has("enemies")):
 		return
 	_actors.clear()
-	for side_key: String in ["allies", "enemies"]:
+	# #612: "kneeling" holds surrendered enemies still on the field; a click on one offers the choice.
+	for side_key: String in ["allies", "enemies", "kneeling"]:
 		var rows: Variant = snapshot.get(side_key, [])
 		if rows is Array:
 			for row: Variant in rows:
@@ -888,11 +888,13 @@ func _sync_units(animate_move: bool) -> void:
 			or (str(actor.get("side", "")) == "enemy" and String(actor.get("facing", "")).is_empty())
 		var alive := int(actor.get("hp", 1)) > 0
 		var was_fallen := bool(_fallen.get(id, false))
+		var kneeling := alive and bool(actor.get("surrendered", false))
 		if alive:
 			_stop_tween(_falls, id)
 			if not _hit_flashes.has(id):
-				sprite.modulate = Color.WHITE
+				sprite.modulate = KNEEL_MODULATE if kneeling else Color.WHITE
 			sprite.rotation = 0.0
+			sprite.scale = KNEEL_SCALE if kneeling else Vector2.ONE
 			_fallen[id] = false
 		elif _falls.has(id) or _pending_defeats.has(id):
 			pass

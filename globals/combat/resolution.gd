@@ -224,7 +224,9 @@ static func resolve(context: Dictionary) -> Dictionary:
 		fizzle_tone_relief = maxf(
 			_fizzle_percent(context, composition, magnitude, false) - fizzle_percent, 0.0
 		)
-		fizzle_percent = clampf(fizzle_percent + hush_fizzle_tax, 0.0, 100.0)
+		# Deep Breath (owner 2026-12-21): a flat fizzle cost the caster's trait carries.
+		var build_fizzle := maxf(float(_dictionary(context.get("fizzle", {})).get("build_fizzle", 0.0)), 0.0)
+		fizzle_percent = clampf(fizzle_percent + hush_fizzle_tax + build_fizzle, 0.0, 100.0)
 		# §4.3: the forecast names the held Tone as "Resonance N%". An Untrained Tone reads
 		# intuition × 8; the learned part (tone_bonus) sits on top of it.
 		var fizzle_inputs: Dictionary = _dictionary(context.get("fizzle", {}))
@@ -493,6 +495,12 @@ static func resolve(context: Dictionary) -> Dictionary:
 		paid_bonus = int(context.get("bonus_damage", 0))
 		if paid_bonus != 0:
 			breakdown.append(_step("bonus_damage", "Debt of Arms", float(paid_bonus), "add"))
+	# Character build (owner 2026-12-21): Heavy Hand and Company Brat on a landed weapon hit.
+	var trait_bonus := 0
+	if not is_spell and not fizzled and hit and direct_damage_enabled:
+		trait_bonus = maxi(int(ability.get("trait_damage", 0)), 0)
+		if trait_bonus != 0:
+			breakdown.append(_step("trait_damage", "Traits", float(trait_bonus), "add"))
 	# Owner item 51 (e): Decorum's Consonance adds flat power to a landed spell (PROVISIONAL).
 	var consonance_bonus := 0
 	if is_spell and not fizzled and hit and direct_damage_enabled:
@@ -500,7 +508,7 @@ static func resolve(context: Dictionary) -> Dictionary:
 		if consonance_bonus != 0:
 			breakdown.append(_step("consonance", "Consonance (Decorum)", float(consonance_bonus), "add"))
 	var damage := maxi(
-		roundi(scaled_damage) + detonation_bonus + draw_bonus + paid_bonus + consonance_bonus, 0
+		roundi(scaled_damage) + detonation_bonus + draw_bonus + paid_bonus + trait_bonus + consonance_bonus, 0
 	)
 	if fizzled:
 		hit = false

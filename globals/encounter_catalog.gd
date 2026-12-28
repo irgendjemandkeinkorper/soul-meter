@@ -47,8 +47,15 @@ static func definition(encounter_id: StringName) -> Dictionary:
 	var runtime_row: Variant = _runtime_definitions.get(String(encounter_id))
 	if _runtime_definitions.has(String(encounter_id)) and runtime_row is Dictionary:
 		return (runtime_row as Dictionary).duplicate(true)
+	if not _definitions.has(String(encounter_id)):
+		return RoadOddities.definition(encounter_id)
 	var row: Variant = _definitions.get(String(encounter_id), {})
 	return row.duplicate(true) if row is Dictionary else {}
+
+
+## #732: an event entry (a road oddity) is a scene with choices. It has no enemies to fight.
+static func is_event(encounter_id: StringName) -> bool:
+	return str(definition(encounter_id).get("kind", "")) == "event"
 
 
 ## An encounter may locally override its containing location without changing
@@ -259,7 +266,10 @@ static func default_outcome(encounter_id: StringName) -> StringName:
 	return StringName(definition(encounter_id).get("default_outcome", "slain"))
 
 
-static func roll_spoils(encounter_id: StringName) -> Array[Dictionary]:
+## `extra_rolls` (Scavenger's Eye, owner 2026-12-21): more draws from the same table after the
+## base roll, so the base spoils never change. Runtime encounters author a fixed list, not a
+## roll, and are unchanged.
+static func roll_spoils(encounter_id: StringName, extra_rolls: int = 0) -> Array[Dictionary]:
 	if _runtime_definitions.has(String(encounter_id)):
 		return _runtime_spoils(encounter_id)
 	var item_ids: Array = _SPOILS.get(encounter_id, [])
@@ -276,6 +286,7 @@ static func roll_spoils(encounter_id: StringName) -> Array[Dictionary]:
 			"item_id": String(item_ids[1]),
 			"quantity": rng.randi_range(1, 2),
 		})
+	BuildEffects.add_extra_spoils(rng, item_ids, extra_rolls, result)
 	return result
 
 

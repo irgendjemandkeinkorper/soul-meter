@@ -2,9 +2,9 @@ extends Node
 ## Party turn combat around the Balance Gauge. Encounter composition,
 ## contextual resolutions, and their consequences come from generated data.
 ##
-## AP COMPATIBILITY SHIM (Gate T-10, removal ticket #176). This facade still normalizes legacy
-## contextual actions that only authored `ap_cost`; all turn authority and live pricing remain
-## behind `TurnScheduler`. Remove the normalization with the AP scheduler, never independently.
+## Every fight runs charge time (#604). Contextual actions that authored no price get
+## `context_resolution_ap_cost`, which `CombatRules.charge_cost_for()` turns into their charge
+## price; all turn authority and live pricing stay behind `TurnScheduler`.
 
 signal battle_started
 signal turn_resolved
@@ -15,6 +15,9 @@ signal speech_requested(dialogue_path: String, dialogue_start: String)
 ## Same-map combat D5. A session is one continuous fight on the loaded field, opened by an
 ## alert rather than by an encounter id, and grown by `admit()` while it runs.
 signal session_ended(result: BattleResult)
+## #610: a hostile joined the running ambient fight. Emitted once per joiner, from `admit()`; the
+## foe that opened the fight and a repeated alert are not joins.
+signal hostile_admitted(admission: SessionAdmission)
 
 const ACTION_STRIKE := &"strike"
 const ACTION_GUARD := &"guard"
@@ -56,6 +59,11 @@ var _set_piece_pending: bool = false
 ## field's placed group: it never reads or writes the field's flags (defeated, consequence,
 ## outcome), so it cannot clear a placed vanguard, and a repeat pays its kill XP.
 var _ambush: bool = false
+## Owner item 89 (a), 2026-12-21: this journey fight is an AMBUSH proper, the slip-past failed by
+## EncounterDirector.AMBUSH_MARGIN or more and nobody has Ear for Trouble. The enemies open with a
+## full charge bar (`CombatController.caught_unaware`). Set by `start_set_piece` for its one
+## `start()`, then cleared.
+var _caught_unaware: bool = false
 var _set_piece_seats: Array[Vector2i] = []
 ## Why the set-piece being started could not seat everyone by the party; "" when it could, or
 ## when the field has no placed party. `start()` stops on it and `start_set_piece` refuses.
@@ -92,6 +100,9 @@ var _resolving_group: StringName = &""
 var _session_spoils: Array[Dictionary] = []
 var _session_xp := 0
 var _session_levels: Dictionary = {}  ## member id -> levels gained, summed across groups
+## #612: StringName (combat_id) -> Hostile for each field body kneeling in surrender until the
+## party spares or finishes it. Outlives the session: the choice can come after the fight is won.
+var _kneeling_hostiles: Dictionary = {}
 var last_speech_check: Dictionary = {}
 var last_speech_option: StringName = &""
 var last_speech_succeeded := false
@@ -151,22 +162,13 @@ func start(encounter: Variant) -> void:
 	target_enemy_index = _next_living_index(enemies, -1)
 	balance = 0
 	enemy_rounds = 0
-	last_message = "The field hangs in balance. Each party member acts before the enemy round."
+	last_message = "The field hangs in balance."
 	ended = enemies.is_empty()
 	last_result = null
 	if ended:
 		push_error("Cannot start an empty encounter: %s" % encounter_id)
 		return
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	# D8 ("always CT now", #652 gap 2): a set-piece fought on a map runs charge time like every
-	# ambient session, and so does a Combat Lab session, which opens through the same door. The
-	# definition's flag only steers a bare `start()`, which no game scene calls; it keeps the AP
-	# scheduler reachable as the scheduler seam's alternate implementation (D8).
-	rules.use_charge_time = (
-		true
-		if _set_piece_pending
-		else bool(_definition.get("use_charge_time", rules.use_charge_time))
-	)
 	var battlefield := _battlefield_for_definition(rules)
 	if not _set_piece_seat_failure.is_empty():
 		# A set-piece that cannot seat everyone by the party does not open (2026-11-04). The
@@ -180,6 +182,7 @@ func start(encounter: Variant) -> void:
 			% [encounter_id, _set_piece_seat_failure]
 		)
 		return
+	_lapse_kneeling()
 	controller = CombatController.new()
 	controller.event_emitted.connect(_on_combat_event)
 	controller.battle_finished.connect(_on_controller_finished)
@@ -206,6 +209,7 @@ func start(encounter: Variant) -> void:
 	controller.autoplay_allies = bool(_definition.get("autoplay", false))
 	controller.even_sides = bool(_definition.get("even_sides", false))
 	controller.fight_seed = FightDice.draw()
+	controller.caught_unaware = _caught_unaware
 	controller.start(allies, enemies, encounter_id)
 	if not _pending_class_resources.is_empty():
 		controller.restore_class_resources(_pending_class_resources)
@@ -280,7 +284,7 @@ func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 	# Past this line the session is committed.
 	_release_field_grid()
 	_combat_history.clear()
-	_definition = {"battlefield": "grid", "use_charge_time": true}
+	_definition = {"battlefield": "grid"}
 	encounter_id = &""
 	last_speech_check.clear()
 	last_speech_option = &""
@@ -296,6 +300,7 @@ func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 	ended = false
 	last_result = null
 
+	_lapse_kneeling()
 	controller = CombatController.new()
 	controller.event_emitted.connect(_on_combat_event)
 	controller.battle_finished.connect(_on_controller_finished)
@@ -314,6 +319,7 @@ func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 		if not bool(weather_result.get("allowed", false)):
 			push_warning("Field authors unknown weather '%s'; the session starts calm." % weather)
 	controller.fight_seed = FightDice.draw()
+	controller.caught_unaware = _caught_unaware
 	controller.start(allies, enemies, encounter_id)
 	if not _pending_class_resources.is_empty():
 		controller.restore_class_resources(_pending_class_resources)
@@ -322,6 +328,7 @@ func start_session(field: FieldMap, first: Hostile) -> Dictionary:
 	session_active = true
 	_ambient_session = true
 	_session_field = field
+	controller.call_alerter = _call_neighbours
 	_session_hostiles.clear()
 	_resolved_groups.clear()
 	_clear_group_context_actions()
@@ -376,6 +383,7 @@ func admit(hostile: Hostile) -> Dictionary:
 		return result
 	_track_session_hostile(hostile, actor)
 	_prepare_enemy_knowledge([actor])
+	hostile_admitted.emit(SessionAdmission.of(actor, controller.scheduler))
 	return result
 
 
@@ -389,7 +397,9 @@ func admit(hostile: Hostile) -> Dictionary:
 ## everything that reads `session_active` sees a set-piece the same way it sees an ambient
 ## fight. `start(encounter_id)` stays underneath as the internal composition builder; no game
 ## scene calls it directly.
-func start_set_piece(field: FieldMap, encounter: StringName, ambush: bool = false) -> Dictionary:
+func start_set_piece(
+	field: FieldMap, encounter: StringName, ambush: bool = false, caught_unaware: bool = false
+) -> Dictionary:
 	if field == null:
 		return _session_refusal(&"field_map", &"field_map", "Combat requires a loaded field map.")
 	var access := can_fight_here(field, true)
@@ -403,7 +413,9 @@ func start_set_piece(field: FieldMap, encounter: StringName, ambush: bool = fals
 	_set_piece_pending = true
 	_set_piece_seats = []
 	_ambush = ambush
+	_caught_unaware = ambush and caught_unaware
 	start(encounter)
+	_caught_unaware = false
 	_set_piece_pending = false
 	if not _set_piece_seat_failure.is_empty():
 		var why := _set_piece_seat_failure
@@ -416,6 +428,10 @@ func start_set_piece(field: FieldMap, encounter: StringName, ambush: bool = fals
 	if ended:
 		_session_field = null
 		_ambush = false
+		if last_result != null:
+			# The fight was fought: an ambush downed the party before anyone in it acted.
+			# `battle_ended` has already gone out, so there is no session left to open.
+			return _session_allowed({"encounter_id": String(encounter), "finished": true})
 		return _session_refusal(
 			&"composition", &"present_combatant", "That encounter has no living enemies."
 		)
@@ -484,14 +500,10 @@ func _session_party() -> Array[BattleActor]:
 	return party
 
 
-## Ambient sessions are always CT: measures are the cadence chain alerts and weather ride on
-## (F0 ruling 5), and an AP round has no meaning on a field that never stopped running.
+## Ambient sessions run charge time like every fight: measures are the cadence chain alerts and
+## weather ride on (F0 ruling 5).
 func _session_rules() -> CombatRules:
-	var rules := (
-		(load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	)
-	rules.use_charge_time = true
-	return rules
+	return (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
 
 
 func _track_session_hostile(hostile: Hostile, actor: BattleActor) -> void:
@@ -501,14 +513,58 @@ func _track_session_hostile(hostile: Hostile, actor: BattleActor) -> void:
 	_register_group_context_actions(hostile)
 
 
-## F0 ruling 5: chain alerts spread one hop per `measure_started`, and on nothing else. The
-## AP scheduler never emits it, so a set-piece fought under AP simply never chains — which is
-## correct, an authored encounter has no idle neighbours to pull in.
+## F0 ruling 5: chain alerts spread one hop per `measure_started`, and on nothing else. Only an
+## ambient session chains: an authored set-piece has no idle neighbours to pull in.
 func _propagate_session_alerts() -> void:
 	# Set-pieces run CT too since #655, so the ruling is checked rather than left to the clock.
 	if not session_active or not _ambient_session or _session_field == null:
 		return
 	_session_field.propagate_alerts()
+
+
+## #611: who the next measure's alert pass would bring in, as presentation rows. Names only: when
+## they arrive and what they intend is not told (owner 2026-12-22).
+func pending_reinforcements() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if not session_active or not _ambient_session or not is_instance_valid(_session_field):
+		return rows
+	for hostile: Hostile in _session_field.next_to_hear():
+		var actor := hostile.battle_actor()
+		if actor != null:
+			rows.append({
+				"id": String(actor.combat_id),
+				"display_name": actor.display_name,
+				"archetype_id": actor.archetype_id,
+				"side": &"enemy",
+			})
+	return rows
+
+
+## #605 call (owner 2026-12-15): the idle hostiles within the call radius of `enemy`'s body,
+## `CombatRules.enemy_call_radius_scale` times its chain radius. A dry run counts those that
+## would answer; otherwise each is asked through the chain alert's own `request_alert()`, so
+## admission (and invariant A1) runs exactly as a spreading alert's does.
+func _call_neighbours(enemy: BattleActor, dry_run: bool) -> int:
+	if not session_active or not _ambient_session or _session_field == null or controller == null:
+		return 0
+	var caller: Hostile = _session_hostiles.get(enemy.combat_id)
+	if caller == null or not is_instance_valid(caller):
+		return 0
+	var radius := caller.chain_radius * (controller.rules.enemy_call_radius_scale if controller.rules != null else 0.0)
+	var answering: Array[Hostile] = []
+	for hostile: Hostile in _session_field.hostiles():
+		# Distance first: `can_alert()` builds a hostile's battle actor on first ask.
+		if hostile != caller and hostile.state == Hostile.State.IDLE \
+				and caller.global_position.distance_to(hostile.global_position) <= radius \
+				and hostile.can_alert():
+			answering.append(hostile)
+	if dry_run:
+		return answering.size()
+	var called := 0
+	for hostile: Hostile in answering:
+		if hostile.request_alert():
+			called += 1
+	return called
 
 
 func _on_field_hostile_alerted(hostile: Hostile) -> void:
@@ -552,8 +608,9 @@ func _end_session(result: BattleResult) -> void:
 			SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, "session-" + String(result.outcome_id)
 		)
 	# Set-piece bodies exist only for the fight (D5); authored hostiles stay as D7 settled them.
+	# #612: a body still kneeling for the party's choice stays until it is made.
 	for spawned: Variant in _spawned_hostiles:
-		if is_instance_valid(spawned):
+		if is_instance_valid(spawned) and not _kneeling_hostiles.values().has(spawned):
 			(spawned as Node).queue_free()
 	_spawned_hostiles.clear()
 	_session_field = null
@@ -586,6 +643,12 @@ func _settle_session_hostiles() -> void:
 		var actor := hostile.battle_actor()
 		if actor == null or not actor.is_alive():
 			hostile.mark_downed()
+		elif hostile.state == Hostile.State.SURRENDERED:
+			# #612: a kneeling body waits on the party's choice; a lapsed one (the fight was lost
+			# or fled) slips away.
+			if controller != null and controller.surrender_outcome(actor.combat_id) == CombatController.SURRENDER_LAPSED:
+				_kneeling_hostiles.erase(actor.combat_id)
+				hostile.leave_field()
 		else:
 			hostile.release_from_session()
 
@@ -643,7 +706,8 @@ func _resolve_downed_groups() -> void:
 		var members: Array = groups[group_id]
 		var all_down := true
 		for actor: BattleActor in members:
-			if actor.is_alive():
+			# #612: a surrendered member is out of the fight and pays as a defeated foe.
+			if actor.is_alive() and not _surrendered(actor):
 				all_down = false
 				break
 		if all_down and not _group_stands_on_field(group_id):
@@ -658,9 +722,72 @@ func _group_stands_on_field(group_id: StringName) -> bool:
 		return false
 	# `_resolve_downed_groups()` has already marked every dead admitted member DOWNED.
 	for hostile: Hostile in _session_field.call("hostiles"):
-		if hostile.group_id == group_id and hostile.state != Hostile.State.DOWNED:
+		if (
+			hostile.group_id == group_id and hostile.state != Hostile.State.DOWNED
+			and hostile.state != Hostile.State.SURRENDERED and not hostile.left_field
+		):
 			return true
 	return false
+
+
+## #612: whether `actor` surrendered in the current fight (it kneels, or knelt).
+func _surrendered(actor: BattleActor) -> bool:
+	return controller != null and actor != null and controller.surrendered_ids().has(actor.combat_id)
+
+
+## #612: the surrendered enemies of the current fight still waiting on the party's choice.
+func pending_surrenders() -> Array[StringName]:
+	if controller == null:
+		return []
+	return controller.pending_surrenders()
+
+
+func has_pending_surrenders() -> bool:
+	return not pending_surrenders().is_empty()
+
+
+## #612: an enemy surrendered. Its field body kneels where it stands and waits on the choice.
+func _kneel_on_field(combat_id: StringName) -> void:
+	var tracked: Variant = _session_hostiles.get(combat_id)
+	if not is_instance_valid(tracked):
+		return
+	var hostile := tracked as Hostile
+	hostile.kneel()
+	_kneeling_hostiles[combat_id] = hostile
+
+
+## #612: the party chose. Spared, the body gets up and leaves the field; finished, it lies where
+## it knelt like any other body. After the fight the choice is checkpointed on its own (the
+## session's checkpoint has already gone).
+func _settle_surrender(combat_id: StringName, outcome: String) -> void:
+	var tracked: Variant = _kneeling_hostiles.get(combat_id)
+	_kneeling_hostiles.erase(combat_id)
+	if is_instance_valid(tracked):
+		var hostile := tracked as Hostile
+		if outcome == CombatController.SURRENDER_SPARED:
+			hostile.leave_field()
+		else:
+			hostile.mark_downed()
+	if not session_active:
+		SaveGame.request_autosave("surrender-" + outcome)
+
+
+## #612: a new fight replaces the last one's controller. A kneeling body it left undecided (only
+## a fixture or a flow that never showed the outcome leaves one) slips away unrecorded.
+func _lapse_kneeling() -> void:
+	for tracked: Variant in _kneeling_hostiles.values():
+		if is_instance_valid(tracked):
+			(tracked as Hostile).leave_field()
+	_kneeling_hostiles.clear()
+
+
+## #606: an enemy left the fight alive (an escaped thief). Its body leaves the field, and it drops
+## out of the session, so its group resolves on its other members and it pays no kill XP.
+func _take_off_field(combat_id: StringName) -> void:
+	var tracked: Variant = _session_hostiles.get(combat_id)
+	_session_hostiles.erase(combat_id)
+	if is_instance_valid(tracked):
+		(tracked as Hostile).leave_field()
 
 
 ## Owner item 64 (c): a group's defeated flag is its placement's own when the field authored
@@ -705,7 +832,9 @@ func _resolve_group(
 		var levels := GameState.award_party_kill_xp(foes, "Cleared %s" % String(group_id))
 		for member_id: Variant in levels:
 			_session_levels[member_id] = int(_session_levels.get(member_id, 0)) + int(levels[member_id])
-	_session_spoils.append_array(EncounterCatalog.roll_spoils(group_id))
+	_session_spoils.append_array(
+		EncounterCatalog.roll_spoils(group_id, BuildEffects.extra_loot_rolls(GameState.party))
+	)
 	var group_result := BattleResult.new()
 	group_result.state = BattleResult.State.VICTORY
 	group_result.encounter_id = group_id
@@ -1306,8 +1435,8 @@ func defining_strike_forecast(
 	return controller.forecast_defining_strike(target, weakness_id)
 
 
-## #668: a command's cost for the acting unit, on this fight's clock ("30 CT", or "2 AP" under
-## the AP shim); outside a fight, the default charge-time price.
+## #668: a command's cost for the acting unit, on this fight's clock ("30 CT"); outside a fight,
+## the default charge-time price.
 func action_cost_text(action: CombatAction) -> String:
 	if action == null:
 		return ""
@@ -1559,9 +1688,19 @@ func _finish(state: BattleResult.State, outcome_id: StringName) -> void:
 			_apply_flee_consequence(result, flee_outcome)
 	_ambush = false
 	_release_field_grid()
+	_return_recovered_loot(result)
 	last_result = result
 	battle_ended.emit(result)
 	_end_session(result)
+
+
+## #606: what a fallen thief dropped comes back with a won fight's spoils (owner 2026-12-21). A
+## lost or fled fight leaves it on the field: it is gone.
+func _return_recovered_loot(result: BattleResult) -> void:
+	if controller == null or not result.succeeded():
+		return
+	result.recovered_items = controller.recovered_spoils()
+	result.spoils.append_array(result.recovered_items)
 
 
 ## D7 for an ambient session. Groups already paid out when their last member fell; victory
@@ -1628,7 +1767,7 @@ func _ambient_defeat_stake() -> Dictionary:
 		if not is_instance_valid(tracked):
 			continue
 		var actor := (tracked as Hostile).battle_actor()
-		if actor == null or not actor.is_alive():
+		if actor == null or not actor.is_alive() or _surrendered(actor):
 			continue
 		if actor.loss_faction.is_empty() or is_zero_approx(actor.loss_delta):
 			continue
@@ -1656,7 +1795,9 @@ func _session_location_id() -> StringName:
 
 
 func _apply_victory(result: BattleResult) -> void:
-	result.spoils = EncounterCatalog.roll_spoils(encounter_id)
+	result.spoils = EncounterCatalog.roll_spoils(
+		encounter_id, BuildEffects.extra_loot_rolls(GameState.party)
+	)
 	var outcome := EncounterCatalog.outcome(encounter_id, result.outcome_id)
 	result.message = str(outcome.get("message", "The opposition is defeated."))
 	result.cause = str(outcome.get("cause", _definition.get("win_cause", "Won a field encounter")))
@@ -1666,9 +1807,10 @@ func _apply_victory(result: BattleResult) -> void:
 		_award_victory_xp(result)
 		return
 	_apply_authored_flags(outcome.get("flags", {}), result)
+	var fought := _fought_enemies()
 	var defeated_flag := str(_definition.get("defeated_flag", ""))
-	if defeated_flag.is_empty() and not enemies.is_empty():
-		defeated_flag = enemies[0].defeated_flag
+	if defeated_flag.is_empty() and not fought.is_empty():
+		defeated_flag = fought[0].defeated_flag
 	var consequence_flag := _consequence_flag(result.outcome_id)
 	var already_resolved := (
 		(not defeated_flag.is_empty() and GameState.flag_is_true(defeated_flag))
@@ -1683,9 +1825,9 @@ func _apply_victory(result: BattleResult) -> void:
 	_award_victory_xp(result)
 	var faction := str(outcome.get("faction", _definition.get("win_faction", "")))
 	var delta := float(outcome.get("delta", _definition.get("win_delta", 0.0)))
-	if faction.is_empty() and not enemies.is_empty():
-		faction = enemies[0].win_faction
-		delta = enemies[0].win_delta
+	if faction.is_empty() and not fought.is_empty():
+		faction = fought[0].win_faction
+		delta = fought[0].win_delta
 	var scene := _outcome_scene(outcome)
 	if not faction.is_empty():
 		Reputation.record("player", faction, delta, result.cause, scene)
@@ -1702,7 +1844,7 @@ func _apply_victory(result: BattleResult) -> void:
 ## re-entering a fight the party has already won pays nothing, so an encounter cannot
 ## be farmed by walking out and back in.
 func _award_victory_xp(result: BattleResult) -> void:
-	var foes := _defeated_attributes(enemies)
+	var foes := _defeated_attributes(_fought_enemies())
 	var earned := GameState.kill_xp_for_lead(foes)
 	if earned <= 0:
 		return
@@ -1754,6 +1896,18 @@ func award_bypass_xp(bypass_encounter_id: StringName, bypass_kind: StringName) -
 
 ## Kill XP scales per member against each foe (Advancement.kill_xp_for), so the award
 ## carries the foes' grit and muster rather than a pre-summed total.
+## #612: the fight's enemies, the surrendered included: they left `enemies` when they knelt, but
+## loot, XP and the victory's ledger treat them as defeated foes (owner 2026-12-21).
+func _fought_enemies() -> Array[BattleActor]:
+	var fought: Array[BattleActor] = []
+	fought.append_array(enemies)
+	if controller != null:
+		for actor: BattleActor in controller.surrendered_actors():
+			if not fought.has(actor):
+				fought.append(actor)
+	return fought
+
+
 func _defeated_attributes(foes: Array) -> Array[Vector2i]:
 	var attributes: Array[Vector2i] = []
 	for foe: BattleActor in foes:
@@ -1902,6 +2056,9 @@ func _prepare_enemy_knowledge(joining: Array[BattleActor] = []) -> void:
 	var lore_percent := 0.0
 	for member: PartyMember in GameState.party:
 		lore_percent = maxf(lore_percent, SkillCheck.preview("recall", member))
+	# Lore-Hoarder (owner 2026-12-21, character-build §5): the first fight against a creature
+	# type marks its defining weaknesses discovered, as Sacred Clarity's scan does.
+	var hoarder := GeneralPerks.party_holds(GameState.party, GeneralPerks.LORE_HOARDER)
 	var recorded_archetypes := {}
 	var arriving := enemies if joining.is_empty() else joining
 	if not joining.is_empty():
@@ -1920,6 +2077,11 @@ func _prepare_enemy_knowledge(joining: Array[BattleActor] = []) -> void:
 				GameState.discover_weakness(
 					target.archetype_id, StringName(weakness.get("id", ""))
 				)
+			if hoarder and prior_encounters == 0:
+				for weakness: Dictionary in CombatIdentityCatalog.weaknesses_for(target.archetype_id):
+					GameState.discover_weakness(
+						target.archetype_id, StringName(str(weakness.get("id", "")))
+					)
 			GameState.record_archetype_encounter(target.archetype_id)
 			recorded_archetypes[archetype_key] = true
 		target.discovered_weakness_ids = GameState.discovered_weaknesses(target.archetype_id)
@@ -2031,6 +2193,13 @@ func _on_combat_event(event: CombatEvent) -> void:
 		_check_session_flee()
 	if event.type == &"action_resolved":
 		_resolve_downed_groups()
+	if event.type == &"combatant_withdrew":
+		_take_off_field(event.actor_id)
+	if event.type == &"combatant_surrendered":
+		_kneel_on_field(event.actor_id)
+		_resolve_downed_groups()
+	if event.type == &"surrender_resolved":
+		_settle_surrender(event.actor_id, str(event.data.get("outcome", "")))
 	if event.data.has("message"):
 		last_message = str(event.data["message"])
 	if controller != null:
@@ -2040,7 +2209,6 @@ func _on_combat_event(event: CombatEvent) -> void:
 		target_enemy_index = _next_living_index(enemies, -1)
 	if event.type in [
 		&"action_resolved", &"action_refused", &"turn_started", &"turn_ended",
-		&"round_started", &"round_ended", &"ap_refreshed",
 	]:
 		turn_resolved.emit()
 

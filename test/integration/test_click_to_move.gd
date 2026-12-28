@@ -365,3 +365,53 @@ func test_the_player_is_never_an_obstacle_to_their_own_path() -> void:
 		.override_failure_message("the player blocked their own path: %s" % result) \
 		.is_true()
 	assert_bool(controller.has_path()).is_true()
+
+
+## #711: a map's `Ground` rectangle took every mouse click on the North Road, so only the keys
+## walked there. The click goes through the viewport, as a real one does.
+func test_a_click_on_the_north_road_walks_the_player() -> void:
+	var road: Node = auto_free((load("res://world/dorthkor_road.tscn") as PackedScene).instantiate())
+	add_child(road)
+	for _frame: int in 5:
+		await get_tree().physics_frame
+	var player := road.find_child("Player", true, false) as Player
+	var controller := player.get_node("ClickMoveController") as ClickMoveController
+	var goal := player.global_position + Vector2(120, 0)
+	var viewport := road.get_viewport()
+	for pressed: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = viewport.get_canvas_transform() * goal
+		click.global_position = click.position
+		viewport.push_input(click, true)
+	assert_bool(controller.has_path()).is_true()
+
+
+## #711, #744: any scenery rectangle that takes the mouse hides the ground under it from clicks.
+## The keys still walk there, so only a mouse player notices.
+func test_no_map_scenery_takes_the_mouse() -> void:
+	var maps := 0
+	var files: Array[String] = []
+	for folder: String in ["res://world", "res://world/interiors"]:
+		for file: String in DirAccess.get_files_at(folder):
+			if file.ends_with(".tscn"):
+				files.append(folder.path_join(file))
+	for file: String in files:
+		var root: Node = auto_free((load(file) as PackedScene).instantiate())
+		if root.find_child("Player", true, false) == null:
+			continue
+		maps += 1
+		for node: Node in root.find_children("*", "Control", true, false):
+			var control := node as Control
+			var in_layer := false
+			var above: Node = control.get_parent()
+			while above != null:
+				in_layer = in_layer or above is CanvasLayer or above is Control
+				above = above.get_parent()
+			if in_layer or control is BaseButton:
+				continue
+			assert_int(control.mouse_filter).override_failure_message(
+				"%s: %s takes mouse clicks" % [file, root.get_path_to(control)]
+			).is_equal(Control.MOUSE_FILTER_IGNORE)
+	assert_int(maps).is_greater(20)

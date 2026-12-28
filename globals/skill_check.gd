@@ -36,6 +36,9 @@ const TIER_BONUS: Dictionary = {
 var fizzle_table: FizzleTable = DEFAULT_FIZZLE_TABLE
 var random_number_generator := RandomNumberGenerator.new()
 var _expert_rerolls_used: Dictionary = {}
+## Silver Tongue (owner 2026-12-21, character-build §5): members who have spent this
+## conversation's Sway retry. Cleared whenever a conversation starts; never saved.
+var _silver_tongue_used: Dictionary = {}
 ## FR-205 (#100): ring buffer of the most recent committed checks so the character
 ## sheet can surface the numbers (skill%, roll, result). UI-facing convenience —
 ## deliberately NOT serialized into saves.
@@ -45,6 +48,14 @@ var _check_log: Array[Dictionary] = []
 
 func _ready() -> void:
 	random_number_generator.randomize()
+	var dialogue := get_node_or_null(^"/root/DialogueManager")
+	if dialogue != null and dialogue.has_signal("dialogue_started"):
+		dialogue.connect("dialogue_started", _on_conversation_started)
+
+
+## A new conversation: every Silver Tongue retry is available again.
+func _on_conversation_started(_resource: Variant = null) -> void:
+	_silver_tongue_used.clear()
 
 
 ## Return the effective percentage without rolling or consuming a reroll.
@@ -68,9 +79,11 @@ func preview(
 	# Ancestry Blood (owner item 53): a people's canon check modifier, e.g. Ghorr −10 on
 	# Alacrity checks.
 	var ancestry_modifier := AncestryKits.check_modifier(subject, attribute_name)
+	# Traits (owner 2026-12-21, character-build §2): points on the skill, before the cap.
+	var trait_points := BuildEffects.skill_points(subject, normalized_skill)
 	return clampf(
 		attribute_value * PERCENT_PER_ATTRIBUTE_POINT + tier_bonus + advancement_percent + situational_modifiers
-			+ karma_bonus(normalized_skill) + ancestry_modifier,
+			+ karma_bonus(normalized_skill) + ancestry_modifier + trait_points,
 		0.0,
 		MAX_EFFECTIVE_PERCENT
 	)
@@ -166,11 +179,23 @@ func resolve(
 			var reroll := _next_roll(rolls)
 			succeeded = _roll_succeeds(reroll, effective)
 			first_roll = reroll
+	var silver_tongue := false
+	if (
+		not succeeded and subject != null and normalized_skill == BuildEffects.SILVER_TONGUE_SKILL
+		and subject.perk_ids.has(GeneralPerks.SILVER_TONGUE)
+		and not _silver_tongue_used.has(_member_key(subject))
+	):
+		_silver_tongue_used[_member_key(subject)] = true
+		silver_tongue = true
+		var retry := _next_roll(rolls)
+		succeeded = _roll_succeeds(retry, effective)
+		first_roll = retry
 	var result := {
 		"success": succeeded,
 		"roll": first_roll,
 		"effective_percent": effective,
 		"rerolled": used_reroll,
+		"silver_tongue": silver_tongue,
 	}
 	var entry := result.duplicate(true)
 	entry["skill"] = String(normalized_skill)
@@ -381,6 +406,10 @@ func _reroll_key(member: PartyMember, skill_name: String, scene_id: String) -> S
 	# a test fixture.
 	var member_key := member.id if not member.id.is_empty() else member.display_name
 	return "%s:%s:%s" % [resolved_scene, member_key, skill_name]
+
+
+func _member_key(member: PartyMember) -> String:
+	return member.id if not member.id.is_empty() else member.display_name
 
 
 func _normalize_skill_name(skill_name: String) -> String:

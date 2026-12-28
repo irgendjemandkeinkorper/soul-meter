@@ -12,7 +12,34 @@ maximum_action_points = 8
 context_resolution_ap_cost = 2
 cover_defense_bonus = 2
 flank_power_bonus = 2
-# PROVISIONAL Wave 1 placeholder; retune only with balance evidence.
-unused_ap_defense_per_ap = 1
-unused_ap_defense_cap = 1
-enemy_full_ap_turns = false
+enemy_intent_sets = {
+"bog-wight": ["hold"],
+"cleaned-jawbrace-guard": ["hold", "guard-ally", "call"],
+"gnaal-breach-hound": ["flank"],
+"gnaal-rift-scavenger": ["flank", "flee"],
+"loam-maddened-boar": [],
+"mustered-bloodbellow": ["call", "hold"]
+}
+enemy_flee_hp_fraction = 0.25
+enemy_call_radius_scale = 2.0
+enemy_guard_ally_radius = 6
+enemy_threat_distance = 2
+enemy_isolation_distance = 2
+enemy_abilities = {
+"bog-wight": "bog-wight-grave-grip",
+"cleaned-jawbrace-guard": "jawbrace-hold-the-line",
+"gnaal-breach-hound": "gnaal-hamstring-lunge",
+"gnaal-rift-scavenger": "gnaal-snatch",
+"loam-maddened-boar": "boar-gore-charge",
+"mustered-bloodbellow": "bloodbellow-war-bellow"
+}
+enemy_lunge_reach = 2
+enemy_escape_distance = 8
+enemy_bellow_reach = 3
+enemy_bellow_ct = 30
+enemy_bellow_min_fellows = 2
+enemy_grip_delay_ct = 20
+enemy_grip_move_percent = 100
+enemy_gore_reach = 4
+enemy_gore_knockback = 2
+surrender_spare_soul = 2.0

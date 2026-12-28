@@ -10,7 +10,7 @@ const ENEMY_COUNT := 5
 
 
 func test_without_a_budget_every_enemy_turn_resolves_before_the_call_returns() -> void:
-	var fight := _fight(false)
+	var fight := _fight()
 	var controller: CombatController = fight["controller"]
 	assert_bool(_act(controller)).is_true()
 	assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
@@ -19,7 +19,7 @@ func test_without_a_budget_every_enemy_turn_resolves_before_the_call_returns() -
 
 
 func test_a_spent_budget_stops_before_an_enemy_turn_and_holds_the_party_back() -> void:
-	var fight := _fight(false)
+	var fight := _fight()
 	var controller: CombatController = fight["controller"]
 	var events: Array[CombatEvent] = fight["events"]
 	controller.enemy_turn_budget_ms = SPENT_BUDGET_MS
@@ -39,7 +39,7 @@ func test_a_spent_budget_stops_before_an_enemy_turn_and_holds_the_party_back() -
 
 
 func test_each_resume_takes_an_enemy_turn_until_the_party_is_up() -> void:
-	var fight := _fight(false)
+	var fight := _fight()
 	var controller: CombatController = fight["controller"]
 	var events: Array[CombatEvent] = fight["events"]
 	controller.enemy_turn_budget_ms = SPENT_BUDGET_MS
@@ -58,16 +58,12 @@ func test_each_resume_takes_an_enemy_turn_until_the_party_is_up() -> void:
 	assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
 
 
-func test_paced_and_unpaced_ap_fights_emit_the_same_events() -> void:
-	_assert_same_fight(false)
-
-
 func test_paced_and_unpaced_charge_time_fights_emit_the_same_events() -> void:
-	_assert_same_fight(true)
+	_assert_same_fight()
 
 
 func test_finishing_the_fight_clears_pending_turns() -> void:
-	var fight := _fight(false)
+	var fight := _fight()
 	var controller: CombatController = fight["controller"]
 	var events: Array[CombatEvent] = fight["events"]
 	controller.enemy_turn_budget_ms = SPENT_BUDGET_MS
@@ -81,7 +77,7 @@ func test_finishing_the_fight_clears_pending_turns() -> void:
 
 
 func test_releasing_the_budget_takes_every_pending_turn_in_one_call() -> void:
-	var fight := _fight(false)
+	var fight := _fight()
 	var controller: CombatController = fight["controller"]
 	controller.enemy_turn_budget_ms = SPENT_BUDGET_MS
 	controller.end_turn()
@@ -93,7 +89,7 @@ func test_releasing_the_budget_takes_every_pending_turn_in_one_call() -> void:
 
 
 func test_a_new_fight_forgets_a_pending_enemy() -> void:
-	var fight := _fight(false)
+	var fight := _fight()
 	var controller: CombatController = fight["controller"]
 	controller.enemy_turn_budget_ms = SPENT_BUDGET_MS
 	controller.end_turn()
@@ -111,9 +107,9 @@ func test_a_new_fight_forgets_a_pending_enemy() -> void:
 
 ## Plays the same fixture fight twice, eight party turns each: once resolved call by call, once
 ## paced so every enemy turn lands in its own resume. Every event must match, snapshots included.
-func _assert_same_fight(charge_time: bool) -> void:
-	var plain := _fight(charge_time)
-	var paced := _fight(charge_time)
+func _assert_same_fight() -> void:
+	var plain := _fight()
+	var paced := _fight()
 	var paced_controller: CombatController = paced["controller"]
 	paced_controller.enemy_turn_budget_ms = SPENT_BUDGET_MS
 	var resumes := 0
@@ -150,10 +146,9 @@ func _act(controller: CombatController) -> bool:
 	return bool(controller.submit_action(&"strike", target).get("allowed", false))
 
 
-func _fight(charge_time: bool) -> Dictionary:
+func _fight() -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) \
 		as CombatRules
-	rules.use_charge_time = charge_time
 	var controller := CombatController.new()
 	var events: Array[CombatEvent] = []
 	controller.event_emitted.connect(func(event: CombatEvent) -> void: events.append(event))

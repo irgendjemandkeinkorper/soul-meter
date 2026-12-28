@@ -4,6 +4,10 @@
 the five `EncounterCatalog._CHARGE_TIME_ENCOUNTERS` overrides may only be removed
 "together with a balance-pass evidence note comparing those encounters under AP."
 
+> **2026-12-13 (#604):** the AP round scheduler and `use_charge_time` are retired, so
+> `tools/wave1_ap_balance_pass.gd` was deleted with them; it compared the two schedulers and
+> cannot run on one. The record below is historical. The tool is in git history before #604.
+
 ## Method
 
 `tools/wave1_ap_balance_pass.gd` (headless, deterministic scripted policy: two plain

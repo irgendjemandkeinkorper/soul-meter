@@ -34,7 +34,7 @@ func test_hammer_changes_committed_damage_by_exactly_two_and_nothing_else() -> v
 	assert_int(bare["damage"]).is_equal(Resolution.critical_damage(bare["damage_on_hit"], bare["critical"]))
 	assert_int(armed["damage"]).is_equal(Resolution.critical_damage(armed["damage_on_hit"], armed["critical"]))
 	assert_int(armed["hit_chance"]).is_equal(bare["hit_chance"])
-	assert_int(armed["ap_spent"]).is_equal(bare["ap_spent"])
+	assert_int(armed["ct_spent"]).is_equal(bare["ct_spent"])
 	assert_int(armed["ct_cost"]).is_equal(bare["ct_cost"])
 	assert_int(GameState.protagonist().attack).is_equal(11)
 
@@ -47,7 +47,7 @@ func test_hammer_does_not_turn_a_miss_into_damage_or_change_accuracy() -> void:
 	assert_int(bare["damage"]).is_equal(0)
 	assert_int(armed["damage"]).is_equal(0)
 	assert_int(armed["hit_chance"]).is_equal(bare["hit_chance"])
-	assert_int(armed["ap_spent"]).is_equal(bare["ap_spent"])
+	assert_int(armed["ct_spent"]).is_equal(bare["ct_spent"])
 
 
 func _strike(equipped: bool, force_miss: bool) -> Dictionary:
@@ -68,7 +68,6 @@ func _strike(equipped: bool, force_miss: bool) -> Dictionary:
 	actor.attributes["alacrity"] = 0 if force_miss else 100
 	defender.attributes["alacrity"] = 100 if force_miss else 0
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_ground())
@@ -84,9 +83,9 @@ func _strike(equipped: bool, force_miss: bool) -> Dictionary:
 	assert_bool(controller.query_action(strike, defender)["allowed"]).is_true()
 	var forecast := controller.forecast_action(strike, defender)
 	var before_hp := defender.hp
-	var before_ap := actor.action_points
 	var result := controller.submit_action(&"strike", defender)
 	assert_bool(result.get("allowed", false)).is_true()
+	assert_int(int(result.get("ct_spent", 0))).is_greater(0)
 	assert_int(before_hp - defender.hp).is_equal(forecast["damage"])
 	assert_dict(result["resolution"]).is_equal(forecast["resolution"])
 	return {
@@ -95,7 +94,7 @@ func _strike(equipped: bool, force_miss: bool) -> Dictionary:
 		"critical": bool(result["resolution"].get("critical", false)),
 		"hit": result["resolution"]["hit"],
 		"hit_chance": result["resolution"]["hit_chance"],
-		"ap_spent": before_ap - actor.action_points,
+		"ct_spent": int(result.get("ct_spent", -1)),
 		"ct_cost": rules.charge_cost_for(strike),
 	}
 

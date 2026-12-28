@@ -61,6 +61,8 @@ var _inspected_unit: Dictionary = {}
 var _inset_top := 0.0
 var _inset_bottom := 0.0
 var _vignette_tween: Tween
+## #612: the SPARE / FINISH IT choice over a kneeling enemy (built in `_ready`).
+var surrender_prompt: SurrenderPrompt
 
 
 func _ready() -> void:
@@ -83,6 +85,10 @@ func _ready() -> void:
 	combat_bar.host_aim_row(act_target_panel.aim_row)
 	vignette.texture = _vignette_texture()
 	tactical_popover.visible = false
+	surrender_prompt = SurrenderPrompt.new()
+	add_child(surrender_prompt)
+	surrender_prompt.chosen.connect(_on_surrender_chosen)
+	Battle.hostile_admitted.connect(_on_hostile_admitted)
 
 
 func consume_event(event: CombatEvent) -> void:
@@ -91,14 +97,15 @@ func consume_event(event: CombatEvent) -> void:
 	var snapshot_value: Variant = event.data.get("snapshot", {})
 	if snapshot_value is Dictionary and (snapshot_value as Dictionary).has("state"):
 		stage.set_pointer_turn_available(
-			int((snapshot_value as Dictionary).get("state")) == CombatController.State.ALLY_TURN
-			and not autoplaying()
+			_pointer_open_in(int((snapshot_value as Dictionary).get("state")))
 		)
 	stage.consume_event(event)
 	_sync_reach()
 	weather_chip.consume_event(event)
 	act_target_panel.consume_event(event)
 	turn_timeline.consume_event(event)
+	if event.type in [&"turn_started", &"turn_ended", &"measure_started", &"battle_finished"]:
+		_refresh_coming()
 	tactical_data.consume_event(event)
 	if event.type in [&"action_resolved", &"turn_started", &"battle_finished"]:
 		_clear_target_preview()
@@ -159,7 +166,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func end_turn_allowed() -> bool:
 	if _controller == null or _controller.state != CombatController.State.ALLY_TURN:
 		return false
-	if autoplaying():
+	if autoplaying() or surrender_prompt.is_open():
 		return false
 	if not Battle.session_active or Battle.ended or combat_bar.outcome_shown():
 		return false
@@ -274,12 +281,29 @@ func bind_scheduler(scheduler: TurnScheduler) -> void:
 	turn_timeline.bind_scheduler(scheduler)
 
 
+## #611: the strip's COMING row, read from the live session this interface shows.
+func _refresh_coming() -> void:
+	var rows: Array[Dictionary] = []
+	if _controller != null and _controller == Battle.controller and not Battle.ended:
+		rows = Battle.pending_reinforcements()
+	turn_timeline.set_coming(rows)
+
+
+func _on_hostile_admitted(admission: SessionAdmission) -> void:
+	if _controller == null or _controller != Battle.controller:
+		return
+	turn_timeline.hold_admitted(admission.combat_id)
+	_refresh_coming()
+
+
 func bind_controller(controller: CombatController) -> void:
 	if _controller != null and _controller != controller:
 		_release_turn_pacing()
 	if controller != null:
 		controller.enemy_turn_budget_ms = ENEMY_TURN_BUDGET_MS
 	_controller = controller
+	turn_timeline.clear_coming()
+	_refresh_coming()
 	_clear_target_preview()
 	# Binding follows event replay in the production screen; old injuries are not new hits.
 	injury_notice.clear_notices()
@@ -287,10 +311,7 @@ func bind_controller(controller: CombatController) -> void:
 	if controller != null and controller.scheduler != null:
 		bind_scheduler(controller.scheduler)
 	stage._set_movement(controller.snapshot().get("movement", {}) if controller != null else {})
-	stage.set_pointer_turn_available(
-		controller != null and controller.state == CombatController.State.ALLY_TURN
-		and not autoplaying()
-	)
+	stage.set_pointer_turn_available(controller != null and _pointer_open_in(controller.state))
 	_sync_reach()
 	_autoplay_wait = 0.0
 	if autoplaying():
@@ -472,7 +493,7 @@ func _on_tile_hovered(tile: Dictionary) -> void:
 		_refresh_aim_options(action, target)
 		_show_target_forecast(action, target)
 	# Hovered move quote is display-only: the stage renders the controller's move_query pricing
-	# in the active economy (#473: CT and the banked charge left under charge time, else AP).
+	# (#473: the path's CT and the banked charge left after it).
 	else:
 		_clear_target_preview()
 		var move_quote := stage.hovered_move_quote()
@@ -503,6 +524,9 @@ func _show_target_forecast(action: CombatAction, target: BattleActor) -> void:
 	var options := _action_options(action)
 	var payload := _controller.forecast_action(action, target, options)
 	var context := _controller.forecast_context(_controller.active_actor(), target, action, options)
+	if payload.has("redirected_to") and payload.get("context") is Dictionary:
+		# #606 part 2: a held line takes the blow; the quote reads the warden's numbers.
+		context = payload["context"]
 	# Combat polish 2026-11-02: out of reach, the quote is the walk-in order, priced from the
 	# cell the unit would act from, with the path drawn ("preview, then refuse").
 	var approach := {} if bool(payload.get("allowed", false)) else _controller.approach_query(action, target, options)
@@ -511,7 +535,7 @@ func _show_target_forecast(action: CombatAction, target: BattleActor) -> void:
 		context = approach["context"]
 	act_target_panel.show_action_forecast(payload, context)
 	_append_cast_forecast(action, payload)
-	act_target_panel.show_aim_forecast(payload, _aim_location, _controller.rules.use_charge_time)
+	act_target_panel.show_aim_forecast(payload, _aim_location)
 	var quote := target_quote(payload, context, target)
 	if not approach.is_empty():
 		quote = "%s\n%s" % [quote, approach_line(approach, action)]
@@ -521,20 +545,14 @@ func _show_target_forecast(action: CombatAction, target: BattleActor) -> void:
 	stage.show_target_preview(target.combat_id, target.display_name, quote)
 
 
-## The walk-in line under a target quote: "WALK IN · MOVE 3 + STRIKE 2 = 5 AP" when the order
-## is affordable, else the refusal ("Move 3 + Strike 2 = 5 AP; 4 AP left.").
+## The walk-in line under a target quote: "WALK IN · MOVE 30 + STRIKE 40 = 70 CT" when the
+## order is affordable (owner item 59 (a): priced in charge), else the controller's refusal.
 func approach_line(approach: Dictionary, action: CombatAction) -> String:
 	if not bool(approach.get("allowed", false)):
 		return str(approach.get("message", ""))
-	if approach.has("total_ct"):
-		# Owner item 59 (a): under charge time the order is priced in charge.
-		return tr("WALK IN · MOVE %d + %s %d = %d CT") % [
-			int(approach.get("move_ct", 0)), action.display_name.to_upper(),
-			int(approach.get("action_ct", 0)), int(approach.get("total_ct", 0)),
-		]
-	return tr("WALK IN · MOVE %d + %s %d = %d AP") % [
-		int(approach.get("move_ap", 0)), action.display_name.to_upper(),
-		int(approach.get("action_ap", 0)), int(approach.get("total_ap", 0)),
+	return tr("WALK IN · MOVE %d + %s %d = %d CT") % [
+		int(approach.get("move_ct", 0)), action.display_name.to_upper(),
+		int(approach.get("action_ct", 0)), int(approach.get("total_ct", 0)),
 	]
 
 
@@ -544,7 +562,10 @@ func target_quote(payload: Dictionary, context: Dictionary, target: BattleActor)
 	var hp := presented_hp(target)
 	var lines := PackedStringArray([tr("HP %d / %d") % [hp.x, hp.y]])
 	var part := tr("ORDINARY")
-	if not _aim_location.is_empty():
+	if payload.has("redirected_name"):
+		# #606 part 2 (DRAFT, owner review 2026-12-21): the blow lands on whoever holds the line.
+		lines.append(tr("HELD · %s TAKES THE BLOW") % str(payload["redirected_name"]).to_upper())
+	elif not _aim_location.is_empty():
 		var anatomy: Dictionary = target.anatomy.get(String(_aim_location), {})
 		part = str(anatomy.get("display_name", _aim_location)).to_upper()
 	if not bool(payload.get("allowed", false)):
@@ -581,6 +602,11 @@ func _refuse(message: String) -> void:
 
 
 func _on_pointer_pressed(tile: Dictionary, actor_id: StringName) -> void:
+	# #612: a kneeling enemy is not a target; clicking it offers the choice over it, on the
+	# party's turn or once the fight is won.
+	if _controller != null and actor_id != &"" and _controller.surrender_pending(actor_id):
+		open_surrender_prompt(actor_id)
+		return
 	if (
 		_controller == null
 		or _controller.state != CombatController.State.ALLY_TURN
@@ -614,6 +640,53 @@ func _on_pointer_pressed(tile: Dictionary, actor_id: StringName) -> void:
 	var destination := stage.destination_for_cell(cell)
 	if destination != &"":
 		_controller.submit_action(&"move", null, {"destination": destination})
+
+
+# --- #612 surrender: the choice over a kneeling enemy ----------------------------------------
+
+
+## The pointer is the party's on its own turn, and, once the fight is over, while a kneeling enemy
+## still waits on the choice (the outcome screen's field stays clickable for it).
+func _pointer_open_in(controller_state: int) -> bool:
+	if autoplaying():
+		return false
+	if controller_state == CombatController.State.ALLY_TURN:
+		return true
+	return (
+		controller_state == CombatController.State.FINISHED and _controller != null
+		and not _controller.pending_surrenders().is_empty()
+	)
+
+
+## Opens the choice over the kneeling enemy `combat_id`. False when it waits on no choice.
+func open_surrender_prompt(combat_id: StringName) -> bool:
+	if _controller == null or not _controller.surrender_pending(combat_id):
+		return false
+	var actor := _controller.surrendered_actor(combat_id)
+	_clear_target_preview()
+	surrender_prompt.open(combat_id, actor.display_name if actor != null else "")
+	return true
+
+
+## Opens the choice over the first kneeling enemy still waiting on one (CONTINUE asks before it
+## leaves the fight, so no choice is lost). False when none waits.
+func open_pending_surrender() -> bool:
+	if surrender_prompt.is_open():
+		return true
+	if _controller == null:
+		return false
+	for combat_id: StringName in _controller.pending_surrenders():
+		return open_surrender_prompt(combat_id)
+	return false
+
+
+func _on_surrender_chosen(combat_id: StringName, outcome: String) -> void:
+	if _controller == null:
+		return
+	var resolved := _controller.resolve_surrender(combat_id, outcome)
+	if not bool(resolved.get("allowed", false)):
+		_refuse(str(resolved.get("message", "")))
+	stage.set_pointer_turn_available(_pointer_open_in(_controller.state))
 
 
 ## The creature a pointer press means for the armed card: enemies for strikes, allies for

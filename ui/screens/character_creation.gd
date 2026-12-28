@@ -80,6 +80,14 @@ var _culture_chips: Dictionary = {}
 var _culture_lbl: Label
 var _inheritance_box: VBoxContainer
 var _background_rows: Dictionary = {}
+## Owner 2026-12-21 (character-build §2–§3): traits beside the people, the free tag under the
+## Background.
+var _trait_chips: Dictionary = {}
+var _trait_lbl: Label
+var _trait_hover := ""
+var _free_tag_option: OptionButton
+var _free_tag_ids: PackedStringArray = PackedStringArray()
+var _tag_lbl: Label
 
 var _class_tiles: Dictionary = {}
 var _class_heading: Label
@@ -461,6 +469,7 @@ func _build_origin_tab() -> Control:
 		_culture_chips[culture_id] = chip
 	_culture_lbl = _blurb(people)
 	_culture_lbl.name = "CultureSummary"
+	_build_trait_picker(people)
 
 	var plate := VBoxContainer.new()
 	plate.theme_type_variation = "ChargenIllustrationColumn"
@@ -495,7 +504,84 @@ func _build_origin_tab() -> Control:
 		btn.name = "Background_%s" % id
 		history.add_child(btn)
 		_background_rows[id] = btn
+	_eyebrow(history, tr("TAG  ·  ONE MORE SKILL, HALF PRICE TO RAISE"))
+	_free_tag_option = OptionButton.new()
+	_free_tag_option.name = "FreeTag"
+	_free_tag_option.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_free_tag_option.item_selected.connect(_on_free_tag_option)
+	history.add_child(_free_tag_option)
+	_tag_lbl = _blurb(history)
+	_tag_lbl.name = "TagSummary"
 	return page
+
+
+## Ten chips; the line under them names the hovered trait's upside and cost, or the picks.
+func _build_trait_picker(parent: Container) -> void:
+	_eyebrow(parent, tr("TRAITS  ·  UP TO TWO, EACH WITH A COST"))
+	var flow := HFlowContainer.new()
+	flow.name = "TraitChips"
+	flow.theme_type_variation = "ChargenTileFlow"
+	parent.add_child(flow)
+	_trait_chips.clear()
+	for id: String in CharacterTraits.ids():
+		var chip := _chip(CharacterTraits.display_name(id), toggle_trait.bind(id))
+		chip.name = "Trait_%s" % id
+		chip.tooltip_text = CharacterTraits.summary(id)
+		chip.mouse_entered.connect(_on_trait_hover.bind(id))
+		chip.focus_entered.connect(_on_trait_hover.bind(id))
+		chip.mouse_exited.connect(_on_trait_hover.bind(""))
+		chip.focus_exited.connect(_on_trait_hover.bind(""))
+		flow.add_child(chip)
+		_trait_chips[id] = chip
+	_trait_lbl = _blurb(parent)
+	_trait_lbl.name = "TraitSummary"
+
+
+func _refresh_traits() -> void:
+	var full := build.traits.size() >= CharacterTraits.MAX_PICKS
+	for id: String in _trait_chips:
+		var chip := _trait_chips[id] as Button
+		var picked := build.has_trait(id)
+		chip.set_pressed_no_signal(picked)
+		chip.disabled = full and not picked
+	_trait_lbl.text = trait_summary_text()
+
+
+## What the line under the trait chips says: the hovered trait, else every pick, else the rule.
+func trait_summary_text() -> String:
+	if not _trait_hover.is_empty():
+		return "%s — %s" % [CharacterTraits.display_name(_trait_hover), CharacterTraits.summary(_trait_hover)]
+	if build.traits.is_empty():
+		return tr("No traits. Each one gives and takes; none is required.")
+	var lines := PackedStringArray()
+	for id: String in build.traits:
+		lines.append("%s — %s" % [CharacterTraits.display_name(id), CharacterTraits.summary(id)])
+	return "\n".join(lines)
+
+
+func _on_trait_hover(id: String) -> void:
+	_trait_hover = id
+	if _trait_lbl != null:
+		_trait_lbl.text = trait_summary_text()
+
+
+func _refresh_free_tag() -> void:
+	var choices := build.free_tag_choices()
+	if choices != _free_tag_ids:
+		_free_tag_ids = choices
+		_free_tag_option.clear()
+		for skill_id: String in choices:
+			_free_tag_option.add_item(DramgidSchema.skill_label(skill_id))
+	_free_tag_option.select(_free_tag_ids.find(build.free_tag))
+	var names := PackedStringArray()
+	for skill_id: String in build.tagged_skills():
+		names.append(DramgidSchema.skill_label(skill_id))
+	_tag_lbl.text = tr("Tagged: %s. Each +5%% on a tagged skill costs half.") % ", ".join(names)
+
+
+func _on_free_tag_option(index: int) -> void:
+	if index >= 0 and index < _free_tag_ids.size():
+		select_free_tag(_free_tag_ids[index])
 
 
 func _refresh_origin() -> void:
@@ -524,6 +610,8 @@ func _refresh_origin() -> void:
 	_culture_lbl.text = str(ChargenData.culture_by_id(build.culture_id).get("summary", ""))
 	_culture_lbl.visible = not _culture_lbl.text.is_empty()
 	_refresh_inheritance()
+	_refresh_traits()
+	_refresh_free_tag()
 
 
 ## The kit the chosen people and culture carry: Signature, Blood, Pattern, Kin.
@@ -1113,6 +1201,11 @@ func _build_skill_row(skill_id: String) -> Control:
 	var tier_lbl := Label.new()
 	tier_lbl.custom_minimum_size = Vector2(28, 0)
 	row.add_child(tier_lbl)
+	var tag_lbl := Label.new()
+	tag_lbl.name = "Tag_%s" % skill_id
+	tag_lbl.theme_type_variation = "BadgeLabel"
+	tag_lbl.custom_minimum_size = Vector2(36, 0)
+	row.add_child(tag_lbl)
 	var pct_lbl := Label.new()
 	pct_lbl.name = "Percent_%s" % skill_id
 	pct_lbl.theme_type_variation = "StatLabel"
@@ -1128,7 +1221,9 @@ func _build_skill_row(skill_id: String) -> Control:
 	buy_btn.name = "Buy_%s" % skill_id
 	buy_btn.pressed.connect(buy_skill.bind(skill_id))
 	row.add_child(buy_btn)
-	_skill_rows[skill_id] = {"tier": tier_lbl, "percent": pct_lbl, "refund": refund_btn, "buy": buy_btn}
+	_skill_rows[skill_id] = {
+		"tier": tier_lbl, "tag": tag_lbl, "percent": pct_lbl, "refund": refund_btn, "buy": buy_btn,
+	}
 	return row
 
 
@@ -1137,6 +1232,7 @@ func _refresh_skills() -> void:
 	for skill_id: String in _skill_rows:
 		var widgets: Dictionary = _skill_rows[skill_id]
 		(widgets["tier"] as Label).text = str(TIER_MARKS.get(build.tier_of(skill_id), ""))
+		(widgets["tag"] as Label).text = tr("TAG") if skill_id in build.tagged_skills() else ""
 		var steps := build.steps_bought(skill_id)
 		(widgets["percent"] as Label).text = "%d%%%s" % [
 			roundi(build.preview_percent(skill_id)), "  (+%d)" % int(build.bought_percent(skill_id)) if steps > 0 else ""]
@@ -1427,6 +1523,21 @@ func set_attribute(id: String, value: int) -> bool:
 func select_background(id: String) -> void:
 	build.select_background(id)
 	_refresh_all()
+
+
+## Picks or drops a trait (at most two). Returns whether the build changed.
+func toggle_trait(id: String) -> bool:
+	var changed := build.toggle_trait(id)
+	_refresh_all()
+	if not changed and CharacterTraits.is_trait(id):
+		_status_lbl.text = tr("Two traits at most. Drop one to take another.")
+	return changed
+
+
+func select_free_tag(skill_id: String) -> bool:
+	var ok := build.select_free_tag(skill_id)
+	_refresh_all()
+	return ok
 
 
 func buy_skill(skill_id: String) -> Dictionary:

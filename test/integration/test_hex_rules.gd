@@ -106,7 +106,6 @@ func test_a_walk_reads_in_hexes() -> void:
 ## hexes east of the magistrate. Both stand on hexes near the board's middle.
 func _battle(steps: int) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)

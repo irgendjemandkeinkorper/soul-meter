@@ -5,6 +5,8 @@ extends RefCounted
 ## every name here; game code keeps calling `Advancement.*`.
 
 const POINTS_PER_LEVEL := 3      # PROVISIONAL / TUNABLE (owner 2026-08-24)
+## Each point of Doctrine above this adds a skill point per level (owner 2026-12-21). PROVISIONAL.
+const DOCTRINE_POINTS_FROM := 3
 
 ## PROVISIONAL — #285 hands the curve to DeepSeek. Cost to reach level N+1 is
 ## XP_BASE * N, so the curve is LINEAR in level and total XP is quadratic: 100 to
@@ -51,7 +53,20 @@ const KILL_XP_CEILING := 1.5
 
 static func grant_level(member: PartyMember) -> void:
 	member.level += 1
-	member.advancement_points += POINTS_PER_LEVEL
+	member.advancement_points += points_per_level(member)
+
+
+## Owner 2026-12-21 (docs/design/character-build-2026-12-21.md §4): `3 + max(0, Doctrine − 3)`,
+## so 3 at Doctrine 1–3, 4 at 4, 5 at 5. An uninvested build keeps today's 3, and an authored
+## companion reads Doctrine 0 until its attributes land, so it keeps 3 too. PROVISIONAL.
+static func points_per_level(member: PartyMember) -> int:
+	if member == null:
+		return POINTS_PER_LEVEL
+	return points_for_doctrine(member.attribute_value(&"doctrine"))
+
+
+static func points_for_doctrine(doctrine: int) -> int:
+	return POINTS_PER_LEVEL + maxi(0, doctrine - DOCTRINE_POINTS_FROM)
 
 
 ## XP needed to go from `level` to `level + 1`. Never zero, so no amount of XP can

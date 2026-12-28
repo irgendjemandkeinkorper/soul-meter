@@ -319,6 +319,12 @@ func _wrote() -> void:
 	_path_memo = {}
 
 
+## `_revision`: every seat, occupancy, side, terrain or rules write and every rebuild (#642).
+## Facing is not a board write; nothing keyed on this may depend on facing.
+func board_revision() -> int:
+	return _revision
+
+
 func _touch(cell: Vector2i) -> void:
 	_cell_revisions[cell] = _revision
 
@@ -540,6 +546,38 @@ func remove_combatant(actor: BattleActor) -> Dictionary:
 	var group: Array = _groups.get(previous_side, [])
 	group.erase(actor)
 	return _allowed({"from_side": previous_side, "from_position": previous_position})
+
+
+## #612: a surrendered enemy leaves its side but keeps its step. Its body kneels there, so no one
+## walks through or onto it, while nothing that reads a side (targets, flanks, area shapes) counts
+## it any more. `position_of()` and `cell_of()` still answer for it. `release_kneeling()` frees
+## the step once the party has spared or finished it.
+func kneel_combatant(actor: BattleActor) -> Dictionary:
+	if not has_combatant(actor):
+		return _blocked(
+			&"composition", "Combatant is not on the battlefield.", {"type": &"present_combatant"}
+		)
+	_wrote()
+	var side := side_of(actor)
+	_sides.erase(actor.combat_id)
+	var group: Array = _groups.get(side, [])
+	group.erase(actor)
+	return _allowed({"from_side": side, "position": position_of(actor)})
+
+
+## #612: the kneeling body's step is free again (spared, it is gone; finished, it lies there and
+## can be walked over like any body).
+func release_kneeling(actor: BattleActor) -> void:
+	if actor == null or has_combatant(actor) or not _cells.has(actor.combat_id):
+		return
+	_wrote()
+	var cell: Vector2i = _cells[actor.combat_id]
+	_touch(cell)
+	if _occupancy.get(cell) == actor:
+		_occupancy.erase(cell)
+		_release_solid(cell)
+	_cells.erase(actor.combat_id)
+	_facings.erase(actor.combat_id)
 
 
 func transfer_combatant(actor: BattleActor, new_side: StringName) -> Dictionary:

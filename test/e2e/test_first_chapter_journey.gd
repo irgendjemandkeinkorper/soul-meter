@@ -495,6 +495,7 @@ func test_chapter_encounter_defeat_and_retreat_both_leave_retry_routes() -> void
 			var failed_attempt = BattleScript.new()
 			auto_free(failed_attempt)
 			failed_attempt.start(encounter_id)
+			_assert_charge_time(failed_attempt)
 			failed_attempt._finish(
 				state,
 				BattleScript.OUTCOME_DEFEAT if state == BattleResult.State.DEFEAT else BattleScript.OUTCOME_FLED
@@ -504,6 +505,7 @@ func test_chapter_encounter_defeat_and_retreat_both_leave_retry_routes() -> void
 			var retry = BattleScript.new()
 			auto_free(retry)
 			retry.start(encounter_id)
+			_assert_charge_time(retry)
 			for enemy: BattleActor in retry.enemies:
 				enemy.hp = 1
 			_strike_until_ended(retry)
@@ -515,6 +517,7 @@ func test_defeat_retry_preserves_recovery_and_applies_loss_once() -> void:
 	var first_loss = BattleScript.new()
 	auto_free(first_loss)
 	first_loss.start(EncounterIds.BOG_WIGHT)
+	_assert_charge_time(first_loss)
 	first_loss._finish(BattleResult.State.DEFEAT, BattleScript.OUTCOME_DEFEAT)
 	assert_bool(GameState.get_flag("defeated_bog_wight")).is_false()
 	assert_str(GameState.get_flag("encounter_bog_wight_outcome")).is_equal("defeat")
@@ -523,12 +526,14 @@ func test_defeat_retry_preserves_recovery_and_applies_loss_once() -> void:
 	var retry_loss = BattleScript.new()
 	auto_free(retry_loss)
 	retry_loss.start(EncounterIds.BOG_WIGHT)
+	_assert_charge_time(retry_loss)
 	retry_loss._finish(BattleResult.State.DEFEAT, BattleScript.OUTCOME_DEFEAT)
 	assert_float(Reputation.standing("ssae-seeders")).is_equal_approx(-3.0, 0.001)
 
 	var retry_win = BattleScript.new()
 	auto_free(retry_win)
 	retry_win.start(EncounterIds.BOG_WIGHT)
+	_assert_charge_time(retry_win)
 	retry_win.enemies[0].hp = 1
 	_strike_until_ended(retry_win)
 	assert_bool(GameState.get_flag("defeated_bog_wight")).is_true()
@@ -792,6 +797,7 @@ func test_soul_touching_journey_paths_trace_each_mutation_once_with_its_cause() 
 
 	var battle: Node = auto_free(BattleScript.new())
 	battle.start(EncounterIds.BOG_WIGHT)
+	_assert_charge_time(battle)
 	before = GameState.soul_meter
 	assert_bool(battle.use_action(BattleScript.ACTION_PARADOX)).is_true()
 	_assert_soul_trace_step(5, "battle:soul_cost:paradox", before, before - 3.0)
@@ -987,6 +993,7 @@ func _resolve_vanguard() -> void:
 	var battle = BattleScript.new()
 	auto_free(battle)
 	battle.start(EncounterIds.DORTHKOR_VANGUARD)
+	_assert_charge_time(battle)
 	for enemy in battle.enemies:
 		enemy.hp = 1
 	_strike_until_ended(battle)
@@ -997,16 +1004,27 @@ func _resolve_muster(outcome_id: StringName) -> void:
 	var battle = BattleScript.new()
 	auto_free(battle)
 	battle.start(EncounterIds.DORTHKOR_MUSTER)
+	_assert_charge_time(battle)
 	if outcome_id == &"named":
 		battle.shift_balance(50)
 		assert_bool(battle.use_action(&"speak-muster-name")).is_true()
 	elif outcome_id == &"released":
-		battle.enemy_rounds = 1
+		# Under charge time (#604) the Bloodbellow acts first: that opening strike is the enemy
+		# round the release needs, and its Balance push leaves the -20..+20 window, so re-centre.
+		battle.enemy_rounds = maxi(battle.enemy_rounds, 1)
+		battle.shift_balance(-battle.balance)
 		assert_bool(battle.use_action(&"release-bound-soldier")).is_true()
 	else:
 		battle.enemies[0].hp = 1
 		_strike_until_ended(battle)
 	assert_str(battle.last_result.outcome_id).is_equal(String(outcome_id))
+
+
+## #604: every chapter fight runs charge time; there is no other scheduler to fall back to.
+func _assert_charge_time(target_battle) -> void:
+	assert_str(target_battle.controller.scheduler.get_script().resource_path)\
+		.override_failure_message("%s ran a non-CT scheduler" % target_battle.encounter_id)\
+		.ends_with("charge_time_scheduler.gd")
 
 
 ## To-hit can whiff (#169/#98), so strike repeatedly — but budgeted, so a
@@ -1190,6 +1208,40 @@ func test_council_elder_sends_a_lone_player_to_the_four_arms() -> void:
 	assert_str(refusal.character).is_equal("Themka Gaath")
 	assert_str(refusal.text).contains("Four Arms")
 	assert_bool(QuestRegistry.is_active(QuestRegistry.DORTHKOR_ROAD)).is_false()
+
+
+## #613: what the party did with those who knelt comes back at the inn, once, and is still hers
+## after a load. She stays in the party either way.
+func test_serai_answers_the_surrender_pattern_at_the_inn_and_keeps_it_after_a_load() -> void:
+	var resource := load(SERAI_LUN_DIALOGUE_PATH) as DialogueResource
+	for case: Array in [
+		["spared", CompanionRestTalk.TALLY, "tally"],
+		["finished", CompanionRestTalk.FINISHED, "knelt"],
+	]:
+		_reset_fixture()
+		GameState.surrender_outcomes.clear()
+		_select_companions()
+		for _surrender: int in CompanionRestTalk.PATTERN_COUNT:
+			GameState.record_surrender_outcome(
+				case[0], "gnaal-rift-scavenger", "Scavenger", "dorthkor-road"
+			)
+		GameState.party[0].hp = 1
+		GameState.set_gp(GameState.INN_REST_PRICE_GP)
+		assert_bool(GameState.rest_at_inn()).is_true()
+		var line := await _line_with_responses(resource, CompanionRestTalk.pending())
+		assert_str(line.character).is_equal("Serai-Lun")
+		assert_str(line.text).contains(case[2])
+		await _choose_first_allowed_response(resource, CompanionRestTalk.TITLES[case[1]])
+
+		var payload: Dictionary = bytes_to_var(var_to_bytes(SaveGame._build_payload()))
+		GameState.flags.clear()
+		GameState.surrender_outcomes.clear()
+		assert_bool(GameState.from_dict(payload["game_state"])).is_true()
+		assert_str(GameState.get_flag(CompanionRestTalk.REACTION_FLAG, "")).is_equal(case[1])
+		assert_str(CompanionRestTalk.pending()).is_empty()
+		assert_bool(GameState.companions().any(
+			func(member: PartyMember) -> bool: return member.id == CompanionRestTalk.SERAI_LUN
+		)).is_true()
 
 
 ## Owner item 67 (b): a giver accepts the accounts only once each participant was heard, as a

@@ -375,7 +375,6 @@ func test_a_member_with_no_people_gains_nothing_when_a_creature_falls() -> void:
 
 func _battle(enemy_cells: Array) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
@@ -405,11 +404,19 @@ func _battle(enemy_cells: Array) -> Dictionary:
 	return {"controller": controller, "ally": ally, "enemies": enemies, "burn_ticks": burn_ticks}
 
 
-## Ends the party turn; the AP scheduler runs the enemies and closes the round.
+## Under charge time (#604) a round is a measure: ends turns until the next one begins, so its
+## checkpoint has run. An ally the wait cap makes act guards, which attacks no one.
 func _end_round(battle: Dictionary) -> void:
 	var controller: CombatController = battle["controller"]
-	assert_bool(controller.end_turn()).is_true()
-	assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	var from := controller.round_number
+	for step: int in 12:
+		if controller.round_number != from:
+			break
+		if not controller.end_turn():
+			assert_str(str(controller.last_refusal.get("blocked_by", ""))).is_equal("consecutive_wait_cap")
+			assert_bool(bool(controller.submit_action(&"guard").get("allowed", false))).is_true()
+		assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	assert_int(controller.round_number).is_equal(from + 1)
 
 
 ## Drops a creature to 0 HP through the one place HP changes, so the fall is announced.

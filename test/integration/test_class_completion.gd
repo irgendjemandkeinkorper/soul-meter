@@ -23,23 +23,22 @@ func after_test() -> void:
 
 
 func test_empty_class_resources_refuse_without_spending_in_ap_and_charge_time() -> void:
-	for use_charge_time: bool in [false, true]:
-		for row: Array in [["Kero", &"spend-scars"], ["Vicoar", &"spend-token"], ["Stuid", &"spend-clarity"]]:
-			var controller := _battle(row[0], use_charge_time)
-			var resource := controller.allies[0].class_resource
-			if resource is StuidClarity:
-				resource.clarity = 0
-			var before := resource.to_dict()
-			var ap := controller.allies[0].action_points
-			var active := controller.active_actor()
-			var query := controller.query_action(controller.action_by_id(row[1]))
-			assert_bool(query.allowed).is_false()
-			assert_str(str(query.blocked_by)).is_equal("class_resource_empty")
-			assert_bool(controller.submit_action(row[1]).allowed).is_false()
-			assert_dict(resource.to_dict()).is_equal(before)
-			assert_int(controller.allies[0].action_points).is_equal(ap)
-			assert_object(controller.active_actor()).is_same(active)
-			assert_float(GameState.soul_meter).is_equal(50.0)
+	for row: Array in [["Kero", &"spend-scars"], ["Vicoar", &"spend-token"], ["Stuid", &"spend-clarity"]]:
+		var controller := _battle(row[0])
+		var resource := controller.allies[0].class_resource
+		if resource is StuidClarity:
+			resource.clarity = 0
+		var before := resource.to_dict()
+		var charge := controller.scheduler.charge_of(controller.allies[0])
+		var active := controller.active_actor()
+		var query := controller.query_action(controller.action_by_id(row[1]))
+		assert_bool(query.allowed).is_false()
+		assert_str(str(query.blocked_by)).is_equal("class_resource_empty")
+		assert_bool(controller.submit_action(row[1]).allowed).is_false()
+		assert_dict(resource.to_dict()).is_equal(before)
+		assert_int(controller.scheduler.charge_of(controller.allies[0])).is_equal(charge)
+		assert_object(controller.active_actor()).is_same(active)
+		assert_float(GameState.soul_meter).is_equal(50.0)
 
 
 func test_armed_class_resources_refuse_a_second_spend_and_keep_the_window() -> void:
@@ -64,12 +63,12 @@ func test_record_name_refuses_duplicates_before_spending_another_turn() -> void:
 	var ally := controller.allies[0]
 	assert_bool(controller.submit_action(&"record-name", ally).allowed).is_true()
 	var before := ally.class_resource.to_dict()
-	var ap := ally.action_points
+	var charge := controller.scheduler.charge_of(ally)
 	var query := controller.query_action(controller.action_by_id(&"record-name"), ally)
 	assert_bool(query.allowed).is_false()
 	assert_str(str(query.blocked_by)).is_equal("class_resource_duplicate")
 	assert_bool(controller.submit_action(&"record-name", ally).allowed).is_false()
-	assert_int(ally.action_points).is_equal(ap)
+	assert_int(controller.scheduler.charge_of(ally)).is_equal(charge)
 	assert_dict(ally.class_resource.to_dict()).is_equal(before)
 
 
@@ -89,25 +88,26 @@ func test_every_active_class_loop_has_an_authored_command_and_correct_patron() -
 
 
 func test_oathclock_authored_sentence_round_trips_and_fires_once_in_both_clocks() -> void:
-	for use_charge_time: bool in [false, true]:
-		var controller := _battle("Pazzah", use_charge_time)
-		var enemy := controller.enemies[0]
-		var hp := enemy.hp
-		assert_bool(controller.submit_action(&"file-sentence", enemy).allowed).is_true()
-		assert_int(enemy.hp).is_equal(hp)
-		var saved := controller.class_resources_to_dict()
-		controller.restore_class_resources(saved)
-		var resource := controller.allies[0].class_resource as PazzahLedger
-		assert_int(resource.entries.size()).is_equal(1)
-		_advance_rounds(controller, 4)
-		assert_int(enemy.hp).is_equal(hp - 6)
-		assert_array(resource.entries).is_empty()
+	var controller := _battle("Pazzah")
+	var enemy := controller.enemies[0]
+	var hp := enemy.hp
+	assert_bool(controller.submit_action(&"file-sentence", enemy).allowed).is_true()
+	assert_int(enemy.hp).is_equal(hp)
+	var saved := controller.class_resources_to_dict()
+	controller.restore_class_resources(saved)
+	var resource := controller.allies[0].class_resource as PazzahLedger
+	assert_int(resource.entries.size()).is_equal(1)
+	_advance_rounds(controller, 4)
+	assert_int(enemy.hp).is_equal(hp - 6)
+	assert_array(resource.entries).is_empty()
 
 
 func test_thread_survives_binding_and_unrelated_actions_then_collects_once() -> void:
 	var controller := _battle("Izhakel")
 	var owner := controller.allies[0]
 	var enemy := controller.enemies[0]
+	var hp := enemy.hp
+	_keep_the_turn(controller, owner)
 	assert_bool(controller.submit_action(&"bind-hostility", enemy).allowed).is_true()
 	var resource := owner.class_resource as IzhakelThreads
 	assert_int(resource.threads.size()).is_equal(1)
@@ -115,7 +115,7 @@ func test_thread_survives_binding_and_unrelated_actions_then_collects_once() -> 
 	var saved := controller.class_resources_to_dict()
 	controller.restore_class_resources(saved)
 	resource = owner.class_resource as IzhakelThreads
-	var hp := enemy.hp
+	assert_int(enemy.hp).is_equal(hp)
 	_advance_rounds(controller, 3)
 	assert_int(enemy.hp).is_equal(hp - 6)
 	assert_array(resource.threads).is_empty()
@@ -145,13 +145,13 @@ func test_enemy_class_actions_refuse_allies_and_bad_payloads_before_spending() -
 		var controller := _battle(row[0])
 		var owner := controller.allies[0]
 		var action := controller.action_by_id(row[1])
-		var ap := owner.action_points
+		var charge := controller.scheduler.charge_of(owner)
 		assert_str(str(controller.submit_action(row[1], owner).blocked_by)).is_equal("no_target")
-		assert_int(owner.action_points).is_equal(ap)
+		assert_int(controller.scheduler.charge_of(owner)).is_equal(charge)
 		if row[0] != "Fickah":
 			action.class_resource_payload = {"amount": -6, "delay_rounds": 0}
 			assert_str(str(controller.submit_action(row[1], controller.enemies[0]).blocked_by)).is_equal("class_resource_payload")
-			assert_int(owner.action_points).is_equal(ap)
+			assert_int(controller.scheduler.charge_of(owner)).is_equal(charge)
 
 
 func test_river_mother_settles_survivor_refund_before_nonviolent_victory_is_reported() -> void:
@@ -203,7 +203,7 @@ func test_hunger_ticks_grow_and_cancelled_dots_can_be_reapplied() -> void:
 
 
 func test_river_mother_observes_deferred_ally_falls_once() -> void:
-	var controller := _battle("Haeren", false, true)
+	var controller := _battle("Haeren", true)
 	var owner := controller.allies[0]
 	var ally := controller.allies[1]
 	owner.breath = 0
@@ -241,9 +241,9 @@ func test_class_soul_cost_is_checked_and_spent_once_by_the_controller() -> void:
 	var owner := controller.allies[0]
 	var enemy := controller.enemies[0]
 	GameState.set_soul_meter(0.0)
-	var ap := owner.action_points
+	var charge := controller.scheduler.charge_of(owner)
 	assert_str(str(controller.submit_action(&"jam-the-gears", enemy).blocked_by)).is_equal("soul")
-	assert_int(owner.action_points).is_equal(ap)
+	assert_int(controller.scheduler.charge_of(owner)).is_equal(charge)
 	GameState.set_soul_meter(1.0)
 	assert_bool(controller.submit_action(&"jam-the-gears", enemy).allowed).is_true()
 	assert_float(GameState.soul_meter).is_equal(0.0)
@@ -331,16 +331,16 @@ func test_thread_touch_range_and_full_resource_queues_refuse_before_costs() -> v
 	var enemy := controller.enemies[0]
 	grid.move(owner, grid._handle_for_cell(Vector2i.ZERO))
 	grid.move(enemy, grid._handle_for_cell(Vector2i(4, 4)))
-	var ap := owner.action_points
+	var charge := controller.scheduler.charge_of(owner)
 	assert_bool(controller.submit_action(&"bind-hostility", enemy).allowed).is_false()
-	assert_int(owner.action_points).is_equal(ap)
+	assert_int(controller.scheduler.charge_of(owner)).is_equal(charge)
 	assert_bool(grid.move(enemy, grid._handle_for_cell(Vector2i(1, 0))).allowed).is_true()
 	assert_bool(controller.query_action(controller.action_by_id(&"bind-hostility"), enemy).allowed).is_true()
 	var threads := owner.class_resource as IzhakelThreads
 	for i in IzhakelThreads.MAX_THREADS:
 		threads.bind_thread(StringName("other-%d" % i), {"verb": CombatAction.Verb.ATTACK}, {})
 	assert_str(str(controller.submit_action(&"bind-hostility", enemy).blocked_by)).is_equal("class_resource_full")
-	assert_int(owner.action_points).is_equal(ap)
+	assert_int(controller.scheduler.charge_of(owner)).is_equal(charge)
 	var oath := _battle("Pazzah")
 	var ledger := oath.allies[0].class_resource as PazzahLedger
 	for i in PazzahLedger.MAX_ENTRIES:
@@ -354,6 +354,7 @@ func test_class_command_forecasts_describe_the_command_without_resolving_an_atta
 		var action := controller.action_by_id(row[1])
 		var owner := controller.allies[0]
 		var enemy := controller.enemies[0]
+		_keep_the_turn(controller, owner)
 		var before := controller.class_resources_to_dict()
 		var forecast := controller.forecast_action(action, enemy, {"class_resource_payload": {"amount": 999}})
 		assert_bool(forecast.get("class_command", false)).is_true()
@@ -413,7 +414,6 @@ func test_mirrorblade_and_ironbrand_loops_follow_real_combat_actions() -> void:
 
 func _spell_battle(patron: String) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var owner := _actor("Caster")
 	owner.class_resource = ClassResourceRegistry.for_patron(patron)
 	owner.attributes[&"pitch"] = 20
@@ -459,9 +459,17 @@ func _advance_rounds(controller: CombatController, count: int) -> void:
 	assert_int(controller.round_number).is_greater_equal(goal)
 
 
-func _battle(patron: String, use_charge_time: bool = false, with_companion: bool = false) -> CombatController:
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
+## look at the board between the ally's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
+
+
+func _battle(patron: String, with_companion: bool = false) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = use_charge_time
 	var ally := _actor("Class tester")
 	ally.class_resource = ClassResourceRegistry.for_patron(patron)
 	var enemy := _actor("Target")

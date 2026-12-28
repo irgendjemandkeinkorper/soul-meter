@@ -221,7 +221,9 @@ turn 1–2.
 ### Set-piece fights under KitAI
 
 KitAI plays both sides of each fight on an open 12×6 board, with the live rules (AP rounds;
-neither set-piece sets `use_charge_time`). Every fight opens on full Breath and Soul 50 (R3's
+neither set-piece sets `use_charge_time`). *2026-12-13 (#604): AP rounds are retired and
+`tools/set_piece_drain.gd` now runs charge time, so this table is an AP-era measurement; rerun
+it before relying on it (balance bands are #608).* Every fight opens on full Breath and Soul 50 (R3's
 start), and each row is 20 seeded fights. The members are the class demo's builds
 (`ClassDemo.member()`, Intuition 3, 18 Breath). "Dry" means a turn opened with less Breath than
 the class's cheapest kit spell. The round shown is the median, and the rounds column gives

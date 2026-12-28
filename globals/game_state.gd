@@ -19,6 +19,8 @@ signal xp_awarded(amount: int, cause: String, levels_gained: Dictionary)
 signal locale_changed(locale: String)
 signal var_harmony_changed(actor_id: String, value: int, delta: int, source: StringName)
 signal combat_knowledge_changed(archetype_id: String)
+## #612: a surrendered enemy was spared or finished; `row` is the new `surrender_outcomes` row.
+signal surrender_recorded(row: Dictionary)
 signal setting_changed(section: String, key: String, value: Variant)
 
 const SETTINGS_PATH := "user://settings.cfg"
@@ -122,6 +124,11 @@ var travel_plan: Dictionary = {}
 ## Stable loot-container id -> {items: [{item_id, quantity}], theft_recorded: bool}.
 ## Array values from pre-ownership saves remain readable and migrate on next write.
 var loot_containers: Dictionary = {}
+## #612 (owner 2026-12-21): the append-only record of every surrendered enemy the party spared or
+## finished, oldest first, saved whole. Companion and NPC reactions (#610, #613) read it through
+## `surrender_outcome_entries()` / `surrender_count()`. Rows: {index, outcome ("spared" or
+## "finished"), archetype_id, name, encounter_id, soul (credited), tags}.
+var surrender_outcomes: Array[Dictionary] = []
 var settings_path: String = SETTINGS_PATH
 
 var _settings := ConfigFile.new()
@@ -421,11 +428,16 @@ func party_needs_rest() -> bool:
 func rest_at_inn(price: int = INN_REST_PRICE_GP) -> bool:
 	if not party_needs_rest() or not spend_gp(price):
 		return false
+	restore_party()
+	return true
+
+
+## What any finished rest gives, at an inn or on the road: full HP and Breath. Injuries stay.
+func restore_party() -> void:
 	for member: PartyMember in party:
 		member.hp = member.max_hp
 		member.breath = member.breath_max
 	party_changed.emit()
-	return true
 
 
 func set_flag(flag: String, value: Variant = true) -> void:
@@ -738,6 +750,12 @@ func barter_ratio() -> float:
 	)
 
 
+## The trader's own price scales (Haggler, Company Brat), read off the same subject as
+## `barter_ratio()`: the protagonist. Owner 2026-12-21, character-build §2 and §5.
+func barter_scales() -> Dictionary:
+	return BuildEffects.barter_scales(protagonist())
+
+
 func available_vendor_stock(vendor_id: String) -> Array[Dictionary]:
 	var status := vendor_trade_status(vendor_id)
 	if not bool(status.get("allowed", false)):
@@ -745,11 +763,12 @@ func available_vendor_stock(vendor_id: String) -> Array[Dictionary]:
 	_ensure_vendor_stock(vendor_id)
 	var result: Array[Dictionary] = []
 	var barter := barter_ratio()
+	var scales := barter_scales()
 	for row: Dictionary in VendorData.stock_for(vendor_id):
 		var item_id := str(row.get("id", ""))
 		row["quantity"] = vendor_item_quantity(vendor_id, item_id)
-		row["buy_price"] = VendorData.price_for(vendor_id, item_id, true, &"", barter)
-		row["sell_price"] = VendorData.price_for(vendor_id, item_id, false, &"", barter)
+		row["buy_price"] = VendorData.price_for(vendor_id, item_id, true, &"", barter, scales)
+		row["sell_price"] = VendorData.price_for(vendor_id, item_id, false, &"", barter, scales)
 		# Keep the vendor and reputation band; remove only the Sway modifier.
 		row["base_buy_price"] = VendorData.price_for(vendor_id, item_id, true)
 		row["base_sell_price"] = VendorData.price_for(vendor_id, item_id, false)
@@ -776,7 +795,7 @@ func buy_from_vendor(vendor_id: String, item_id: String) -> Dictionary:
 		return _trade_failure("stock_unavailable")
 	if vendor_item_quantity(vendor_id, item_id) <= 0:
 		return _trade_failure("sold_out")
-	var price := VendorData.price_for(vendor_id, item_id, true, &"", barter_ratio())
+	var price := VendorData.price_for(vendor_id, item_id, true, &"", barter_ratio(), barter_scales())
 	if price <= 0:
 		return _trade_failure("invalid_price")
 	if not can_afford(price):
@@ -808,7 +827,7 @@ func sell_to_vendor(vendor_id: String, item_id: String) -> Dictionary:
 		return _trade_failure("sales_not_accepted")
 	if item_count(item_id) <= 0:
 		return _trade_failure("item_missing")
-	var price := VendorData.price_for(vendor_id, item_id, false, &"", barter_ratio())
+	var price := VendorData.price_for(vendor_id, item_id, false, &"", barter_ratio(), barter_scales())
 	if price <= 0:
 		return _trade_failure("invalid_price")
 	if not remove_items(item_id, 1):
@@ -826,6 +845,16 @@ func restock_vendors(day: int) -> int:
 		if restock_vendor(str(row.get("id", "")), day):
 			restocked += 1
 	return restocked
+
+
+## The in-game day (WorldClock), 0 when there is no clock (a bare test harness).
+func current_day() -> int:
+	if not is_inside_tree():
+		return 0
+	var clock: Node = get_node_or_null(^"/root/WorldClock")
+	if clock == null or not clock.has_method("day_index"):
+		return 0
+	return int(clock.call("day_index"))
 
 
 func _connect_world_clock_restock() -> void:
@@ -996,6 +1025,7 @@ func _seed_demo_data() -> void:
 	gp = DEFAULT_GP
 	travel_plan = {}
 	loot_containers.clear()
+	surrender_outcomes.clear()
 	vendor_stock.clear()
 	vendor_restock_cycles.clear()
 	party = [_make_vex()]
@@ -1393,6 +1423,90 @@ func regenerate_world_seed() -> int:
 	return world_seed
 
 
+# --- Surrender outcomes (#612) ----------------------------------------------
+
+const SURRENDER_OUTCOME_KINDS: PackedStringArray = ["spared", "finished"]
+## A corrupt save cannot make a load allocate without bound (SoulLog's cap, #679's lesson).
+const MAX_SURRENDER_ROWS := 20000
+
+
+## Appends one outcome row and returns it. The caller (`CombatController.resolve_surrender`)
+## refuses a second choice over the same enemy, so each surrender writes exactly one row.
+func record_surrender_outcome(
+	outcome: String, archetype_id: String, display_name: String, encounter_id: String,
+	soul: float = 0.0, tags: Array[String] = [],
+) -> Dictionary:
+	if outcome not in SURRENDER_OUTCOME_KINDS:
+		return {}
+	var next_index := 1 if surrender_outcomes.is_empty() else int(surrender_outcomes.back()["index"]) + 1
+	var row := _surrender_row({
+		"index": next_index,
+		"outcome": outcome,
+		"archetype_id": archetype_id,
+		"name": display_name,
+		"encounter_id": encounter_id,
+		"soul": soul,
+		"tags": tags,
+	})
+	surrender_outcomes.append(row)
+	surrender_recorded.emit(row.duplicate(true))
+	return row.duplicate(true)
+
+
+## A copy of the record, oldest first; reading it cannot change it.
+func surrender_outcome_entries() -> Array[Dictionary]:
+	return surrender_outcomes.duplicate(true)
+
+
+## How many surrendered enemies the party has `outcome` ("spared" or "finished") this run.
+func surrender_count(outcome: String) -> int:
+	var count := 0
+	for row: Dictionary in surrender_outcomes:
+		if str(row["outcome"]) == outcome:
+			count += 1
+	return count
+
+
+## One row in its save form; `{}` for a malformed one.
+static func _surrender_row(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var source := raw as Dictionary
+	var outcome := str(source.get("outcome", ""))
+	if outcome not in SURRENDER_OUTCOME_KINDS or int(source.get("index", 0)) <= 0:
+		return {}
+	var tags: Array[String] = []
+	var raw_tags: Variant = source.get("tags", [])
+	if raw_tags is Array:
+		for tag: Variant in raw_tags as Array:
+			tags.append(str(tag))
+	return {
+		"index": int(source["index"]),
+		"outcome": outcome,
+		"archetype_id": str(source.get("archetype_id", "")),
+		"name": str(source.get("name", "")),
+		"encounter_id": str(source.get("encounter_id", "")),
+		"soul": float(source.get("soul", 0.0)),
+		"tags": tags,
+	}
+
+
+static func _surrender_rows_from_save(raw: Variant) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if not raw is Array:
+		return rows
+	var last_index := 0
+	for item: Variant in raw as Array:
+		if rows.size() >= MAX_SURRENDER_ROWS:
+			break
+		var row := _surrender_row(item)
+		if row.is_empty() or int(row["index"]) <= last_index:
+			continue
+		last_index = int(row["index"])
+		rows.append(row)
+	return rows
+
+
 # --- Save data ---------------------------------------------------------------
 
 
@@ -1420,6 +1534,7 @@ func to_dict() -> Dictionary:
 		"combat_knowledge": combat_knowledge.duplicate(true),
 		"travel_plan": travel_plan.duplicate(true),
 		"loot_containers": loot_containers.duplicate(true),
+		"surrender_outcomes": surrender_outcomes.duplicate(true),
 	}
 	if not _legacy_equipped_slots.is_empty():
 		result["equipped_slots"] = _legacy_equipped_slots.duplicate(true)
@@ -1467,6 +1582,8 @@ func from_dict(data: Dictionary) -> bool:
 	travel_plan = data.get("travel_plan", {}).duplicate(true)
 	# Additive key: absent in saves from before inspectable world containers.
 	loot_containers = data.get("loot_containers", {}).duplicate(true)
+	# Additive key (#612): absent in saves from before surrender; they start an empty record.
+	surrender_outcomes = _surrender_rows_from_save(data.get("surrender_outcomes", []))
 	party.clear()
 	for row in data.get("party", []):
 		party.append(PartyMember.from_dict(row))
@@ -1536,6 +1653,8 @@ func _validate_save_data(data: Dictionary) -> bool:
 		):
 			return false
 	if data.has("party") and not data["party"] is Array:
+		return false
+	if data.has("surrender_outcomes") and not data["surrender_outcomes"] is Array:
 		return false
 	for row: Variant in data.get("party", []):
 		if not row is Dictionary:

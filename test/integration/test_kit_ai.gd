@@ -59,11 +59,21 @@ func test_the_ai_side_fights_with_its_own_kit_and_never_spends_the_gauge() -> vo
 			strays.append("%s used %s" % [event.actor_id, action_id])
 	)
 	GameState.soul_meter = 40.0
-	for _turn: int in 60:
-		if controller.state == CombatController.State.FINISHED:
+	# Charge time (#604): an ally waits its turn away, and guards in place once the clock refuses
+	# a third straight wait. Either way it stands still. The cap counts AI-side actions, not ally
+	# turns, because one wait no longer hands the enemy side a whole round.
+	var ai_actions := [0]
+	controller.event_emitted.connect(func(event: CombatEvent) -> void:
+		if event.type == &"action_resolved" and kits.has(event.actor_id):
+			ai_actions[0] += 1
+	)
+	for _step: int in 800:
+		if controller.state == CombatController.State.FINISHED or ai_actions[0] >= 150:
 			break
-		if controller.state == CombatController.State.ALLY_TURN:
-			controller.end_turn()
+		if controller.state != CombatController.State.ALLY_TURN:
+			break
+		if not controller.end_turn():
+			assert_bool(controller.submit_action(&"guard").get("allowed", false)).is_true()
 	assert_array(strays).is_empty()
 	assert_float(GameState.soul_meter).is_equal(40.0)
 	used.erase(&"move")

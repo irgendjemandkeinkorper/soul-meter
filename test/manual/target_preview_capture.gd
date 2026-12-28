@@ -15,7 +15,6 @@ class FieldFixture extends FieldMap:
 
 func test_target_quote_tracks_aim_and_field_projection() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var tile_set := TileSet.new()
 	tile_set.tile_size = Vector2i(64, 32)
 	tile_set.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC

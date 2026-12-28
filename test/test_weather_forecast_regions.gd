@@ -90,10 +90,10 @@ func test_aim_summary_quotes_ct_and_clears_stale_probabilities_on_refusal() -> v
 		"allowed": true, "ap_cost": 3, "ct_cost": 45, "damage_on_hit": 8,
 		"resolution": Resolution.resolve(context),
 		"injury_forecast": {"eligible": true, "chance_on_hit": 50, "overall_chance": 50},
-	}, &"arm", true)
+	}, &"arm")
 	assert_str(panel.aim_stats.text).contains("COST 45 CT")
 	assert_str(panel.aim_consequence.text).contains("50% ON HIT")
-	panel.show_aim_forecast({"allowed": false, "message": "That location is not exposed."}, &"arm", true)
+	panel.show_aim_forecast({"allowed": false, "message": "That location is not exposed."}, &"arm")
 	assert_str(panel.aim_stats.text).is_equal("UNAVAILABLE")
 	assert_str(panel.aim_consequence.text).is_equal("That location is not exposed.")
 	assert_bool(panel.accuracy_summary.visible).is_false()
@@ -121,8 +121,8 @@ func test_aim_summary_masks_hidden_damage_on_both_future_hits_and_misses() -> vo
 		panel.aim_row.show()
 		panel.show_aim_forecast({
 			"allowed": true, "damage_on_hit": int(Resolution.preview_on_hit(context)["damage"]),
-			"resolution": resolution, "ap_cost": 3,
-		}, &"arm", false)
+			"resolution": resolution, "ct_cost": 45,
+		}, &"arm")
 		assert_str(panel.aim_stats.text).contains("DAMAGE ? ON HIT")
 		if expected.is_empty():
 			expected = panel.aim_stats.text

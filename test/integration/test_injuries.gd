@@ -47,6 +47,8 @@ func test_injury_needs_a_hit_and_the_authored_damage_and_applies_once_per_commit
 	var forecast := replay_controller.forecast_action(action, replay_target, options)
 	assert_bool(forecast["resolution"]["injury"]["applies"]).is_true()
 	assert_dict(replay_target.injuries).is_empty()  # previewing never applies
+	# Charge time may pass the turn on after the commit; the replay below is still this striker's.
+	var striker := replay_controller.active_actor()
 	var result := replay_controller.submit_action(action.id, replay_target, options)
 	assert_bool(result["resolution"]["injury"]["applies"]).is_true()
 	assert_dict(result["resolution"]["injury"]).is_equal(forecast["resolution"]["injury"])
@@ -58,7 +60,7 @@ func test_injury_needs_a_hit_and_the_authored_damage_and_applies_once_per_commit
 	assert_str(interface.injury_notice.heading.text).contains("AIM TARGET — ARM")
 	assert_str(interface.injury_notice.details.text).contains("Attack accuracy: -10 percentage points")
 	assert_str(str(record["recovery"])).is_equal("untreated")
-	replay_controller._apply_resolution_writes(replay_controller.active_actor(), replay_target, result["resolution"])
+	replay_controller._apply_resolution_writes(striker, replay_target, result["resolution"])
 	assert_int(int((replay_target.injuries["arm"] as Dictionary)["applications"])).is_equal(1)
 	assert_int(interface.injury_notice.pending_count()).is_equal(0)
 
@@ -132,7 +134,6 @@ func test_forecast_labels_hit_on_hit_and_overall_chances_and_threshold() -> void
 
 func _controller() -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var tile_set := TileSet.new()
 	var source := TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(Image.create(64, 32, false, Image.FORMAT_RGBA8))

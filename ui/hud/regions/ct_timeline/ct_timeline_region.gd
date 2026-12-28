@@ -7,13 +7,20 @@ extends PanelContainer
 const UnitPlateScript := preload("res://ui/hud/regions/unit_plate/unit_plate_region.gd")
 const FORECAST_DEPTH := 8
 const PORTRAIT_SIZE := Vector2(28, 28)
+## Names in the COMING row; a larger crowd ends in a count.
+const COMING_SHOWN := 5
 var _scheduler: TurnScheduler
 var _snapshot_order: Array[Dictionary] = []
 ## Roster rows by combat id from the last presented snapshot (portrait and side lookups).
 var _rows: Dictionary = {}
 var _active_id: StringName = &""
 var _follows_beats := false
+## #611: reinforcements on their way, and those admitted that the presented fight has not seated
+## yet (id -> row).
+var _coming: Array[Dictionary] = []
+var _joining: Dictionary = {}
 @onready var markers: HBoxContainer = %Markers
+@onready var coming_row: HBoxContainer = %Coming
 
 
 func bind_scheduler(scheduler: TurnScheduler) -> void:
@@ -51,6 +58,10 @@ func present_event(event: CombatEvent) -> void:
 			for row: Variant in snapshot.get(side, []):
 				if row is Dictionary:
 					_rows[StringName(str((row as Dictionary).get("id", "")))] = row
+		for id: Variant in _joining.keys():
+			if _rows.has(id):
+				_joining.erase(id)
+		_show_coming()
 	if snapshot.has("active_actor_id"):
 		_active_id = StringName(str(snapshot.get("active_actor_id", "")))
 	refresh()
@@ -80,25 +91,15 @@ func refresh() -> void:
 			marker = _make_marker()
 			markers.add_child(marker)
 		var display_name := actor.display_name if actor != null else str(entry.get("display_name", "?"))
-		var status := ""
-		if StringName(entry.get("scheduler_mode", &"")) == &"ap_round":
-			var remaining := int(entry.get("ap_remaining", entry.get("charge", 0)))
-			var maximum := maxi(remaining, int(entry.get("max_ap", remaining)))
-			var pips := "●".repeat(remaining) + "○".repeat(maximum - remaining)
-			var state := "ACTED" if bool(entry.get("acted", false)) else "PENDING"
-			if bool(entry.get("active", false)):
-				state = "ACTIVE"
-			status = "%s · %s" % [state, pips]
-		else:
-			var wait_cap := ""
-			if (
-				actor != null
-				and _scheduler != null
-				and not bool(_scheduler.can_act(actor).get("allowed", true))
-				and _scheduler.charge_of(actor) >= TurnScheduler.READY_AT
-			):
-				wait_cap = " · WAIT CAP"
-			status = "CT %d → 100%s" % [int(entry.get("charge", 0)), wait_cap]
+		var wait_cap := ""
+		if (
+			actor != null
+			and _scheduler != null
+			and not bool(_scheduler.can_act(actor).get("allowed", true))
+			and _scheduler.charge_of(actor) >= TurnScheduler.READY_AT
+		):
+			wait_cap = " · WAIT CAP"
+		var status := "CT %d → 100%s" % [int(entry.get("charge", 0)), wait_cap]
 		var intent: Dictionary = entry.get("intent", {})
 		if not intent.is_empty():
 			status += "\n" + intent_line(intent)
@@ -115,20 +116,96 @@ func refresh() -> void:
 		marker.tooltip_text = "%s\n%s" % [display_name, status]
 
 
+## #611 (owner 2026-12-22): who is coming, never when. The row carries names and portraits; no
+## charge, no order and no intent.
+func set_coming(rows: Array[Dictionary]) -> void:
+	_coming = rows
+	_show_coming()
+
+
+## An admitted foe stays in the row until the presented fight seats it: the strip follows the
+## field's beats (#473), so it would otherwise vanish for a moment between the two rows.
+func hold_admitted(id: StringName) -> void:
+	for row: Dictionary in _coming:
+		if StringName(str(row.get("id", ""))) == id:
+			_joining[id] = row
+
+
+func clear_coming() -> void:
+	_coming = []
+	_joining.clear()
+	_show_coming()
+
+
+## The row as one text block: "COMING", then a name a line.
+func coming_text() -> String:
+	var lines: PackedStringArray = []
+	for label: Label in coming_row.find_children("*", "Label", true, false):
+		lines.append(label.text)
+	return "\n".join(lines)
+
+
+func _show_coming() -> void:
+	var rows: Array[Dictionary] = []
+	rows.assign(_joining.values())
+	for row: Dictionary in _coming:
+		if not _joining.has(StringName(str(row.get("id", "")))):
+			rows.append(row)
+	var ids: Array = rows.map(func(row: Dictionary) -> String: return str(row.get("id", "")))
+	coming_row.visible = not rows.is_empty()
+	if ids == coming_row.get_meta(&"ids", []):
+		return
+	coming_row.set_meta(&"ids", ids)
+	for child: Node in coming_row.get_children():
+		coming_row.remove_child(child)
+		child.queue_free()
+	if rows.is_empty():
+		return
+	_add_coming_label(coming_row, tr("COMING"))
+	for row: Dictionary in rows.slice(0, COMING_SHOWN):
+		var portrait := _make_portrait()
+		portrait.texture = UnitPlateScript.portrait_for(row)
+		portrait.visible = portrait.texture != null
+		coming_row.add_child(portrait)
+		_add_coming_label(coming_row, str(row.get("display_name", "?")))
+	if rows.size() > COMING_SHOWN:
+		_add_coming_label(coming_row, "+%d" % (rows.size() - COMING_SHOWN))
+
+
+func _add_coming_label(row: HBoxContainer, text: String) -> void:
+	var label := Label.new()
+	label.theme_type_variation = "HudTurnName"
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label.text = text
+	row.add_child(label)
+
+
 ## #285 slice 5: a read enemy's locked intent, e.g. "→ Kero · head · 70% · 9 dmg · 25% injury".
-## Every number is the controller's own forecast; this only formats it.
+## Every number is the controller's own forecast; this only formats it. #605: the other kinds
+## carry their SR5 name ("→ Kero · flank", "→ Wight · guard-ally", "call", "flee").
 static func intent_line(intent: Dictionary) -> String:
-	var parts: PackedStringArray = ["→ %s" % str(intent.get("target_name", "?"))]
-	if str(intent.get("kind", "")) != "strike":
+	var kind := str(intent.get("kind", ""))
+	var parts: PackedStringArray = []
+	if intent.has("target_name"):
+		parts.append("→ %s" % str(intent["target_name"]))
+	if kind == "advance":
 		parts.append("advancing")
-		return " · ".join(parts + _scan_parts(intent))
-	if not str(intent.get("aim_location", "")).is_empty():
-		parts.append(str(intent["aim_location"]))
-	if intent.has("hit_chance"):
-		parts.append("%d%%" % int(intent["hit_chance"]))
-		parts.append("%d dmg" % int(intent.get("damage_on_hit", 0)))
-		if int(intent.get("injury_chance", 0)) > 0:
-			parts.append("%d%% injury" % int(intent["injury_chance"]))
+	elif kind != "strike" and not kind.is_empty() and not intent.has("move_name"):
+		parts.append(kind)
+	# #606: a special move rides on its kind's icon; the read names it in place of the kind word
+	# ("→ Wight · Hold the Line", "War Bellow · rouses 2").
+	if intent.has("move_name"):
+		parts.append(str(intent["move_name"]))
+	if intent.has("rouses"):
+		parts.append("rouses %d" % int(intent["rouses"]))
+	if kind in ["strike", "flank"]:
+		if not str(intent.get("aim_location", "")).is_empty():
+			parts.append(str(intent["aim_location"]))
+		if intent.has("hit_chance"):
+			parts.append("%d%%" % int(intent["hit_chance"]))
+			parts.append("%d dmg" % int(intent.get("damage_on_hit", 0)))
+			if int(intent.get("injury_chance", 0)) > 0:
+				parts.append("%d%% injury" % int(intent["injury_chance"]))
 	return " · ".join(parts + _scan_parts(intent))
 
 
@@ -177,13 +254,7 @@ func _make_marker() -> PanelContainer:
 	row.name = "Row"
 	row.theme_type_variation = "HudBarRow"
 	marker.add_child(row)
-	var portrait := TextureRect.new()
-	portrait.name = "Portrait"
-	portrait.custom_minimum_size = PORTRAIT_SIZE
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var portrait := _make_portrait()
 	row.add_child(portrait)
 	var column := VBoxContainer.new()
 	column.name = "Column"
@@ -198,6 +269,17 @@ func _make_marker() -> PanelContainer:
 	status.theme_type_variation = "HudTurnStat"
 	column.add_child(status)
 	return marker
+
+
+func _make_portrait() -> TextureRect:
+	var portrait := TextureRect.new()
+	portrait.name = "Portrait"
+	portrait.custom_minimum_size = PORTRAIT_SIZE
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return portrait
 
 
 func _entry_is_active(entry: Dictionary, actor: BattleActor) -> bool:

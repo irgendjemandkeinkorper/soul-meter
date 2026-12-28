@@ -114,6 +114,11 @@ var _wake_checkpoint_pending := false
 const WAKE_CHECKPOINT_DETAIL := "session-defeat"
 ## Shown by the region map when a journey is refused because a fight is paused under it.
 const JOURNEY_FIGHT_REFUSAL := "FINISH THE FIGHT BEFORE TRAVELLING"
+## Why a road rest is refused (#732). DRAFT lines, owner item 92.
+const REST_FIGHT_REFUSAL := "NO REST IN A FIGHT"
+const REST_ROAD_REFUSAL := "REST NEEDS A ROAD UNDER YOU"
+const REST_PLACE_REFUSAL := "NO REST IN THIS PLACE"
+const REST_HOSTILE_REFUSAL := "NO REST WITH A FOE IN SIGHT"
 var travel_plan: TravelPlan = null
 ## The runtime state from before the class demo, restored when the flow returns to the title.
 ## Non-empty exactly while the demo owns the sandbox.
@@ -157,6 +162,7 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("capture-scene"):
 		return
 	SceneLoader.set_loading_screen(LOADING_SCREEN)
+	SaveGame.session_clock.loading_scene_path = LOADING_SCREEN
 	SceneLoader.scene_loaded.connect(_on_scene_loaded)
 	if not SaveGame.load_requested.is_connected(_on_load_requested):
 		SaveGame.load_requested.connect(_on_load_requested)
@@ -339,6 +345,9 @@ func advance_journey(steps: int = 1) -> Dictionary:
 		travel_plan.state = TravelPlan.State.AVOID_PROMPT
 		_persist_travel_plan()
 		var slot: Dictionary = travel_plan.encounter_schedule[slot_index]
+		if EncounterCatalog.is_event(slot["encounter_id"]):
+			RoadOddities.mark_seen(slot["encounter_id"])
+			return {"event": "oddity_prompt", "encounter_id": StringName(slot["encounter_id"])}
 		return {
 			"event": "encounter_prompt",
 			"encounter_id": StringName(slot["encounter_id"]),
@@ -370,20 +379,27 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 	if travel_plan == null or travel_plan.state != TravelPlan.State.AVOID_PROMPT:
 		return {}
 	var slot_index := _next_reached_slot_index()
-	if slot_index < 0:
+	if slot_index < 0 or EncounterCatalog.is_event(
+		travel_plan.encounter_schedule[slot_index]["encounter_id"]
+	):
 		return {}
 	var refusal := journey_refusal()
 	if not refusal.is_empty():
 		# An ambush opened now would replace the paused fight's session.
 		return {"event": "refused", "message": refusal}
 	var route := _journey_route()
+	# Owner item 89 (a): a slip-past that fails by EncounterDirector.AMBUSH_MARGIN or more is an
+	# ambush, unless someone in the party has Ear for Trouble. Fighting without trying is not.
+	var caught_unaware := false
 	if avoid:
 		var chance := EncounterDirector.avoidance_chance(route, GameState.party)
-		if _avoidance_succeeds(slot_index, chance):
+		var roll := _avoidance_roll(slot_index)
+		if roll < chance:
 			travel_plan.encounter_schedule[slot_index]["resolved"] = true
 			travel_plan.state = TravelPlan.State.EN_ROUTE
 			_persist_travel_plan()
 			return {"event": "avoided"}
+		caught_unaware = EncounterDirector.caught_unaware(roll, chance, GameState.party)
 	var access: Dictionary = Battle.can_fight_here()
 	if not bool(access.get("allowed", false)):
 		# The loaded field cannot host combat (FR-606 shape). Keep the prompt live rather than
@@ -391,12 +407,16 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 		# under same-map combat is a later F1 contract.
 		return {"event": "battle_refused", "refusal": access}
 	travel_plan.state = TravelPlan.State.IN_BATTLE
+	# The slot remembers the ambush, so a reload into this fight's slot reads the same verdict.
+	travel_plan.encounter_schedule[slot_index]["caught_unaware"] = caught_unaware
 	_persist_travel_plan()
 	var encounter_id := StringName(travel_plan.encounter_schedule[slot_index]["encounter_id"])
 	# A journey ambush is a set-piece fought where the party stands, with no deployment: an
 	# ambush gives no time to deploy (F0 D3 as read 2026-10-02; the Trial Hall keeps its slate).
 	# Owner item 64 (b): an ambush never touches the field's flags (Battle._ambush).
-	var opened: Dictionary = Battle.start_set_piece(Battle._current_field_map(), encounter_id, true)
+	var opened: Dictionary = Battle.start_set_piece(
+		Battle._current_field_map(), encounter_id, true, caught_unaware
+	)
 	if not bool(opened.get("allowed", false)):
 		# No ground to seat both sides, or no living enemy: no fight exists, so the plan must
 		# not stay IN_BATTLE (#649). The prompt comes back and CANCEL works, as for the
@@ -405,9 +425,104 @@ func resolve_encounter_prompt(avoid: bool) -> Dictionary:
 			travel_plan.state = TravelPlan.State.AVOID_PROMPT
 			_persist_travel_plan()
 		return {"event": "battle_refused", "refusal": opened}
+	if bool(opened.get("finished", false)):
+		# Lost before the party could act. `_on_journey_battle_ended` has put the prompt back.
+		return {"event": "battle_ended", "message": Battle.last_result.message}
 	if not Battle.ended:
 		send_event("enter_battle")
-	return {"event": "battle_started"}
+	return {"event": "battle_started", "caught_unaware": caught_unaware}
+
+
+## Answers the road oddity the party has reached (#732). {} when there is none or it does not
+## offer `choice_id`; otherwise the ending's text and what it gave, and the road goes on.
+func resolve_oddity(choice_id: StringName) -> Dictionary:
+	if travel_plan == null or travel_plan.state != TravelPlan.State.AVOID_PROMPT:
+		return {}
+	var slot_index := _next_reached_slot_index()
+	if slot_index < 0:
+		return {}
+	var refusal := journey_refusal()
+	if not refusal.is_empty():
+		return {"event": "refused", "message": refusal}
+	var slot: Dictionary = travel_plan.encounter_schedule[slot_index]
+	var result := RoadOddities.choose(
+		StringName(slot["encounter_id"]), choice_id, travel_plan.rng_seed + slot_index
+	)
+	if result.is_empty():
+		return {}
+	slot["resolved"] = true
+	travel_plan.state = TravelPlan.State.EN_ROUTE
+	_persist_travel_plan()
+	result["event"] = "oddity_resolved"
+	return result
+
+
+## Why the party may not rest on the road right now, or empty when it may (#732).
+func road_rest_refusal() -> String:
+	if Battle.session_active or not journey_refusal().is_empty():
+		return REST_FIGHT_REFUSAL
+	if (
+		travel_plan == null
+		or travel_plan.state != TravelPlan.State.EN_ROUTE
+		or travel_plan.progress_step <= 0
+	):
+		return REST_ROAD_REFUSAL
+	# The map stays loaded under the journey. Only a mark of the world map is open country or a
+	# town's edge; an interior, a dungeon or a set-piece hall is none.
+	var field: FieldMap = Battle._current_field_map()
+	var location: LocationDefinition = (
+		LocationRegistry.by_scene(field.scene_path()) if field != null else null
+	)
+	if location == null or WorldMapRegistry.location(location.id).is_empty():
+		return REST_PLACE_REFUSAL
+	if RoadRest.hostile_in_sight(field):
+		return REST_HOSTILE_REFUSAL
+	return ""
+
+
+## Rests on the road leg (#732): one ambush roll, slipped by Wayfinding like any road fight. A
+## quiet rest restores HP and Breath and passes the clock. An interrupted one restores nothing and
+## passes nothing: the fight opens before the hours do. Returns {event: "rested", phases, slipped},
+## {event: "refused", message}, or the fight's own `resolve_encounter_prompt()` result.
+func rest_on_road(option: StringName) -> Dictionary:
+	var refusal := road_rest_refusal()
+	if not refusal.is_empty():
+		return {"event": "refused", "message": refusal}
+	var phases := RoadRest.phases_for(option, WorldClock.phase())
+	if phases <= 0:
+		return {}
+	var found_by := RoadRest.ambush_encounter(
+		_journey_route(), travel_plan.rng_seed, travel_plan.rests_taken
+	)
+	travel_plan.rests_taken += 1
+	if found_by != &"":
+		travel_plan.insert_slot_here(found_by)
+		travel_plan.state = TravelPlan.State.AVOID_PROMPT
+		# Saved before the fight is tried: one that cannot open leaves its prompt standing.
+		_persist_travel_plan()
+		var interrupted := resolve_encounter_prompt(true)
+		if str(interrupted.get("event", "")) != "avoided":
+			return interrupted
+	_persist_travel_plan()
+	GameState.restore_party()
+	for _phase: int in phases:
+		WorldClock.advance("rest:road")
+	return {"event": "rested", "phases": phases, "slipped": found_by != &""}
+
+
+## #613: a companion with something to say says it once the party has rested, at an inn or on the
+## road. The talk replaces the menus, as a companion's quest talk replaces the character sheet.
+func open_companion_rest_talk() -> bool:
+	var title := CompanionRestTalk.pending()
+	if title.is_empty():
+		return false
+	var dialogue := load(CompanionRestTalk.DIALOGUE_PATH) as DialogueResource
+	if dialogue == null:
+		push_error("The rest talk could not load '%s'." % CompanionRestTalk.DIALOGUE_PATH)
+		return false
+	leave_menus_for_conversation()
+	DialogueManager.show_dialogue_balloon(dialogue, title)
+	return true
 
 
 func cancel_journey() -> void:
@@ -425,11 +540,15 @@ func cancel_journey() -> void:
 
 
 func _avoidance_succeeds(slot_index: int, chance: float) -> bool:
-	# Avoidance owns one independent RNG stream per schedule slot. Its seed is
-	# plan.rng_seed + zero-based slot index, so saving/reloading never rerolls it.
+	return _avoidance_roll(slot_index) < chance
+
+
+## Avoidance owns one independent RNG stream per schedule slot. Its seed is
+## plan.rng_seed + zero-based slot index, so saving/reloading never rerolls it.
+func _avoidance_roll(slot_index: int) -> float:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = travel_plan.rng_seed + slot_index
-	return rng.randf_range(0.0, 100.0) < chance
+	return rng.randf_range(0.0, 100.0)
 
 
 func _next_reached_slot_index() -> int:
@@ -518,8 +637,11 @@ func _on_journey_battle_ended(result: BattleResult) -> void:
 		# Closing that transient panel forfeits leftovers: there is no world container
 		# to revisit while the route resumes, and the exactly-once bit prevents rerolls.
 		result.spoils = SpoilsTable.roll(
-			StringName(slot["encounter_id"]), travel_plan.rng_seed, slot_index
+			StringName(slot["encounter_id"]), travel_plan.rng_seed, slot_index,
+			BuildEffects.extra_loot_rolls(GameState.party)
 		)
+		# #606: what a fallen thief dropped is the party's own, whatever the route rolled.
+		result.spoils.append_array(result.recovered_items)
 		slot["spoils_granted"] = true
 	travel_plan.state = TravelPlan.State.EN_ROUTE
 	_persist_travel_plan()
@@ -591,6 +713,9 @@ func request_area_access(
 	_pending_area_scene = location.scene_path
 	_pending_area_spawn = location.resolve_spawn(spawn_id)
 	_area_access_result = -1
+	# The guard mirrors a ledger that can change without a signal (a load, a new game), so it is
+	# read again at the door: a stale grant would open a yard the prompt shows as locked.
+	_sync_reputation_guards()
 	send_event(&"garrison_yard_access")
 	if _area_access_result == -1:
 		if bool(($StateChart/Root/Playing/Active as Node).get("active")):
@@ -858,6 +983,8 @@ func _check_chapter_complete() -> void:
 
 func _on_title_entered() -> void:
 	UIManager.close_all()
+	# #712: the title is not play; a load or a new game starts the clock again.
+	SaveGame.session_clock.stop()
 	if class_demo_active():
 		_end_class_demo()
 	if is_instance_valid(_dev_room_session):
@@ -1085,12 +1212,16 @@ func _refund_pending_fast_travel() -> void:
 
 func _on_paused_entered() -> void:
 	get_tree().paused = true
+	# #712: the pause menu is the clock's "paused"; dialogue and screens that pause the
+	# tree are still play.
+	SaveGame.session_clock.set_pause_menu_open(true)
 	if not bool(chart.get_expression_property(&"editor_open", false)):
 		UIManager.open(PAUSE_MENU, false, true)
 
 
 func _on_paused_exited() -> void:
 	UIManager.close_all()
+	SaveGame.session_clock.set_pause_menu_open(false)
 	get_tree().paused = _editor_owns_pause
 
 

@@ -1,0 +1,138 @@
+    0.0s  === 0: Launch the kit to the title
+    2.5s  window (0, 0, 1280, 720)
+    4.1s  frame 01-title.jpg
+    4.1s  === 0 took 0.10 min
+    4.1s  === A: New game: character creation and intro (setup)
+    6.6s  frame 02-chargen.jpg
+   12.2s  frame 03-chargen-named.jpg
+   14.1s  frame 04-intro.jpg
+   16.1s  arrived in lower_trial_hall.tscn
+   16.2s  frame 05-trial-hall.jpg
+   16.2s  === A took 0.20 min
+   16.2s  === B: Lower Trial Hall: visible skill check, trial, out to Dom (item 2)
+   16.5s  walked to EntranceAide in 0 click(s), 0 s
+   16.9s  EntranceAide: '[UNDERTONE] | 44% | "Read the trial's intent and ask to pass."' of ['[UNDERTONE] | 44% | "Read the trial\'s intent and ask to pass."', '"I will take the trial."']
+   17.0s  frame 06-aide-choice.jpg
+   18.9s  ITEM 2 SEEN: [UNDERTONE] | 44% | "Read the trial's intent and ask to pass." (passed)
+   24.7s  (slow answer: state {} took 1.8 s)
+   25.9s  arrived in starting_town.tscn
+   26.0s  frame 07-dom.jpg
+   26.0s  === B took 0.16 min
+   26.0s  === C: Dom: the Four Arms, form the company (item 1)
+   28.4s  walked to TavernDoor in 1 click(s), 2 s
+   29.7s  arrived in dom_tavern.tscn
+   32.4s  frame 08-four-arms.jpg
+   34.0s  frame 09-four-arms-chosen.jpg
+   34.7s  ITEM 1 SEEN: company: Tesser Vane, Serai-Lun, Old Grumbrand
+   38.1s  (slow answer: state {} took 1.4 s)
+   39.3s  arrived in starting_town.tscn
+   39.3s  === C took 0.22 min
+   39.3s  === D: Side thread: Rain in the Register, taken and ruled (item 3, first half)
+   43.2s  walked to TownHallEntrance in 1 click(s), 4 s
+   44.5s  arrived in town_hall.tscn
+   48.3s  walked to hadrik-vale in 0 click(s), 4 s
+   48.8s  hadrik-vale: '"Reconstruct the rainbound register."' of ['"Reconstruct the rainbound register."', '"Close the drawer."']
+   48.9s  frame 10-hadrik-take-choice.jpg
+   54.5s  walked to ExitDoor in 0 click(s), 4 s
+   55.9s  (slow answer: state {} took 1.4 s)
+   57.1s  arrived in starting_town.tscn
+   64.3s  walked to brinna-fourbells in 3 click(s), 7 s
+   67.9s  walked to enna-grayscar in 1 click(s), 1 s
+   79.6s  walked to kessa-nightrail in 3 click(s), 9 s
+   82.4s  frame 11-participants-heard.jpg
+   85.7s  walked to TownHallEntrance in 2 click(s), 3 s
+   87.0s  arrived in town_hall.tscn
+   90.7s  walked to hadrik-vale in 0 click(s), 4 s
+   91.2s  hadrik-vale: '"The census name matches both watch records."' of ['"The census name matches both watch records."', 'LOCKED [UNWEAVE] | "Reconstruct the crossed-out entry from all three records." | Unweave 50 needed — you have 24.', '"Close the drawer."']
+   91.3s  frame 12-hadrik-trace-choice.jpg
+   93.4s  walked to hadrik-vale in 0 click(s), 0 s
+   93.9s  hadrik-vale: 'SOUL +8 | "Restore the crossed-out name as an active witness."' of ['SOUL +8 | "Restore the crossed-out name as an active witness."', '"Close the disputed entry and release the night road."', '"Close the drawer."']
+   94.0s  frame 13-hadrik-rule-choice.jpg
+   95.2s  frame 14-reward.jpg
+   95.9s  pressed CONTINUE on a reward card
+   97.1s  ruled restore-the-entry; Rennen 0.0 -> 6.0
+   97.2s  frame 15-register-ruled.jpg
+  101.1s  walked to ExitDoor in 0 click(s), 4 s
+  102.5s  (slow answer: state {} took 1.4 s)
+  103.7s  arrived in starting_town.tscn
+  103.7s  === D took 1.07 min
+  103.7s  === E: Coiljaw's commission and the North Road
+  104.0s  walked to MarshalCoiljaw in 0 click(s), 0 s
+  104.0s  SaelaWindscar would answer E, not MarshalCoiljaw; stepping round
+  105.0s  MarshalCoiljaw: '"Give me the road commission."' of ['"Give me the road commission."', '"Nothing yet."']
+  105.1s  frame 16-coiljaw-choice.jpg
+  115.6s  arrived in dorthkor_road.tscn
+  115.8s  frame 17-dorthkor-road.jpg
+  115.8s  === E took 0.20 min
+  115.8s  === F: Tactical encounter: the vanguard (items 4 and 5)
+  119.9s  stuck at [180.0, 450.0] on the way to BreachHound; stepping D
+  123.5s  stuck at [309.7, 449.6] on the way to BreachHound; stepping D
+  124.2s  walked up to BreachHound: the fight opened
+  125.8s  frame 18-vanguard-fight.jpg
+  131.5s  ITEM 5 SEEN: Second Breath: 'Serai-Lun has no Breath to restore.' (blocked_by no_effect, unblock { "type": &"breath_room" })
+  131.6s  frame 19-blocked-cast.jpg
+  134.1s  frame 20-spell-cast.jpg
+  134.1s  Tesser Vane casts Kindle at Gnaal Breach-Hound [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:28] balance 0
+  139.6s  frame 21-spell-cast.jpg
+  139.6s  tile: Serai-Lun's tile luth x1
+  139.7s  frame 22-tile-charge.jpg
+  139.7s  Serai-Lun casts Kindle at Gnaal Breach-Hound [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:10 Rift-Scavenger:18] balance 0
+  143.6s  Old Grumbrand steps toward Gnaal Breach-Hound for a Defining Strike [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:10 Rift-Scavenger:18] balance 0
+  146.7s  frame 23-defining-strike-dialog.jpg
+  146.9s  mouse over nothing, wanted /root/DorthkorRoad/FieldHUD/Bar/CombatBar/DefiningStrikeDialog/@MarginContainer@2966/@VBoxContainer@2967/@HBoxContainer@2979/ConfirmDefiningStrike
+  148.6s  frame 24-defining-strike.jpg
+  148.6s  Tesser Vane uses a Defining Strike on Gnaal Breach-Hound [Vane:30 Serai-Lun:30 Grumbrand:38 Breach-Hound:10 Rift-Scavenger:18] balance 0
+  150.8s  Tesser Vane heads for the rocks [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:10 Rift-Scavenger:18] balance 3
+  152.5s  Serai-Lun heads for the rocks [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:7 Rift-Scavenger:18] balance 0
+  155.5s  Old Grumbrand heads for the rocks [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:7 Rift-Scavenger:18] balance 0
+  158.7s  Tesser Vane heads for the rocks [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:7 Rift-Scavenger:18] balance 0
+  163.5s  Serai-Lun heads for the rocks [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:7 Rift-Scavenger:18] balance 0
+  165.3s  Tesser Vane heads for the rocks [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:7 Rift-Scavenger:18] balance 0
+  168.8s  Old Grumbrand heads for the rocks [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:7 Rift-Scavenger:18] balance 0
+  171.2s  height: Tesser Vane, height steps 1
+  171.3s  frame 25-height.jpg
+  176.5s  Tesser Vane steps toward Gnaal Breach-Hound [Vane:25 Serai-Lun:30 Grumbrand:38 Breach-Hound:7 Rift-Scavenger:18] balance 0
+  181.5s  Serai-Lun strikes Gnaal Breach-Hound [Vane:20 Serai-Lun:30 Grumbrand:38 Breach-Hound:7 Rift-Scavenger:18] balance -12
+  185.2s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:20 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:18] balance 0
+  187.6s  Old Grumbrand strikes Gnaal Rift-Scavenger [Vane:20 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:10] balance 0
+  191.4s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:20 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:10] balance -16
+  193.0s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:20 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:10] balance -6
+  196.2s  Tesser Vane strikes Gnaal Rift-Scavenger [Vane:19 Serai-Lun:30 Grumbrand:38 Breach-Hound:0 Rift-Scavenger:2] balance -16
+  196.2s  vanguard fight over after 18 orders: VICTORY slain
+  198.3s  frame 26-vanguard-ended.jpg
+  199.2s  frame 27-vanguard-spoils.jpg
+  200.7s  === F took 1.42 min
+  200.7s  === G: Tactical encounter: the Bloodbellow and combat speech (item 4)
+  206.9s  stuck at [422.9, 449.6] on the way to MusteredDead; stepping D
+  213.7s  stuck at [536.0, 449.6] on the way to MusteredDead; stepping D
+  218.7s  stuck at [649.2, 449.6] on the way to MusteredDead; stepping D
+  222.9s  stuck at [784.9, 449.6] on the way to MusteredDead; stepping D
+  226.3s  stuck at [898.1, 449.6] on the way to MusteredDead; stepping D
+  226.8s  walked up to MusteredDead: the fight opened
+  228.5s  frame 28-bloodbellow-fight.jpg
+  228.5s  release-bound-soldier: allowed=False Survive one enemy round, then hold Balance between -20 and +20.
+  228.5s  speak-muster-name: allowed=False Requires Order +50 and 3 Soul to break the binding.
+  229.2s  Tesser Vane guard [Vane:19 Serai-Lun:30 Grumbrand:38 Bloodbellow:32] balance 0
+  229.9s  Tesser Vane guard [Vane:19 Serai-Lun:30 Grumbrand:38 Bloodbellow:32] balance 0
+  231.2s  frame 29-combat-speech-offered.jpg
+  233.5s  frame 30-combat-speech.jpg
+  233.5s  Tesser Vane speaks: release-bound-soldier [Vane:19 Serai-Lun:30 Grumbrand:38 Bloodbellow:32] balance 0
+  233.5s  bloodbellow fight over after 3 orders: VICTORY released
+  235.6s  frame 31-bloodbellow-ended.jpg
+  236.5s  frame 32-bloodbellow-spoils.jpg
+  238.0s  the Bloodbellow ended: released; seen in the fights: {'ct': '', 'facing': '{ "id": &"front" }', 'weather': 'tham', 'balances': [-16, -12, -6, 0, 3], 'casts': 2, 'tile': "Serai-Lun's tile luth x1", 'defining': 'Tesser Vane on Gnaal Breach-Hound', 'climbs': 7, 'height': 'Tesser Vane, height steps 1', 'route-release-bound-soldier': 'Survive one enemy round, then hold Balance between -20 and +20.', 'route-speak-muster-name': 'Requires Order +50 and 3 Soul to break the binding.', 'speech': 'release-bound-soldier'}
+  238.0s  ITEM 4 SEEN: CT: ; facing: { "id": &"front" }; elevation: Tesser Vane, height steps 1; Defining Strike: Tesser Vane on Gnaal Breach-Hound; weather: tham; combat speech: release-bound-soldier; tile charge: Serai-Lun's tile luth x1
+  238.0s  === G took 0.62 min
+  238.0s  === H: Home to Dom, Hadrik's read-back (item 3, second half)
+  245.1s  stuck at [988.6, 449.6] on the way to ReturnToDom; stepping A
+  250.5s  stuck at [875.4, 449.6] on the way to ReturnToDom; stepping A
+  255.2s  stuck at [762.3, 449.6] on the way to ReturnToDom; stepping A
+  259.2s  stuck at [649.2, 449.6] on the way to ReturnToDom; stepping A
+  262.4s  stuck at [513.4, 449.6] on the way to ReturnToDom; stepping A
+  264.7s  stuck at [400.3, 449.6] on the way to ReturnToDom; stepping A
+  266.4s  stuck at [287.1, 449.6] on the way to ReturnToDom; stepping A
+  268.8s  stuck at [174.0, 449.6] on the way to ReturnToDom; stepping A
+  272.3s  frame 33-no-route.jpg
+  272.3s  === H took 0.57 min
+  272.3s  STOPPED: no walkable route to ReturnToDom from [128.7, 430.0] (goal [70.0, 450.0])
+  272.3s  holding on display :146, port 35842

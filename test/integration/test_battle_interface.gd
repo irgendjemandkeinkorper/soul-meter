@@ -42,49 +42,6 @@ func test_battle_interface_renders_all_six_regions_from_scripted_state() -> void
 	assert_str((runner.find_child("Value", true, false) as Label).text).contains("LUTH")
 
 
-func test_region_e_renders_additive_ap_round_snapshot_payload() -> void:
-	var runner := scene_runner("res://ui/hud/battle_interface.tscn")
-	var interface := runner.scene() as BattleInterface
-	var event := CombatEvent.new()
-	event.type = &"battle_snapshot"
-	event.data = {"snapshot": {
-		"scheduler_mode": "ap_round",
-		"turn_order": [
-			{
-				"actor_id": &"ally-0",
-				"display_name": "Vex",
-				"scheduler_mode": &"ap_round",
-				"ap_remaining": 2,
-				"max_ap": 4,
-				"acted": false,
-				"pending": true,
-				"active": true,
-			},
-			{
-				"actor_id": &"enemy-0",
-				"display_name": "Wight",
-				"scheduler_mode": &"ap_round",
-				"ap_remaining": 0,
-				"max_ap": 3,
-				"acted": true,
-				"pending": false,
-				"active": false,
-			},
-		],
-	}}
-	interface.consume_event(event)
-	await runner.simulate_frames(1)
-
-	var timeline := runner.find_child("TurnTimeline", true, false) as CTTimelineRegion
-	assert_int(timeline.marker_count()).is_equal(2)
-	assert_str(timeline.marker_text(0)).contains("ACTIVE")
-	assert_str(timeline.marker_text(0)).contains("●●○○")
-	assert_str(timeline.marker_text(1)).contains("ACTED")
-	# The strip highlights the active actor and nobody else.
-	assert_bool(timeline.marker_is_active(0)).is_true()
-	assert_bool(timeline.marker_is_active(1)).is_false()
-
-
 ## Owner 2026-11-01: the breakdown (tactical data, accuracy/power breakdown, attunement)
 ## is one popover, closed by default, fed by the same event stream, opened by the bar's
 ## button or the `combat_breakdown` key.
@@ -210,6 +167,7 @@ func test_cast_command_is_visible_and_submits_selected_target_through_interface(
 		"BREATH %d · SOUL %d" % [int(forecast["breath_cost"]), int(forecast["soul_cost"])]
 	)
 	assert_int(forecast_text.count("FIZZLE")).is_equal(1)
+	_seat_a_landing_roll(controller, cast, target, {"ability_id": ability.id})
 	var hp_before := target.hp
 
 	interface._on_pointer_pressed({"x": 1, "y": 0}, target.combat_id)
@@ -251,6 +209,7 @@ func test_a_field_click_casts_the_sole_loadout_ability() -> void:
 	var interface := runner.scene() as BattleInterface
 	interface.bind_controller(controller)
 	interface.select_pointer_action(&"cast-seam")
+	_seat_a_landing_roll(controller, cast, target, {"ability_id": ability.id})
 	var hp_before := target.hp
 
 	interface._on_pointer_pressed({"x": 1, "y": 0}, target.combat_id)
@@ -311,7 +270,6 @@ func test_the_soul_forecast_is_the_same_whatever_the_fizzle_roll() -> void:
 
 func test_aim_row_arms_a_location_and_submits_it_through_the_interface() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_two_cell_ground())
@@ -370,13 +328,13 @@ func test_aim_row_arms_a_location_and_submits_it_through_the_interface() -> void
 
 	# Selection immediately quotes the inspected target and preserves keyboard focus.
 	panel.aim_button(&"throat").grab_focus()
-	var ap_before_preview := actor.action_points
+	var charge_before_preview := controller.scheduler.charge_of(actor)
 	runner.simulate_action_pressed("ui_accept")
 	await runner.simulate_frames(1)
 	assert_str(String(interface.aim_location())).is_equal("throat")
 	assert_bool(panel.aim_button(&"throat").has_focus()).is_true()
 	assert_str(panel.aim_button(&"throat").text).is_equal("[THROAT]")
-	assert_int(actor.action_points).is_equal(ap_before_preview)
+	assert_int(controller.scheduler.charge_of(actor)).is_equal(charge_before_preview)
 	var aimed := controller.forecast_action(action, target, {"aim_location": "throat"})
 	assert_str(preview_quote.text).contains("THROAT · HIT %d%% · %d DMG" % [
 		int(aimed["resolution"]["accuracy_breakdown"]["effective_hit_chance"]), int(aimed["damage_on_hit"]),
@@ -394,20 +352,24 @@ func test_aim_row_arms_a_location_and_submits_it_through_the_interface() -> void
 	assert_bool(panel.accuracy_summary.visible).is_false()
 	var injury_forecast: Dictionary = aimed["injury_forecast"]
 	assert_str(panel.aim_title.text).is_equal("AIM THROAT")
-	assert_str(panel.aim_stats.text).contains("COST %d AP" % int(aimed["ap_cost"]))
+	assert_str(panel.aim_stats.text).contains("COST %d CT" % int(aimed["ct_cost"]))
 	assert_str(panel.aim_consequence.text).contains("INJURY %d%% ON HIT · %d%% OVERALL" % [
 		int(injury_forecast["chance_on_hit"]), int(injury_forecast["overall_chance"]),
 	])
 	assert_bool(panel.forecast.visible).is_true()
-	assert_int(actor.action_points).is_equal(ap_before_preview)
+	assert_int(controller.scheduler.charge_of(actor)).is_equal(charge_before_preview)
 	# Hosted on the bar the armed location reads in the bar's bronze aim style.
 	assert_str(panel.aim_button(&"throat").theme_type_variation).is_equal("HudAimButtonActive")
 
-	# Pressing the mark submits the armed aim and pays the surcharged AP.
-	var ap_before := actor.action_points
+	# Pressing the mark submits the armed aim and pays the surcharged CT.
+	var spent: Array[int] = []
+	controller.event_emitted.connect(func(event: CombatEvent) -> void:
+		if event.type == &"action_resolved" and event.actor_id == actor.combat_id:
+			spent.append(int(event.data.get("ct_spent", -1)))
+	)
 	interface._on_pointer_pressed({"x": 1, "y": 0}, target.combat_id)
-	assert_int(actor.action_points).is_equal(ap_before - int(aimed["ap_cost"]))
-	assert_int(int(aimed["ap_cost"])).is_equal(action.ap_cost + 1)
+	assert_array(spent).contains_exactly([int(aimed["ct_cost"])])
+	assert_int(int(aimed["ct_cost"])).is_greater(controller.rules.charge_cost_for(action))
 
 	# A visibility change mid-battle refreshes the forecast panel through the event stream.
 	var before_text := panel.forecast.text
@@ -452,6 +414,20 @@ func test_aim_row_arms_a_location_and_submits_it_through_the_interface() -> void
 	resolved.data = {"snapshot": controller.snapshot()}
 	interface.consume_event(resolved)
 	assert_bool(target_preview.visible).is_false()
+
+
+## Dice are keyed on the fight's tick and sequence, and the forecast is the resolution (FR-102a),
+## so seat the first sequence the forecast says lands: these tests prove what a click submits,
+## not the roll. Under charge time (#604) the tick differs from the AP rounds they were written on.
+func _seat_a_landing_roll(
+	controller: CombatController, action: CombatAction, target: BattleActor, options: Dictionary
+) -> void:
+	for sequence: int in 200:
+		controller._sequence = sequence
+		var resolution: Dictionary = controller.forecast_action(action, target, options).get("resolution", {})
+		if bool(resolution.get("hit", false)) and not bool(resolution.get("fizzled", false)):
+			return
+	fail("no sequence in 200 lands the action")
 
 
 func _cast_actor(name: String, hp: int, attack: int) -> BattleActor:

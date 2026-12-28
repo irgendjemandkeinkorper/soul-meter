@@ -2,17 +2,14 @@ extends GdUnitTestSuite
 ## Rendered check of a read enemy's turn-order marker (#285 slice 5, Sacred Clarity).
 
 
-## AP round: the read is taken and rendered from the live controller. CT: the same intent row in
-## the CT strip's shape (in this two-actor fight the hound is next, so a live CT read is spent
-## before a frame could show it; that path is covered by test_enemy_intents.gd).
+## The intent row in the CT strip's shape (in this two-actor fight the hound is next, so a live
+## CT read is spent before a frame could show it; that path is covered by test_enemy_intents.gd).
 func test_read_enemy_marker_shows_its_intent_inside_the_strip() -> void:
-	for use_charge_time: bool in [false, true]:
-		await _capture(use_charge_time)
+	await _capture()
 
 
-func _capture(use_charge_time: bool) -> void:
+func _capture() -> void:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var tile_set := TileSet.new()
 	tile_set.tile_size = Vector2i(64, 32)
 	var source := TileSetAtlasSource.new()
@@ -60,14 +57,13 @@ func _capture(use_charge_time: bool) -> void:
 	var snapshot := CombatEvent.new()
 	snapshot.type = &"battle_snapshot"
 	snapshot.data = {"snapshot": controller.snapshot()}
-	if use_charge_time:
-		var rows: Array = []
-		for row: Dictionary in snapshot.data["snapshot"]["turn_order"]:
-			rows.append({
-				"actor_id": row["actor_id"], "display_name": row["display_name"],
-				"charge": 100 if rows.is_empty() else 72, "intent": row.get("intent", {}),
-			})
-		snapshot.data["snapshot"]["turn_order"] = rows
+	var rows: Array = []
+	for row: Dictionary in snapshot.data["snapshot"]["turn_order"]:
+		rows.append({
+			"actor_id": row["actor_id"], "display_name": row["display_name"],
+			"charge": 100 if rows.is_empty() else 72, "intent": row.get("intent", {}),
+		})
+	snapshot.data["snapshot"]["turn_order"] = rows
 	interface.consume_event(snapshot)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://qa"))
 	viewport.size = Vector2i(1920, 1080)
@@ -85,6 +81,5 @@ func _capture(use_charge_time: bool) -> void:
 	RenderingServer.force_draw()
 	await RenderingServer.frame_post_draw
 	var capture := viewport.get_texture().get_image()
-	var mode := "ct" if use_charge_time else "ap"
-	assert_int(capture.save_png("user://qa/intent-marker-%s.png" % mode)).is_equal(OK)
+	assert_int(capture.save_png("user://qa/intent-marker-ct.png")).is_equal(OK)
 	viewport.queue_free()

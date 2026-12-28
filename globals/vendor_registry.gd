@@ -180,7 +180,8 @@ static func price_for(
 	item_id: String,
 	player_buys: bool,
 	band: StringName = &"",
-	barter_ratio: float = 0.0
+	barter_ratio: float = 0.0,
+	trader_scales: Dictionary = {}
 ) -> int:
 	var row := vendor(vendor_id)
 	var item_row := item(item_id)
@@ -197,17 +198,22 @@ static func price_for(
 		# Sway closes this counter's spread and stops there. Past that point buying and selling
 		# back would print silver, and lowering either price instead would punish the better talker.
 		ratio = minf(ratio, maxf(0.0, (buy - sell) / (BARTER_SWING * (buy + sell))))
-	var bought_at := _whole_price(buy * barter_multiplier(true, ratio))
+	# Character build (owner 2026-12-21): the trader's Haggler / Company Brat scale each price
+	# (`BuildEffects.barter_scales`). Empty for every caller that is not the trader's own price.
+	var buy_scale := float(trader_scales.get("buy_scale", 1.0))
+	var sell_scale := float(trader_scales.get("sell_scale", 1.0))
+	var bought_at := _whole_price(buy * barter_multiplier(true, ratio) * buy_scale)
 	if player_buys:
 		return bought_at
-	var sold_at := _whole_price(sell * barter_multiplier(false, ratio))
+	var sold_at := _whole_price(sell * barter_multiplier(false, ratio) * sell_scale)
 	sold_at = mini(sold_at, bought_at) if bought_at > 0 else sold_at
 	# Owner item 61, 2026-12-11: no counter pays more for an item than the cheapest counter
 	# sells it for, so buying at one shop and selling at another cannot print silver. Restock
 	# (GameState, on day change) would otherwise make that spread unlimited. The cap is the
 	# cheapest price at mastered Sway, so it does not move with barter: a better talker still
 	# never sells for less.
-	var cheapest := cheapest_buy_price(item_id)
+	# A Haggler buys cheaper everywhere, so the cap is the cheapest price THEY could pay.
+	var cheapest := _whole_price(float(cheapest_buy_price(item_id)) * minf(buy_scale, 1.0))
 	return mini(sold_at, cheapest) if cheapest > 0 else sold_at
 
 

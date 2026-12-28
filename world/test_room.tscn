@@ -84,6 +84,7 @@ offset_right = 2600.0
 offset_bottom = 1600.0
 color = Color(0.09, 0.11, 0.09, 1)
 z_index = -20
+mouse_filter = 2
 
 [node name="TerrainBackdrop" type="Sprite2D" parent="."]
 position = Vector2(1000, 780)
@@ -118,6 +119,7 @@ visible = false
 offset_right = 2000.0
 offset_bottom = 40.0
 color = Color(0.32, 0.3, 0.38, 1)
+mouse_filter = 2
 
 [node name="WallBottom" type="ColorRect" parent="."]
 visible = false
@@ -125,12 +127,14 @@ offset_top = 1160.0
 offset_right = 2000.0
 offset_bottom = 1200.0
 color = Color(0.32, 0.3, 0.38, 1)
+mouse_filter = 2
 
 [node name="WallLeft" type="ColorRect" parent="."]
 visible = false
 offset_right = 40.0
 offset_bottom = 1200.0
 color = Color(0.32, 0.3, 0.38, 1)
+mouse_filter = 2
 
 [node name="WallRight" type="ColorRect" parent="."]
 visible = false
@@ -138,6 +142,7 @@ offset_left = 1960.0
 offset_right = 2000.0
 offset_bottom = 1200.0
 color = Color(0.32, 0.3, 0.38, 1)
+mouse_filter = 2
 
 [node name="Walls" type="StaticBody2D" parent="."]
 

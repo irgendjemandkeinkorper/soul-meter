@@ -86,7 +86,7 @@ func test_a_signature_is_spent_for_the_rest_of_the_battle() -> void:
 
 
 func test_under_charge_time_a_free_signature_keeps_the_turn() -> void:
-	var battle := _battle(["kes-reth", "mirror-veil"], [Vector2i(5, 1)], [], true)
+	var battle := _battle(["kes-reth", "mirror-veil"], [Vector2i(5, 1)])
 	var controller: CombatController = battle["controller"]
 	var ally: BattleActor = battle["allies"][0]
 	assert_object(controller.active_actor()).is_same(ally)
@@ -103,7 +103,7 @@ func test_under_charge_time_a_free_signature_keeps_the_turn() -> void:
 
 
 func test_under_charge_time_settle_costs_the_most_an_action_can() -> void:
-	var battle := _battle(["kaan", ""], [Vector2i(6, 1)], [], true)
+	var battle := _battle(["kaan", ""], [Vector2i(6, 1)])
 	var controller: CombatController = battle["controller"]
 	var rules: CombatRules = battle["rules"]
 	var outcome := controller.submit_action(&"settle")
@@ -112,7 +112,7 @@ func test_under_charge_time_settle_costs_the_most_an_action_can() -> void:
 	assert_bool(bool(controller.signature_state(battle["allies"][0])["used"])).is_true()
 
 
-func test_settle_spends_every_ap_and_holds_until_the_kaan_acts_again() -> void:
+func test_settle_spends_its_full_charge_and_holds_until_the_kaan_acts_again() -> void:
 	var battle := _battle(["kaan", "", "vael", ""], [Vector2i(6, 1)])
 	var controller: CombatController = battle["controller"]
 	var kaan: BattleActor = battle["allies"][0]
@@ -121,8 +121,10 @@ func test_settle_spends_every_ap_and_holds_until_the_kaan_acts_again() -> void:
 	assert_object(controller.active_actor()).is_same(kaan)
 	var defense := kaan.effective_defense()
 	var held: Variant = controller._actor_cell(kaan)
-	assert_bool(bool(controller.submit_action(&"settle").get("allowed", false))).is_true()
-	assert_int(kaan.action_points).is_equal(0)
+	var settled := controller.submit_action(&"settle")
+	assert_bool(bool(settled.get("allowed", false))).override_failure_message(str(settled)).is_true()
+	# Every AP, under charge time (#604): the most an action can cost.
+	assert_int(int(settled.get("ct_spent", 0))).is_equal((battle["rules"] as CombatRules).maximum_action_ct_cost)
 	assert_object(controller.active_actor()).is_same(other)
 	assert_bool(bool(controller.signature_state(kaan)["settled"])).is_true()
 	assert_int(kaan.effective_defense()).is_equal(defense + AncestryKits.SETTLE_DEFENSE)
@@ -140,8 +142,8 @@ func test_settle_spends_every_ap_and_holds_until_the_kaan_acts_again() -> void:
 	)
 	assert_str(str(shoved.get("held", ""))).is_equal("settle")
 	assert_that(controller._actor_cell(kaan)).is_equal(held)
-	# The other ally's turn passes, the enemy acts, and the Kaan's own turn ends the hold.
-	_end_round(battle)
+	# The other ally's turns pass, the enemy acts, and the Kaan's own turn ends the hold.
+	_end_turns_until(battle, kaan)
 	assert_object(controller.active_actor()).is_same(kaan)
 	assert_bool(bool(controller.signature_state(kaan)["settled"])).is_false()
 	assert_int(kaan.effective_defense()).is_equal(defense)
@@ -177,6 +179,8 @@ func test_greed_for_truth_reads_an_enemy_and_aims_the_next_attack() -> void:
 	var before := Resolution.accuracy_breakdown(controller.forecast_context(ally, read, strike))
 	assert_bool(bool(before["enabled"])).override_failure_message("the board must roll to hit").is_true()
 	var other_before := Resolution.accuracy_breakdown(controller.forecast_context(ally, other, strike))
+	# The Vaerin keeps the turn, so no enemy turn turns a facing between the two forecasts.
+	_keep_the_turn(controller, ally)
 	var outcome := controller.submit_action(&"greed-for-truth", read)
 	assert_bool(bool(outcome.get("allowed", false))).override_failure_message(str(outcome)).is_true()
 	assert_str(str(outcome.get("message", ""))).contains("Attunement: Mozh")
@@ -215,8 +219,7 @@ func test_palm_to_soil_tears_veils_and_wards_nearby_allies_from_flanking() -> vo
 	assert_str(String(controller._positional_terms(behind, ward)["positional_context"]["facing"]["id"])).is_equal("front")
 	assert_bool(controller._open_seam_angle_ok(behind, ward)).is_false()
 	# The ward ends when the Weftkin's next turn begins.
-	controller.end_turn()
-	_end_round(battle)
+	_end_turns_until(battle, weftkin)
 	assert_object(controller.active_actor()).is_same(weftkin)
 	assert_bool(bool(controller.signature_state(weftkin)["warding"])).is_false()
 
@@ -233,7 +236,8 @@ func test_mirrored_scars_pays_hp_to_remove_an_imposition_for_no_ap() -> void:
 	assert_str(str(controller.query_action(scars).get("blocked_by", ""))).is_equal("no_imposition")
 	FireField.apply_burning(ally, enemy.combat_id)
 	LightField.apply_exposed(ally, enemy.combat_id)
-	var ap := ally.action_points
+	# No AP, under charge time (#604): no charge spent.
+	var charge := controller.scheduler.charge_of(ally)
 	var hp := ally.hp
 	var outcome := controller.submit_action(&"mirrored-scars")
 	assert_bool(bool(outcome.get("allowed", false))).is_true()
@@ -242,7 +246,7 @@ func test_mirrored_scars_pays_hp_to_remove_an_imposition_for_no_ap() -> void:
 	assert_bool(LightField.is_exposed(ally)).is_true()
 	assert_int(ally.hp).is_equal(hp - AncestryKits.signature_hp_cost(ally))
 	assert_int(AncestryKits.signature_hp_cost(ally)).is_equal(6)
-	assert_int(ally.action_points).is_equal(ap)
+	assert_int(controller.scheduler.charge_of(ally)).is_equal(charge)
 	assert_object(controller.active_actor()).is_same(ally)
 
 
@@ -264,9 +268,9 @@ func test_cinder_ink_keeps_what_a_foe_strips_once_and_pays_for_it() -> void:
 	var ally: BattleActor = battle["allies"][0]
 	var friend: BattleActor = battle["allies"][1]
 	var enemy: BattleActor = battle["enemies"][0]
-	var ap := ally.action_points
+	var charge := controller.scheduler.charge_of(ally)
 	assert_bool(bool(controller.submit_action(&"cinder-ink").get("allowed", false))).is_true()
-	assert_int(ally.action_points).is_equal(ap)
+	assert_int(controller.scheduler.charge_of(ally)).is_equal(charge)
 	assert_str(str(controller.signature_state(ally)["readied"])).is_equal("cinder_ink")
 	assert_str(str(controller.query_action(controller.action_by_id(&"cinder-ink")).get("blocked_by", ""))).is_equal("signature_readied")
 	var tone := {"element_id": "khash", "remaining_rounds": 2}
@@ -432,9 +436,8 @@ func test_shelved_years_start_with_the_vaerin_and_round_trip() -> void:
 
 ## `people`: flat [ancestry_id, culture_id] pairs, one per ally. Allies stand at `ally_cells`
 ## (default (0, 1), then (0, 0)); the first ally is the fastest and acts first.
-func _battle(people: Array, enemy_cells: Array, ally_cells: Array = [], charge_time := false) -> Dictionary:
+func _battle(people: Array, enemy_cells: Array, ally_cells: Array = []) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = charge_time
 	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
@@ -467,11 +470,39 @@ func _battle(people: Array, enemy_cells: Array, ally_cells: Array = [], charge_t
 	return {"controller": controller, "allies": allies, "enemies": enemies, "rules": rules}
 
 
-## Ends the active ally's turn; the AP scheduler runs the enemies and closes the round.
+## Under charge time (#604) a round is a measure: ends turns until the next one begins, so its
+## checkpoint has run. An ally the wait cap makes act guards, which attacks no one.
 func _end_round(battle: Dictionary) -> void:
 	var controller: CombatController = battle["controller"]
-	assert_bool(controller.end_turn()).is_true()
-	assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	var from := controller.round_number
+	for step: int in 12:
+		if controller.round_number != from:
+			break
+		if not controller.end_turn():
+			assert_str(str(controller.last_refusal.get("blocked_by", ""))).is_equal("consecutive_wait_cap")
+			assert_bool(bool(controller.submit_action(&"guard").get("allowed", false))).is_true()
+		assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	assert_int(controller.round_number).is_equal(from + 1)
+
+
+## Under charge time (#604) the turns before `actor`'s next one are as many as charge brings;
+## ends each of them.
+func _end_turns_until(battle: Dictionary, actor: BattleActor) -> void:
+	var controller: CombatController = battle["controller"]
+	for step: int in 8:
+		if controller.active_actor() == actor:
+			return
+		assert_bool(controller.end_turn()).is_true()
+		assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+
+
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
+## look at the board between the ally's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _actor(name: String, hp: int, attack: int) -> BattleActor:

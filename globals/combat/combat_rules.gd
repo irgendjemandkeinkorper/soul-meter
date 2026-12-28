@@ -11,12 +11,6 @@ extends Resource
 @export var context_resolution_ap_cost: int = 2
 @export var cover_defense_bonus: int = 2
 @export var flank_power_bonus: int = 2
-## PROVISIONAL Wave 1 placeholder. This is balance data, not canon; tune only with
-## encounter-sweep evidence. The hard cap prevents banking AP from outvaluing an action.
-@export_range(0, 10) var unused_ap_defense_per_ap: int = 1
-@export_range(0, 10) var unused_ap_defense_cap: int = 1
-## OFF until the documented enemy-AP balance pass authorizes shipping the new rhythm.
-@export var enemy_full_ap_turns: bool = false
 
 ## FR-105a seam (architecture doc §1.5). Selects which BattlefieldModel
 ## `create_default()` builds. False keeps the zone model live; grid support
@@ -25,8 +19,9 @@ extends Resource
 @export var use_grid_battlefield: bool = false
 
 # ---- FR-102a charge time (amendment §2.1: CT values are balance data, never controller
-# literals). The AP block above is retained deliberately — amendment §8.1 forbids removing AP
-# compatibility in the same change that first makes CT authoritative. ----
+# literals). Charge time is the only scheduler since #604. The AP block above is no longer a
+# turn economy: `ap_cost` still prices actions through `charge_cost_for()`, and the pool
+# derivation is read only by a Defining Strike clamp that never fires while pools are 0. ----
 
 ## Charge gained per tick: `5 + Reason` (DRAMGID §3.9 F3b; owner 2026-10-10 chose this curve
 ## from docs/dramgid-numbers.md §7 over `6 + Reason/2`, which gave only two distinct speeds
@@ -53,14 +48,58 @@ extends Resource
 ## continuation of the previous turn. DeepSeek sweeps the number in F2.
 @export var admission_delay: int = 40
 
-## Selects which TurnScheduler `create_default()` builds, exactly as `use_grid_battlefield` does
-## for the battlefield. False keeps the AP round economy authoritative.
-##
-## This flag IS the abort path amendment §8 requires: reverting charge time must be a flag flip,
-## not a revert of a controller rewrite. That only holds while `ApRoundScheduler` stays behind the
-## seam, which is why §8.1 forbids deleting AP compatibility in the same change that makes CT
-## authoritative. Gate T criterion 10 retires both the flag and the AP scheduler together.
-@export var use_charge_time: bool = false
+## #605 (Roadmap P3.3), owner rulings 2026-12-15 — all PROVISIONAL. The enemy intents each
+## archetype may plan beyond strike (`EnemyIntentPlanner`): "hold", "flank", "guard-ally", "call",
+## "flee". Every enemy also strikes, and advances when its target is out of reach.
+@export var enemy_intent_sets: Dictionary = {}
+## Below this fraction of maximum HP, an archetype with "flee" breaks. #612 (owner 2026-12-21):
+## it surrenders where it stands (`EnemyIntentPlanner.SURRENDER`); only a thief carrying stolen
+## loot still runs. Only living, thinking foes carry "flee" (for now the Rift-Scavenger alone):
+## beasts, hounds and the dead, the Mustered Bloodbellow included, never yield.
+@export_range(0.0, 1.0) var enemy_flee_hp_fraction: float = 0.25
+## A call alerts every idle hostile within this many times the caller's chain radius.
+@export var enemy_call_radius_scale: float = 2.0
+## Guard-ally looks for a threatened friend within this many cells of itself...
+@export var enemy_guard_ally_radius: int = 6
+## ...where "threatened" means a party member stands within this many cells of the friend.
+@export var enemy_threat_distance: int = 2
+## The threat score's "isolated": no other living party member within this many cells.
+@export var enemy_isolation_distance: int = 2
+
+## #606 (Roadmap P3.4), owner rulings 2026-12-21 — all PROVISIONAL. Each archetype's one special
+## move: archetype id -> the enemy-only action id it uses instead of the plain strike when the
+## move's own conditions hold (`EnemyIntentPlanner.ability_of`). The action's
+## `effect_payload.enemy_move` names the handler (`hamstring_lunge`, `snatch`, `hold_the_line`,
+## `war_bellow`, `grave_grip`, `gore_charge`); an archetype with
+## no row only strikes. (Not `effect_id`: an aimed attack must have none, `CalledShot.query`.)
+@export var enemy_abilities: Dictionary = {}
+## Hamstring lunge: the farthest a lunging enemy stands from its target and still leaps to an
+## open step beside it and bites, in one order (steps of the grid in play: hexes, or squares).
+@export var enemy_lunge_reach: int = 2
+## Snatch and run: an enemy holding a stolen item that starts its turn at least this many steps
+## from every living party member leaves the fight with it.
+@export var enemy_escape_distance: int = 8
+## #606 part 2, owner rulings 2026-12-21 — all PROVISIONAL. Steps are steps of the grid in play
+## (hexes, or squares), as the lunge's reach.
+## War Bellow: how far the roar carries from the Bloodbellow...
+@export var enemy_bellow_reach: int = 3
+## ...how much sooner each fellow it reaches takes its next turn (charge time; Double-Tap's 30)...
+@export var enemy_bellow_ct: int = 30
+## ...and how many fellows, not already roused since their last turn, must be in reach before it
+## spends its once-a-fight roar.
+@export var enemy_bellow_min_fellows: int = 2
+## Grave Grip: a landed grip pushes the target's next turn this much later (charge time)...
+@export var enemy_grip_delay_ct: int = 20
+## ...and while the target is Weighted (through its own next turn), its walks cost this much more.
+@export var enemy_grip_move_percent: int = 100
+## Gore Charge: the farthest a boar stands from its target on a clear straight line and still
+## charges in and gores, in one order (it needs at least two steps of run-up)...
+@export var enemy_gore_reach: int = 4
+## ...and how many steps a landed gore throws the target back along the line.
+@export var enemy_gore_knockback: int = 2
+## #612 (owner 2026-12-21), PROVISIONAL: the Soul that sparing a surrendered enemy returns, an act
+## of Agreement (`CombatController.resolve_surrender`). Finishing it returns none.
+@export var surrender_spare_soul: float = 2.0
 
 
 func action_points_for(actor: BattleActor) -> int:
@@ -74,7 +113,12 @@ func action_points_for(actor: BattleActor) -> int:
 ## Charge gained per tick. Deterministic — no RNG anywhere in the CT path, which is what makes
 ## replay and the forecast the same code path.
 func charge_speed_for(actor: BattleActor) -> int:
-	return charge_speed_at(actor.attribute_value(charge_speed_attribute))
+	var speed := charge_speed_at(actor.attribute_value(charge_speed_attribute))
+	# Lean Years (owner 2026-12-21, character-build §2): a party member's trait, inside the clamp.
+	var delta := BuildEffects.charge_speed_delta(BuildEffects.member_of(actor))
+	if delta == 0:
+		return speed
+	return clampi(speed + delta, maximum_of(minimum_charge_speed, 1), maximum_charge_speed)
 
 
 ## Charge gained per tick at `value` of `charge_speed_attribute` — chargen and the sheet read the

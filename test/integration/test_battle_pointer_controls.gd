@@ -71,9 +71,9 @@ func test_hover_quote_click_move_and_snapshot_refresh_use_controller_events() ->
 	_push_hover(interface, point)
 	await runner.simulate_frames(2)
 
-	assert_int(stage.hovered_ap_cost()).is_equal(int(quote.get("ap_cost", -1)))
+	assert_int(stage.hovered_ct_cost()).is_equal(int(quote.get("ct_cost", -1)))
 	assert_str(interface.cursor_readout.text).contains(
-		"MOVE %d AP" % int(quote.get("ap_cost", -1))
+		"MOVE %d CT" % int(quote.get("ct_cost", -1))
 	)
 	assert_int(stage.cover_marker_count()).is_equal(1)
 	assert_str(interface.cursor_readout.text).override_failure_message(
@@ -81,17 +81,17 @@ func test_hover_quote_click_move_and_snapshot_refresh_use_controller_events() ->
 	).starts_with("MOVE ")
 	assert_int(interface.cursor_readout.max_lines_visible).is_equal(2)
 
-	var ap_before := ally.action_points
 	var position_before := model.position_of(ally)
+	var spent := _ct_spent_by(controller, ally)
 	_push_click(interface, point)
 	await runner.simulate_frames(2)
 
 	assert_str(String(model.position_of(ally))).is_equal(String(destination))
 	assert_str(String(model.position_of(ally))).is_not_equal(String(position_before))
-	assert_int(ally.action_points).is_equal(ap_before - int(quote.get("ap_cost", 0)))
-	assert_int(stage.hovered_ap_cost()).is_equal(-1)
+	assert_array(spent).contains_exactly([int(quote.get("ct_cost", 0))])
+	assert_int(stage.hovered_ct_cost()).is_equal(-1)
 	assert_str(interface.cursor_readout.text).not_contains(
-		"MOVE %d AP" % int(quote.get("ap_cost", -1))
+		"MOVE %d CT" % int(quote.get("ct_cost", -1))
 	)
 
 
@@ -115,17 +115,17 @@ func test_attack_animation_lock_ignores_second_click_and_selection_side_effects(
 		+ interface.stage.cell_center(Vector2i(1, 0))
 	_push_hover(interface, enemy_point)
 	await runner.simulate_frames(1)
-	var ap_before := ally.action_points
+	var spent := _ct_spent_by(controller, ally)
 	_push_click(interface, enemy_point)
-	var ap_after_first := ally.action_points
-	assert_int(ap_after_first).is_less(ap_before)
+	assert_int(spent.size()).is_equal(1)
+	assert_int(spent[0]).is_greater(0)
 	assert_int(selections.size()).is_equal(1)
 
 	var ally_point := interface.stage.global_position \
 		+ interface.stage.cell_center(Vector2i(0, 0))
 	_push_hover(interface, ally_point)
 	_push_click(interface, ally_point)
-	assert_int(ally.action_points).is_equal(ap_after_first)
+	assert_int(spent.size()).is_equal(1)
 	assert_int(selections.size()).is_equal(1)
 	assert_bool(interface.stage.pointer_input_available()).is_false()
 	assert_bool(controller.state == CombatController.State.ALLY_TURN).is_true()
@@ -160,7 +160,7 @@ func test_blocked_los_enemy_click_does_not_submit() -> void:
 			if event.type == &"action_resolved":
 				captured["resolved_count"] = int(captured["resolved_count"]) + 1
 	)
-	var ap_before := ally.action_points
+	var charge_before := controller.scheduler.charge_of(ally)
 	var enemy_point := interface.stage.global_position \
 		+ interface.stage.cell_center(Vector2i(4, 0))
 	_push_hover(interface, enemy_point)
@@ -168,7 +168,7 @@ func test_blocked_los_enemy_click_does_not_submit() -> void:
 	_push_click(interface, enemy_point)
 	await runner.simulate_frames(1)
 
-	assert_int(ally.action_points).is_equal(ap_before)
+	assert_int(controller.scheduler.charge_of(ally)).is_equal(charge_before)
 	assert_int(int(captured["resolved_count"])).is_equal(0)
 	assert_str(interface.act_target_panel.forecast.text).is_equal(
 		str(payload.get("message", ""))
@@ -259,6 +259,18 @@ func test_covered_enemy_hover_changes_the_forecast_number_to_the_controller_quot
 	assert_int(covered_number).is_equal(int(covered_payload["damage"]))
 	assert_int(covered_number).is_not_equal(open_number)
 	assert_str(interface.act_target_panel.forecast.text).contains("COVER")
+
+
+## The CT each of `actor`'s resolved actions spent, in order. Under charge time the driver can
+## carry the fight on to the actor's next turn inside one call, so a test reads the spend off
+## the event stream rather than off the banked charge.
+func _ct_spent_by(controller: CombatController, actor: BattleActor) -> Array[int]:
+	var spent: Array[int] = []
+	controller.event_emitted.connect(func(event: CombatEvent) -> void:
+		if event.type == &"action_resolved" and event.actor_id == actor.combat_id:
+			spent.append(int(event.data.get("ct_spent", -1)))
+	)
+	return spent
 
 
 func _forecast_number(interface: BattleInterface) -> int:

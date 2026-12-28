@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="CombatAction" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://globals/combat_action.gd" id="1_action"]
+
+[resource]
+script = ExtResource("1_action")
+id = &"bog-wight-grave-grip"
+display_name = "Grave Grip"
+kind = 0
+verb = 1
+ap_cost = 4
+ct_cost = 45
+target_profile = &"melee"
+center_pull = 0
+player_available = false
+effect_payload = {"enemy_move": "grave_grip"}
+description = "DRAFT. Bog wight. Grabs from the mud; a hit leaves the target Weighted through its own next turn: that turn comes later, and every step it walks in it costs double."

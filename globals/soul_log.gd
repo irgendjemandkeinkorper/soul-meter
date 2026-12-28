@@ -87,6 +87,11 @@ static func label_for(cause: String) -> String:
 			if parts.size() >= 2:
 				return "Conversation — %s" % _humanize(parts[1])
 			return "Conversation"
+		"surrender":
+			# #612: sparing a surrendered enemy, an act of Agreement. DRAFT (owner review).
+			if parts.size() >= 3 and parts[1] == "spared":
+				return "Spared — %s" % _humanize(parts[2])
+			return "Spared"
 		"dev_console", "debug_menu", "dev_room", "tool", "test":
 			return "Developer tool"
 		"unattributed":

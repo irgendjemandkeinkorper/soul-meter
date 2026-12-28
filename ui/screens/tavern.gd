@@ -345,6 +345,7 @@ func _on_rest() -> void:
 	if GameState.rest_at_inn():
 		if _focused_member != null:
 			_focus_member(_focused_member, false)
+		GameFlow.open_companion_rest_talk()
 	_update_rest()
 
 

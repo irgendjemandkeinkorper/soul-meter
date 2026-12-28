@@ -97,7 +97,6 @@ func test_unseat_on_a_guarded_target_deals_full_damage_and_removes_guard() -> vo
 
 func _battle(sure_hit: bool) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)

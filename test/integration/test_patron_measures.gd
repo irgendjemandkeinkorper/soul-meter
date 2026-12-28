@@ -130,8 +130,10 @@ func test_a_filed_sentence_carries_the_reason_share_and_the_forecast_says_so() -
 func test_a_bound_hostility_pays_the_decorum_share() -> void:
 	var controller := _battle([_member_actor("threadwalker", {"decorum": 4})])
 	var enemy := controller.enemies[0]
-	assert_bool(controller.submit_action(&"bind-hostility", enemy).allowed).is_true()
+	# Under charge time (#604) the Target answers inside the same call and can trip the contract
+	# there, so the HP baseline is taken before the bind.
 	var hp := enemy.hp
+	assert_bool(controller.submit_action(&"bind-hostility", enemy).allowed).is_true()
 	_advance_rounds(controller, 3)
 	assert_int(enemy.hp).is_equal(hp - 8)
 
@@ -157,7 +159,6 @@ func _advance_rounds(controller: CombatController, count: int) -> void:
 
 func _battle(party: Array[BattleActor]) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var controller := CombatController.new()
 	controller.configure(CombatActionCatalog.all(), BattlefieldModel.create_default(rules), rules)
 	controller.start(party, [_actor("Target")], &"patron-measures")

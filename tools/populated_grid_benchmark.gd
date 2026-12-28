@@ -494,7 +494,6 @@ func _configure_populated_grid() -> bool:
 		_add_error("Could not load the production combat rules.")
 		return false
 	rules.use_grid_battlefield = true
-	rules.use_charge_time = true
 	var grid_model := GridBattlefieldModel.new()
 	grid_model.configure(rules)
 	_ground = _make_ground(GRID_WIDTH, GRID_HEIGHT)

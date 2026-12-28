@@ -114,12 +114,23 @@ var _range_visible := false
 var _poses: Dictionary = {}
 var _sprite_base: Dictionary = {}
 var _slumped: Dictionary = {}
+## #612: actor ids whose body kneels in surrender (a static pose, held until it stands or falls).
+var _kneeling: Dictionary = {}
 const NUMERIC_FONT := preload(DS.FONT_NUMERIC)
 const HitPulseScript := preload("res://ui/hud/hit_pulse.gd")
 const SpellCastScript := preload("res://ui/hud/spell_cast_effect.gd")
 const CombatMotionScript := preload("res://ui/hud/combat_motion.gd")
 const CombatPosesScript := preload("res://world/combat_poses.gd")
 const ClassFlourishScript := preload("res://ui/hud/class_flourish.gd")
+## #605 SR5: the coarse intent glyph every living enemy shows (#630's six, 24 px, parchment).
+const INTENT_ICONS := {
+	"strike": preload("res://assets/icons/png/24/intents/strike.png"),
+	"hold": preload("res://assets/icons/png/24/intents/hold.png"),
+	"flank": preload("res://assets/icons/png/24/intents/flank.png"),
+	"guard-ally": preload("res://assets/icons/png/24/intents/guard-ally.png"),
+	"call": preload("res://assets/icons/png/24/intents/call.png"),
+	"flee": preload("res://assets/icons/png/24/intents/flee.png"),
+}
 ## Casts and flourishes on the field draw at this scale: bodies stand ~112 px tall at zoom 1
 ## (UnitArt), and a look sized for the HUD stage read as a speck beside them (2026-11-02).
 const FIELD_EFFECT_SCALE := 2.0
@@ -361,6 +372,9 @@ func _exit_tree() -> void:
 	_queue.clear()
 	_end_hold()
 	_settle_motion()
+	for id: Variant in _kneeling.keys():
+		_rest_pose(id)
+	_kneeling.clear()
 	for node: Variant in _original_colors:
 		if not is_instance_valid(node):
 			continue
@@ -454,7 +468,8 @@ func _present(event: CombatEvent) -> void:
 	if snapshot.has("allies") or snapshot.has("enemies"):
 		_actors.clear()
 		var roster := PackedStringArray()
-		for side: String in ["allies", "enemies"]:
+		# #612: surrendered enemies still on the field kneel there ("kneeling").
+		for side: String in ["allies", "enemies", "kneeling"]:
 			for actor: Dictionary in snapshot.get(side, []):
 				var id := StringName(str(actor.get("id", "")))
 				_actors[id] = actor
@@ -736,7 +751,8 @@ func _sync_actors(event: CombatEvent) -> void:
 				var flip := facing.contains("w")
 				if sprite.flip_h != flip:
 					# A body already posing (walking, striking) or down just flips; one at rest turns.
-					var turning := {} if _poses.has(id) or _moves.has(id) or _slumped.has(id) else _pose(id)
+					var held := _poses.has(id) or _moves.has(id) or _slumped.has(id) or _kneeling.has(id)
+					var turning := {} if held else _pose(id)
 					if turning.is_empty():
 						sprite.flip_h = flip
 					else:
@@ -746,6 +762,7 @@ func _sync_actors(event: CombatEvent) -> void:
 		# so the beat that presents it still reports the body at full HP (#652).
 		var field_downed := node is Hostile and (node as Hostile).state == Hostile.State.DOWNED
 		if int(actor.get("hp", 1)) <= 0 or field_downed:
+			_kneeling.erase(id)
 			if not _pending_defeats.has(id):
 				_stop_flash(id)
 				_fall(id, node)
@@ -756,6 +773,8 @@ func _sync_actors(event: CombatEvent) -> void:
 			_stop_fade(id)
 			if not _flashes.has(id):
 				node.modulate = _original_colors.get(node, Color.WHITE)
+			if bool(actor.get("surrendered", false)):
+				_kneel(id, node)
 
 
 ## #281 G9: a felled body fades to KO_TINT once, then stays there.
@@ -1085,6 +1104,20 @@ func _stop_pose(id: StringName) -> void:
 	_poses.erase(id)
 
 
+## #612: a surrendered body kneels where it stands, at once and for as long as it waits.
+func _kneel(id: StringName, node: Node2D) -> void:
+	if _kneeling.has(id):
+		return
+	var sprite := node.find_child("Sprite2D", true, false) as Sprite2D
+	if sprite == null:
+		return
+	_stop_pose(id)
+	if not _sprite_base.has(id):
+		_sprite_base[id] = CombatPosesScript.capture(sprite)
+	CombatPosesScript.kneel(sprite, _sprite_base[id])
+	_kneeling[id] = true
+
+
 ## Back to the resting transform, standing (a revive, reduced motion, or the fight's end).
 func _rest_pose(id: StringName) -> void:
 	_stop_pose(id)
@@ -1247,6 +1280,7 @@ func _draw() -> void:
 	_draw_reach_ring()
 	# #281 G2: everything attached to a combatant is drawn at its body, so it travels with a
 	# move slide or lunge instead of waiting at the destination cell.
+	var intents: Array[Array] = []
 	for id: StringName in _actors:
 		var actor: Dictionary = _actors[id]
 		var cell: Variant = _actor_cell(actor)
@@ -1262,6 +1296,11 @@ func _draw() -> void:
 		_draw_hp(anchor, shown, ghost, maxi(1, int(actor.get("max_hp", int(actor.get("hp", 1))))))
 		if int(actor.get("hp", 0)) > 0:
 			_draw_facing(anchor, cell, str(actor.get("facing", "")))
+			if not str(actor.get("intent_kind", "")).is_empty():
+				intents.append([anchor, str(actor["intent_kind"])])
+	# #605: every intent glyph after every bar, so a neighbour's bar never cuts one.
+	for intent: Array in intents:
+		_draw_intent(intent[0], intent[1])
 	for id: StringName in [_active_id, _preview_id if not _preview_id.is_empty() else _target_id]:
 		if not _actors.has(id):
 			continue
@@ -1336,6 +1375,19 @@ func _draw_hp(anchor: Vector2, shown: float, ghost: float, max_hp: int) -> void:
 	var origin := bar.position + Vector2(bar.size.x + DS.SPACE_2, bar.size.y + 4)
 	draw_string_outline(NUMERIC_FONT, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, DS.STONE_0)
 	draw_string(NUMERIC_FONT, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DS.PARCHMENT)
+
+
+## #605 SR5: the enemy's coarse intent, left of its HP bar on a dark disc so the
+## parchment glyph reads on any ground. Nothing for allies (their rows carry no kind).
+func _draw_intent(anchor: Vector2, kind: String) -> void:
+	var icon: Texture2D = INTENT_ICONS.get(kind)
+	if icon == null:
+		return
+	# Left of the bar, level with it (the HP number takes the right): above the bar it would land
+	# on the neighbour's bar, as the HP number's note says.
+	var center := anchor + Vector2(-18 - DS.SPACE_1 - 13, -38 + 2.5)
+	draw_circle(center, 13.0, Color(DS.STONE_0, 0.78))
+	draw_texture(icon, center - Vector2(12, 12))
 
 
 ## #281 G7: the chevron points along the grid neighbour the facing names, at the cell's rim.

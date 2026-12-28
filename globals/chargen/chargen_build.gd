@@ -12,6 +12,8 @@ extends RefCounted
 ##
 ## Choices that move a skill's base or tier (attributes, ancestry, class, kit, elements,
 ## background) reset the creation buys — the points are returned, never silently re-priced.
+## So do the two choices that move a price or a skill chance: the free tag and the traits
+## (owner 2026-12-21, docs/design/character-build-2026-12-21.md §2–§3).
 
 const TRAINED := "trained"
 
@@ -35,6 +37,11 @@ var display_name := ""
 var epithet := ""
 var flaw := ""
 var likeness_id: String = str(ChargenData.LIKENESSES[0]["id"])
+## The free third tag skill: any field or arms skill outside the Background's two. Choosing a
+## Background starts it on that Background's suggestion unless the player has chosen one.
+var free_tag := ""
+## Zero to two `CharacterTraits` ids, in table order.
+var traits: PackedStringArray = PackedStringArray()
 ## skill_id → Array[int] of step costs, in purchase order.
 var creation_buys: Dictionary = {}
 
@@ -134,7 +141,76 @@ func select_mastery(element: String) -> bool:
 func select_background(id: String) -> void:
 	if background_id == id:
 		return
+	var previous_suggestion := str(ChargenData.background_by_id(background_id).get("suggested_tag", ""))
 	background_id = id
+	# The free tag follows the Background's suggestion until the player picks one of their own,
+	# and never duplicates a tag the new Background already grants.
+	if free_tag.is_empty() or free_tag == previous_suggestion or free_tag in background_tags():
+		free_tag = ""
+		var suggestion := str(ChargenData.background_by_id(id).get("suggested_tag", ""))
+		if ChargenData.is_taggable(suggestion) and not suggestion in background_tags():
+			free_tag = suggestion
+	_invalidate(true)
+
+
+# --- tags and traits (owner 2026-12-21) -----------------------------------------------------
+
+func background_tags() -> PackedStringArray:
+	return ChargenData.background_tags(background_id)
+
+
+## The Background's two, then the free pick.
+func tagged_skills() -> PackedStringArray:
+	var result := background_tags()
+	if not free_tag.is_empty() and not result.has(free_tag):
+		result.append(free_tag)
+	return result
+
+
+## Skills the free tag may take: every field and ARMS skill outside the Background's two.
+func free_tag_choices() -> PackedStringArray:
+	var result := PackedStringArray()
+	var granted := background_tags()
+	for skill_id: String in DramgidSchema.SKILL_IDS:
+		if ChargenData.is_taggable(skill_id) and not skill_id in granted:
+			result.append(skill_id)
+	return result
+
+
+## Returns false (and changes nothing) for a tone, an unknown skill or a Background skill.
+func select_free_tag(skill_id: String) -> bool:
+	if not skill_id in free_tag_choices():
+		return false
+	if free_tag != skill_id:
+		free_tag = skill_id
+		_invalidate(true)
+	return true
+
+
+func has_trait(id: String) -> bool:
+	return traits.has(id)
+
+
+## Picks or drops one trait. Refuses an unknown id and a third pick; returns whether it changed.
+func toggle_trait(id: String) -> bool:
+	if not CharacterTraits.is_trait(id):
+		return false
+	var wanted := traits.duplicate()
+	if wanted.has(id):
+		wanted.remove_at(wanted.find(id))
+	elif wanted.size() >= CharacterTraits.MAX_PICKS:
+		return false
+	else:
+		wanted.append(id)
+	traits = CharacterTraits.sanitized(wanted)
+	_invalidate(true)
+	return true
+
+
+func clear_traits() -> void:
+	if traits.is_empty():
+		return
+	traits = PackedStringArray()
 	_invalidate(true)
 
 
@@ -326,7 +402,9 @@ func validate(step_id: StringName) -> Dictionary:
 				return _verdict(false, "%d point%s left to place." % [remaining, "" if remaining == 1 else "s"])
 			return _verdict(attributes_valid(), "The Seven Measures must sum to %d." % DramgidSchema.ATTRIBUTE_BUDGET)
 		&"background":
-			return _verdict(not background_id.is_empty(), "Choose a Background.")
+			if background_id.is_empty():
+				return _verdict(false, "Choose a Background.")
+			return _verdict(free_tag in free_tag_choices(), "Choose one more skill to tag.")
 		&"skills":
 			return _verdict(points_remaining() >= 0, "Too many points spent.")
 		&"identity":
@@ -371,6 +449,8 @@ func to_party_member() -> PartyMember:
 	member.minor_element = minor_element
 	member.attributes = attributes.duplicate(true)
 	member.skill_tiers = granted_tiers()
+	member.traits = traits.duplicate()
+	member.tagged_skills = tagged_skills()
 	member.skill_percentages = {}
 	for skill_id: String in creation_buys.keys():
 		member.skill_percentages[skill_id] = bought_percent(skill_id)
@@ -378,6 +458,7 @@ func to_party_member() -> PartyMember:
 	member.bio = str(ancestry.get("trait", ""))
 	member.level = 1
 	DramgidDerived.recompute(member)
+	BuildEffects.apply_derived(member)
 	member.hp = member.max_hp
 	member.breath = member.breath_max
 	return member
@@ -419,6 +500,8 @@ func copy() -> ChargenBuild:
 	other.flaw = flaw
 	other.likeness_id = likeness_id
 	other.creation_buys = creation_buys.duplicate(true)
+	other.free_tag = free_tag
+	other.traits = traits.duplicate()
 	return other
 
 

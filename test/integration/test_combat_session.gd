@@ -77,11 +77,10 @@ func _hostile(
 
 ## Drives the live session until it ends or `guard` steps pass. On the party's turn it strikes
 ## `target` when one is given and the strike is legal, otherwise it guards; every other state
-## just advances the clock. A refused strike falls back to guarding, never to waiting (#479):
-## FR-102a refuses a third consecutive wait, and the party never moves here, so a foe that is
-## still out of reach after two waits would leave the loop refusing the same strike and the
-## same wait until the guard ran out. Guarding is a committed action that resets the streak and
-## hands the clock back to the foe, which is the one closing the distance.
+## just advances the clock. A strike refused for where the party stands walks in (or, out of a
+## walk-in's reach, steps toward the target), as a player would: since #605 a foe that holds
+## (the Bog Wight) waits for the party instead of closing the distance. Anything else refused
+## falls back to guarding, never to waiting (#479): FR-102a refuses a third consecutive wait.
 ## With `require_end`, a guard that runs out (or a controller that disappears) before the battle
 ## ends fails the test with a full diagnosis instead of a later null `last_result` (#479).
 func _drive_until_ended(
@@ -96,8 +95,13 @@ func _drive_until_ended(
 			var submitted: Dictionary = Battle.controller.submit_action(action, target)
 			if not bool(submitted.get("allowed", false)) and action != &"guard":
 				refusals.append("step %d %s: %s" % [steps, action, _refusal_text(submitted)])
-				action = &"guard"
-				submitted = Battle.controller.submit_action(action)
+				if str(submitted.get("blocked_by", "")) == "position":
+					submitted = Battle.controller.submit_approach(&"strike", target)
+					if not bool(submitted.get("allowed", false)):
+						submitted = _step_toward(target)
+				if not bool(submitted.get("allowed", false)):
+					action = &"guard"
+					submitted = Battle.controller.submit_action(action)
 			if not bool(submitted.get("allowed", false)):
 				refusals.append("step %d %s: %s" % [steps, action, _refusal_text(submitted)])
 				if not Battle.controller.end_turn():
@@ -121,6 +125,32 @@ func _refusal_text(refusal: Dictionary) -> String:
 
 ## Everything needed to tell a non-ending loop apart: who could not reach whom, why every
 ## action was refused, and what the scheduler and event log last said.
+## The active ally's move to the reachable stand nearest `target` (ties on the position's
+## text), when that is nearer than where it stands; a refusal otherwise.
+func _step_toward(target: BattleActor) -> Dictionary:
+	var controller := Battle.controller
+	var actor := controller.active_actor()
+	var board := controller.battlefield
+	var goal: Dictionary = board.describe_position(board.position_of(target))
+	var here: Dictionary = board.describe_position(board.position_of(actor))
+	if not goal.has("cell") or not here.has("cell"):
+		return {"allowed": false}
+	var best := ""
+	var best_distance := GridMetric.distance(here["cell"], goal["cell"])
+	for row: Dictionary in controller.snapshot().get("movement", {}).get("reachable", []):
+		var destination := str(row.get("destination", ""))
+		var at: Dictionary = board.describe_position(StringName(destination))
+		if not at.has("cell"):
+			continue
+		var distance := GridMetric.distance(at["cell"], goal["cell"])
+		if distance < best_distance or (distance == best_distance and not best.is_empty() and destination < best):
+			best = destination
+			best_distance = distance
+	if best.is_empty():
+		return {"allowed": false}
+	return controller.submit_action(&"move", null, {"destination": StringName(best)})
+
+
 func _drive_diagnosis(
 	steps: int, guard: int, target: BattleActor, refusals: Array[String]
 ) -> String:
@@ -395,6 +425,60 @@ func test_chain_alerts_spread_one_hop_per_measure_and_none_at_session_start() ->
 		+ "measure as hop 1 (hop1 at measure %d, hop2 at measure %d)"
 		% [hop1_measure, hop2_measure]
 	).is_greater(hop1_measure)
+
+
+## #605 call (owner ruling 2026-12-15, "alert neighbours now"): a Bloodbellow's call alerts an
+## idle hostile within twice its chain radius on the caller's own turn, through the hostile's own
+## alert path, and the newcomer joins charge time. The bystander stands beyond one chain hop, so
+## chain propagation alone never reaches it.
+func test_a_bloodbellow_s_call_brings_an_idle_hostile_into_the_fight_and_charge_time() -> void:
+	var field := await _field()
+	var bellow := _hostile(field, "Bellow", Vector2i(30, 30), &"mustered-bloodbellow")
+	var bystander := _hostile(field, "Bystander", Vector2i(36, 30))
+	var gap := bellow.global_position.distance_to(bystander.global_position)
+	for hostile: Hostile in [bellow, bystander]:
+		hostile.chain_radius = gap * 0.75  # a chain hop falls short; the call (2x) reaches
+	assert_bool(Battle.start_session(field, bellow).get("allowed", false)).is_true()
+	var caller := bellow.battle_actor()
+	var called: Array[CombatEvent] = []
+	var state_at_call: Array[int] = []
+	Battle.controller.event_emitted.connect(func(event: CombatEvent) -> void:
+		if event.type == &"enemy_called":
+			called.append(event)
+			state_at_call.append(bystander.state)
+	)
+	var steps := 0
+	while called.is_empty() and steps < 200 and not Battle.ended and Battle.controller != null:
+		steps += 1
+		if Battle.controller.state == CombatController.State.ALLY_TURN:
+			if not bool(Battle.controller.submit_action(&"guard").get("allowed", false)):
+				Battle.controller.end_turn()
+		else:
+			Battle.controller.end_turn()
+	assert_int(called.size()).override_failure_message("the Bloodbellow never called").is_equal(1)
+	assert_int(state_at_call[0]).override_failure_message("idle until the call, so the call alerted it").is_equal(
+		Hostile.State.IDLE
+	)
+	assert_str(String(called[0].actor_id)).is_equal(String(caller.combat_id))
+	assert_int(int(called[0].data.get("within_reach", 0))).is_greater_equal(1)
+	assert_int(bystander.state).override_failure_message("the call did not alert the bystander").is_equal(
+		Hostile.State.IN_COMBAT
+	)
+	var joined := bystander.battle_actor()
+	assert_bool(Battle.controller.enemies.has(joined)).is_true()
+	assert_bool(Battle.controller.scheduler.to_dict().get("charge", {}).has(String(joined.combat_id))).override_failure_message(
+		"an alerted hostile must be in charge time"
+	).is_true()
+	# The fight goes on after the call: the next turns still resolve.
+	for _step: int in 6:
+		if Battle.ended or Battle.controller == null:
+			break
+		if Battle.controller.state == CombatController.State.ALLY_TURN:
+			if not bool(Battle.controller.submit_action(&"guard").get("allowed", false)):
+				Battle.controller.end_turn()
+		else:
+			Battle.controller.end_turn()
+	assert_int(called.size()).override_failure_message("a Bloodbellow calls once per fight").is_equal(1)
 
 
 func test_a_session_without_a_field_is_refused_and_leaves_the_hostile_idle() -> void:
@@ -938,3 +1022,85 @@ func test_losing_an_ambient_fight_costs_coin_and_standing_and_names_the_wake_hub
 	).is_equal("")
 	Reputation.from_dict(reputation_before)
 	SaveGame._pending_autosave_reason = autosave_before
+
+
+## #610: joining a running fight is announced once per joiner, by the one admission path, with a
+## copy of where charge time seated it. The opener is not a joiner and a repeated alert is silent.
+func test_each_admission_is_announced_once_with_its_place_in_charge_time() -> void:
+	var field := await _field()
+	var first := _hostile(field, "First", Vector2i(30, 30))
+	var second := _hostile(field, "Second", Vector2i(32, 30))
+	var third := _hostile(field, "Third", Vector2i(34, 30))
+	var heard: Array[SessionAdmission] = []
+	var listen := func(admission: SessionAdmission) -> void: heard.append(admission)
+	Battle.hostile_admitted.connect(listen)
+	assert_bool(Battle.start_session(field, first).get("allowed", false)).is_true()
+	assert_int(heard.size()).override_failure_message("the opener does not join a running fight").is_equal(0)
+	var session := Battle.controller
+	var order_before := _first_turns(Battle.controller.scheduler.peek_order(16))
+
+	for joiner: Hostile in [second, third]:
+		assert_bool(Battle.admit(joiner).get("allowed", false)).is_true()
+		Battle.admit(joiner)
+	Battle.hostile_admitted.disconnect(listen)
+
+	assert_int(heard.size()).is_equal(2)
+	assert_object(Battle.controller).override_failure_message("the fight must not restart").is_same(session)
+	for index: int in 2:
+		var joiner: Hostile = [second, third][index]
+		assert_str(String(heard[index].combat_id)).is_equal(String(joiner.combat_id))
+		assert_int(Battle.enemies.count(joiner.battle_actor())).is_equal(1)
+	var order := _first_turns(Battle.controller.scheduler.peek_order(16))
+	assert_int(heard[1].charge).is_equal(Battle.controller.scheduler.charge_of(third.battle_actor()))
+	assert_int(heard[1].turns_before).is_equal(_turn_index(third.battle_actor()))
+	var kept: Array = order.filter(func(id: String) -> bool: return order_before.has(id))
+	assert_array(kept).override_failure_message("a joiner never reorders those already seated") \
+		.is_equal(order_before)
+	field.get_parent().queue_free()
+	await get_tree().process_frame
+
+
+## #611: what the strip calls COMING is exactly what the next measure's alert pass will reach.
+func test_pending_reinforcements_are_the_next_hop_only() -> void:
+	var field := await _field()
+	var hops: Array[Hostile] = []
+	for index: int in 3:
+		hops.append(_hostile(field, "Hop%d" % index, Vector2i(30 + index * 2, 30)))
+	var one_hop := maxf(
+		hops[0].global_position.distance_to(hops[1].global_position),
+		hops[1].global_position.distance_to(hops[2].global_position)
+	) + 1.0
+	for hostile: Hostile in hops:
+		hostile.chain_radius = one_hop
+	assert_array(Battle.pending_reinforcements()).is_empty()
+	assert_bool(Battle.start_session(field, hops[0]).get("allowed", false)).is_true()
+	assert_array(_pending_ids()).is_equal([String(hops[1].combat_id)])
+	hops[1].required_flag = "test_609_never_set"
+	assert_array(_pending_ids()).override_failure_message("a deaf hostile is not coming").is_empty()
+	hops[1].required_flag = ""
+	assert_bool(Battle.admit(hops[1]).get("allowed", false)).is_true()
+	assert_array(_pending_ids()).is_equal([String(hops[2].combat_id)])
+	field.get_parent().queue_free()
+	await get_tree().process_frame
+
+
+func _pending_ids() -> Array:
+	return Battle.pending_reinforcements().map(func(row: Dictionary) -> String: return str(row["id"]))
+
+
+## Each seated fighter once, in the order of its first projected turn.
+func _first_turns(order: Array[Dictionary]) -> Array:
+	var ids: Array = []
+	for entry: Dictionary in order:
+		var id := String((entry["actor"] as BattleActor).combat_id)
+		if not ids.has(id):
+			ids.append(id)
+	return ids
+
+
+func _turn_index(actor: BattleActor) -> int:
+	var order := Battle.controller.scheduler.peek_order(16)
+	for index: int in order.size():
+		if order[index]["actor"] == actor:
+			return index
+	return -1

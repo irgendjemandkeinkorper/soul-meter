@@ -29,12 +29,22 @@ func after_test() -> void:
 	_controllers.clear()
 
 
+## Under charge time (#604) the driver plays the enemy's turn as soon as the ally's action
+## resolves. Banked charge keeps the turn with the ally, as the AP round once did, so a test can
+## look at the board between the ally's own actions.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
+
+
 func test_live_cast_reaches_both_views_and_reports_damage_at_impact() -> void:
 	var fixture := _views()
 	var controller: CombatController = fixture.controller
 	var stage: BattleStageRegion = fixture.stage
 	var overlay: CombatOverlay = fixture.overlay
 	var target: BattleActor = controller.enemies[0]
+	_keep_the_turn(controller, controller.allies[0])
 	var options := {"ability_id": "presentation-cast", "seed": 17}
 	var quote := controller.forecast_action(controller.action_by_id(&"cast-seam"), target, options)
 	assert_bool(quote.allowed).is_true()
@@ -243,7 +253,6 @@ func _views() -> Dictionary:
 			ground.set_cell(Vector2i(x, y), 0, Vector2i.ZERO)
 	add_child(ground)
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var model := GridBattlefieldModel.new()
 	model.configure(rules)
 	model.build_grid(ground)
@@ -302,3 +311,41 @@ func _views() -> Dictionary:
 	stage.consume_event(initial)
 	overlay.consume_event(initial)
 	return {"stage": stage, "overlay": overlay, "controller": controller, "ally_node": ally_node, "enemy_node": enemy_node}
+
+
+## #611: reinforcements on their way sit in their own named row, without any timing, and leave it
+## only when the presented fight shows them seated: never in both places, never in neither.
+func test_the_coming_row_hands_an_admitted_foe_to_the_turn_order() -> void:
+	var strip := (load("res://ui/hud/regions/ct_timeline/ct_timeline_region.tscn") as PackedScene) \
+		.instantiate() as CTTimelineRegion
+	add_child(strip)
+	auto_free(strip)
+	var seated := {"id": "scout", "display_name": "Scout", "side": "enemy"}
+	var hound := {"id": "pack-1", "display_name": "Pack Hound", "side": "enemy"}
+	var thief := {"id": "thief", "display_name": "Thief", "side": "enemy"}
+	strip.present_event(_roster_event([seated]))
+	assert_bool(strip.coming_row.visible).is_false()
+
+	strip.set_coming([hound])
+	assert_bool(strip.coming_row.visible).is_true()
+	assert_str(strip.coming_text()).contains("COMING").contains("Pack Hound").not_contains("CT")
+	assert_int(strip.marker_count()).is_equal(1)
+	assert_str(strip.marker_text(0)).contains("Scout").contains("CT")
+
+	strip.hold_admitted(&"pack-1")
+	strip.set_coming([thief])
+	assert_str(strip.coming_text()).contains("Pack Hound").contains("Thief")
+	strip.present_event(_roster_event([seated, hound]))
+	assert_str(strip.coming_text()).not_contains("Pack Hound").contains("Thief")
+	assert_int(strip.marker_count()).is_equal(2)
+	strip.clear_coming()
+	assert_bool(strip.coming_row.visible).is_false()
+
+
+func _roster_event(enemies: Array) -> CombatEvent:
+	var order: Array = enemies.map(func(row: Dictionary) -> Dictionary:
+		return {"id": row["id"], "display_name": row["display_name"], "charge": 40})
+	var event := CombatEvent.new()
+	event.type = &"turn_started"
+	event.data = {"snapshot": {"turn_order": order, "allies": [], "enemies": enemies}}
+	return event

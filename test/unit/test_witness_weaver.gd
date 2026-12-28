@@ -59,6 +59,7 @@ func test_unveil_exposes_and_reveals_a_veiled_signature_without_damage() -> void
 	LightField.apply_veiled(enemy, &"someone")
 	enemy.last_cast_element = &"vekh"
 	var hp_before := enemy.hp
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"unveil", enemy, NO_FIZZLE)
 	assert_bool(outcome["allowed"]).is_true()
 	assert_int(enemy.hp).is_equal(hp_before)
@@ -119,6 +120,7 @@ func test_witness_light_exposes_occupants_only_while_inside() -> void:
 	var battle := _battle({"ally": Vector2i(0, 1), "enemy": Vector2i(3, 1)})
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"witness-light", null, _with_cells([[3, 1]], NO_FIZZLE))
 	assert_bool(outcome["allowed"]).is_true()
 	assert_int(controller.light.fields.size()).is_equal(1)
@@ -139,6 +141,7 @@ func test_noonday_reveals_everyone_in_the_radius_for_one_checkpoint() -> void:
 	var enemy: BattleActor = battle["enemy"]
 	enemy.attack = 0
 	enemy.discovered_weakness_ids = [&"old-wound"]
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"noonday-revelation", null, _with_cells([[3, 1]], NO_FIZZLE))
 	assert_bool(outcome["allowed"]).is_true()
 	assert_array(outcome["revealed"]).contains([String(enemy.combat_id)])
@@ -169,6 +172,7 @@ func test_shove_pushes_one_cell_away_for_zero_damage() -> void:
 	var controller: CombatController = battle["controller"]
 	var enemy: BattleActor = battle["enemy"]
 	var hp_before := enemy.hp
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"shove", enemy)
 	assert_bool(outcome["allowed"]).is_true()
 	assert_bool(bool(outcome["pushed"])).is_true()
@@ -206,6 +210,7 @@ func test_term_of_witness_pays_information_on_the_targets_next_attack() -> void:
 	var enemy: BattleActor = battle["enemy"]
 	LightField.apply_veiled(enemy, &"someone")
 	var threads := battle["ally"].class_resource as IzhakelThreads
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"term-of-witness", enemy)
 	assert_bool(outcome["allowed"]).is_true()
 	assert_int(threads.threads.size()).is_equal(1)
@@ -239,17 +244,19 @@ func test_term_of_daylight_binds_a_move_into_the_field_and_the_light_follows() -
 	var threads := battle["ally"].class_resource as IzhakelThreads
 	var far := controller.query_action(controller.action_by_id(&"term-of-daylight"), null, _with_cells([[3, 1]], NO_FIZZLE))
 	assert_str(String(far["blocked_by"])).is_equal("no_target")
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"term-of-daylight", enemy, _with_cells([[3, 1]], NO_FIZZLE))
 	assert_bool(outcome["allowed"]).is_true()
 	assert_bool(bool(outcome["bound"])).is_true()
 	assert_int(controller.light.fields.size()).is_equal(1)
 	assert_int(threads.threads.size()).is_equal(1)
-	battle["ally"].action_points = 8  # affordability is gated first; this asks about the contract
 	var second := controller.query_action(controller.action_by_id(&"term-of-daylight"), enemy, _with_cells([[3, 1]], NO_FIZZLE))
 	assert_str(String(second["blocked_by"])).is_equal("class_resource_duplicate")
-	# The enemy walks into the field on its own turn: the light attaches to it.
+	# The enemy walks into the field on its own turn: the light attaches to it when the contract
+	# pays, at the start of the next turn. Under charge time (#604) that turn can come before the
+	# checkpoint the AP round closed on, so the party waits for the payoff, not for a checkpoint.
 	battle["grid"].displace(battle["ally"], Vector2i(5, 1))
-	_end_round(battle)
+	_wait_for(battle, &"lit_applied")
 	assert_bool(LightField.is_lit(enemy)).is_true()
 	assert_int(threads.threads.size()).is_equal(0)
 	assert_bool(_saw(battle, &"lit_applied")).is_true()
@@ -278,8 +285,10 @@ func test_noon_contract_triggers_witness_contracts_inside_and_frees_the_threads(
 	var enemy: BattleActor = battle["enemy"]
 	var threads := battle["ally"].class_resource as IzhakelThreads
 	LightField.apply_veiled(enemy, &"someone")
+	_keep_the_turn(controller, battle["ally"])
 	controller.submit_action(&"term-of-witness", enemy)
 	assert_int(threads.threads.size()).is_equal(1)
+	_keep_the_turn(controller, battle["ally"])
 	var outcome := controller.submit_action(&"noon-contract", null, _with_cells([[2, 1]], NO_FIZZLE))
 	assert_bool(outcome["allowed"]).is_true()
 	assert_array(outcome["triggered"]).contains([String(enemy.combat_id)])
@@ -313,8 +322,6 @@ func test_light_and_threads_round_trip_through_save_data() -> void:
 
 func _battle(cells: Dictionary, patron: String = "Izhakel", harmony: int = 0) -> Dictionary:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
-	rules.base_action_points = 8
 	var grid := GridBattlefieldModel.new()
 	grid.configure(rules)
 	grid.build_grid(_grid_ground())
@@ -332,13 +339,59 @@ func _battle(cells: Dictionary, patron: String = "Izhakel", harmony: int = 0) ->
 	var events: Array[StringName] = []
 	controller.event_emitted.connect(func(event: CombatEvent) -> void: events.append(event.type))
 	controller.start([ally], [enemy], &"witness-weaver-test")
+	# Both charge at the same speed; the Weaver holds the lower seat, so the opening tie is its.
+	assert_object(controller.active_actor()).is_same(ally)
 	return {"controller": controller, "ally": ally, "enemy": enemy, "grid": grid, "events": events}
 
 
+## Under charge time (#604) a checkpoint is a measure boundary. The Weaver waits until the clock
+## crosses exactly one boundary (the enemy acts whenever its charge comes due), then until the
+## party is back in control.
 func _end_round(battle: Dictionary) -> void:
 	var controller: CombatController = battle["controller"]
-	assert_bool(controller.end_turn()).is_true()
-	assert_int(controller.state).is_equal(CombatController.State.ALLY_TURN)
+	var events: Array[StringName] = battle["events"]
+	var start := events.count(&"measure_started")
+	var guard := 0
+	while guard < 40:
+		guard += 1
+		var crossed := events.count(&"measure_started") - start
+		assert_int(crossed).override_failure_message("Waited past a second checkpoint.").is_less_equal(1)
+		if crossed == 1 and controller.state == CombatController.State.ALLY_TURN:
+			return
+		_clear_waits(controller)
+		assert_bool(controller.end_turn()).is_true()
+	assert_bool(false).override_failure_message("The checkpoint did not return to the party.").is_true()
+
+
+## The party waits until `type` has been emitted and it is back in control.
+func _wait_for(battle: Dictionary, type: StringName) -> void:
+	var controller: CombatController = battle["controller"]
+	var guard := 0
+	while guard < 40:
+		guard += 1
+		if _saw(battle, type) and controller.state == CombatController.State.ALLY_TURN:
+			return
+		_clear_waits(controller)
+		assert_bool(controller.end_turn()).is_true()
+	assert_bool(false).override_failure_message("No %s before the party's turn." % type).is_true()
+
+
+## The wait cap stops a combatant waiting three times running. The helper passes whole rounds
+## as the AP round did, not a player stalling, so the count starts fresh before each wait.
+func _clear_waits(controller: CombatController) -> void:
+	var state := controller.scheduler.to_dict()
+	for key: String in (state["consecutive_waits"] as Dictionary).keys():
+		state["consecutive_waits"][key] = 0
+	controller.scheduler.from_dict(state)
+
+
+## Under charge time (#604) the driver plays the enemy's turn as soon as the Weaver's action
+## resolves, and the clock can cross a checkpoint on the way. Banked charge keeps the turn with
+## the Weaver, as the AP round once did, so a test reads the board before the enemy moves.
+func _keep_the_turn(controller: CombatController, actor: BattleActor) -> void:
+	var state := controller.scheduler.to_dict()
+	state["charge"][String(actor.combat_id)] = 200
+	controller.scheduler.from_dict(state)
 
 
 func _saw(battle: Dictionary, type: StringName) -> bool:

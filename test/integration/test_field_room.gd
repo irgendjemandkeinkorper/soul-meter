@@ -447,24 +447,33 @@ func test_wedged_keyboard_step_recovers_to_the_origin_cell_center() -> void:
 func test_rest_on_grid_never_normalizes_through_a_physics_only_wall() -> void:
 	var runner := scene_runner("res://world/test_room.tscn")
 	var player := runner.find_child("Player", true, false) as Node2D
-	var ground := runner.find_child("IsometricGround", true, false) as TileMapLayer
 	await runner.simulate_frames(3)
-	var cell: Vector2i = ground.local_to_map(ground.to_local(player.global_position))
-	var center: Vector2 = ground.to_global(ground.map_to_local(cell))
+	var center: Vector2 = GridPlacement.open_cell_center_near(player, player.global_position)
+	# Hex centers are about 15 px apart, so 7 px off keeps this one the nearest.
+	var stored_position: Vector2 = center + Vector2(-7.0, 0.0)
+	assert_vector(GridPlacement.open_cell_center_near(player, stored_position)).is_equal(center)
 
-	# A thin physics-only wall between an off-center stored position and its
-	# nearest cell center — the grid believes the center is open.
-	var stored_position: Vector2 = center + Vector2(-24.0, 0.0)
+	# With nothing between them, the player rests on the center.
+	player.global_position = stored_position
+	player.call("rest_on_grid")
+	assert_vector(player.global_position).is_equal(center)
+
+	# A thin physics-only wall between the body's edge and that center. The grid believes the
+	# center is open. The wall must not touch the body where it stands: an overlap blocks every
+	# move, which would pass this test without a wall in the way.
+	var body := player.find_child("CollisionShape2D", true, false) as CollisionShape2D
+	var body_half_width: float = (body.shape as RectangleShape2D).size.x / 2.0
 	var wall := StaticBody2D.new()
 	var shape := CollisionShape2D.new()
 	var rectangle := RectangleShape2D.new()
-	rectangle.size = Vector2(6.0, 120.0)
+	rectangle.size = Vector2(2.0, 120.0)
 	shape.shape = rectangle
 	wall.add_child(shape)
-	wall.global_position = center + Vector2(-12.0, 0.0)
+	wall.global_position = stored_position + Vector2(body_half_width + 2.0, 0.0)
 	runner.scene().add_child(wall)
 	await runner.simulate_frames(1)
 	player.global_position = stored_position
+	assert_bool(player.call("test_move", player.global_transform, Vector2(-1.0, 0.0))).is_false()
 
 	player.call("rest_on_grid")
 

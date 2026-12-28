@@ -122,7 +122,6 @@ func test_steadier_hand_redraws_a_lowest_result_and_forecast_still_equals_commit
 
 func _spell_battle(patron: String) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = false
 	var owner := _actor("Caster")
 	owner.class_resource = ClassResourceRegistry.for_patron(patron)
 	owner.attributes[&"pitch"] = 20
@@ -151,7 +150,7 @@ func _spell_battle(patron: String) -> CombatController:
 
 func test_ct_capstones_make_their_target_late_once() -> void:
 	# Known Edge: the first enemy to act against the Mirrorblade.
-	var edge := _battle([_member_actor("Maiiam", ["mirrorblade-known-edge"])], true)
+	var edge := _battle([_member_actor("Maiiam", ["mirrorblade-known-edge"])])
 	var mirror := edge.allies[0]
 	var foe := edge.enemies[0]
 	var before := edge.scheduler.charge_of(foe)
@@ -161,14 +160,14 @@ func test_ct_capstones_make_their_target_late_once() -> void:
 	assert_int(edge.scheduler.charge_of(foe)).override_failure_message("once per battle").is_equal(before - 20)
 
 	# Known Contract: binding delays the bound enemy.
-	var knot := _battle([_member_actor("Izhakel", ["threadwalker-known-contract"])], true)
+	var knot := _battle([_member_actor("Izhakel", ["threadwalker-known-contract"])])
 	var bound := knot.enemies[0]
 	before = knot.scheduler.charge_of(bound)
 	knot.allies[0].class_resource.execute_command(&"bind_hostility", bound.combat_id, {"amount": 3})
 	assert_int(knot.scheduler.charge_of(bound)).is_equal(before - 20)
 
 	# Jammed Twice: a Jam that finds nothing pending.
-	var gears := _battle([_member_actor("Fickah", ["locksmirk-jammed-twice"])], true)
+	var gears := _battle([_member_actor("Fickah", ["locksmirk-jammed-twice"])])
 	var jammed := gears.enemies[0]
 	before = gears.scheduler.charge_of(jammed)
 	assert_bool((gears.allies[0].class_resource as FickahRuleBreaker).jam_the_gears(jammed.combat_id)).is_false()
@@ -372,9 +371,8 @@ func _battle_over(controller: CombatController) -> Node:
 	return battle
 
 
-func _battle(party: Array[BattleActor], use_charge_time: bool = false) -> CombatController:
+func _battle(party: Array[BattleActor]) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = use_charge_time
 	var controller := CombatController.new()
 	controller.configure(CombatActionCatalog.all(), BattlefieldModel.create_default(rules), rules)
 	controller.start(party, [_actor("Target")], &"perk-effects")

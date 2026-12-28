@@ -33,7 +33,7 @@ func after_test() -> void:
 
 
 func test_a_strike_out_of_reach_walks_in_then_strikes_as_one_order() -> void:
-	var fixture := _battle(4)  # ally (0,0), enemy (3,0): walk 2, strike 2 = 4 AP
+	var fixture := _battle(4)  # ally (0,0), enemy (3,0): walk 2 cells, then strike
 	var controller := fixture["controller"] as CombatController
 	var ally := fixture["ally"] as BattleActor
 	var enemy := fixture["enemy"] as BattleActor
@@ -42,9 +42,6 @@ func test_a_strike_out_of_reach_walks_in_then_strikes_as_one_order() -> void:
 
 	var plan := controller.approach_query(strike, enemy)
 	assert_bool(bool(plan.get("allowed", false))).override_failure_message(str(plan)).is_true()
-	assert_int(int(plan["move_ap"])).is_equal(2)
-	assert_int(int(plan["action_ap"])).is_equal(2)
-	assert_int(int(plan["total_ap"])).is_equal(4)
 	assert_bool((plan["forecast"] as Dictionary).get("allowed", false)).is_true()
 
 	var resolved: Array[StringName] = []
@@ -60,24 +57,6 @@ func test_a_strike_out_of_reach_walks_in_then_strikes_as_one_order() -> void:
 	assert_array(resolved).contains_exactly([&"move", &"strike"])
 	# The log names the walk in cells, never the grid's internal position key.
 	assert_str(messages[0]).is_equal("Approach Ally moves 2 cells.")
-
-
-func test_short_ap_previews_the_whole_order_and_refuses_without_moving() -> void:
-	var fixture := _battle(5)  # enemy (4,0): walk 3 + strike 2 = 5 AP, 4 AP on hand
-	var controller := fixture["controller"] as CombatController
-	var ally := fixture["ally"] as BattleActor
-	var enemy := fixture["enemy"] as BattleActor
-	var strike := controller.action_by_id(&"strike")
-
-	var plan := controller.approach_query(strike, enemy)
-	assert_str(str(plan.get("blocked_by", ""))).is_equal("approach_ap")
-	assert_str(str(plan.get("message", ""))).is_equal("Move 3 + Strike 2 = 5 AP; 4 AP left.")
-	assert_int((plan.get("path_cells", []) as Array).size()).is_greater(0)
-
-	var result := controller.submit_approach(&"strike", enemy)
-	assert_bool(bool(result.get("allowed", true))).is_false()
-	assert_that(controller.battlefield.cell_of(ally)).is_equal(Vector2i(0, 0))
-	assert_int(ally.action_points).is_equal(4)
 
 
 func test_a_target_no_affordable_walk_can_reach_is_out_of_reach_this_turn() -> void:
@@ -135,7 +114,10 @@ func test_hovering_a_far_enemy_quotes_the_walk_and_clicking_it_walks_in_and_stri
 	_push(interface, _motion(enemy_point))
 	await runner.simulate_frames(1)
 	var quote := (interface.stage.target_preview.get_node("Column/Quote") as Label).text
-	assert_str(quote).contains("WALK IN · MOVE 2 + STRIKE 2 = 4 AP")
+	var plan := controller.approach_query(controller.action_by_id(&"strike"), enemy)
+	assert_str(quote).contains("WALK IN · MOVE %d + STRIKE %d = %d CT" % [
+		int(plan["move_ct"]), int(plan["action_ct"]), int(plan["total_ct"]),
+	])
 
 	_push(interface, _press(enemy_point))
 	await runner.simulate_frames(2)
@@ -147,7 +129,7 @@ func test_hovering_a_far_enemy_quotes_the_walk_and_clicking_it_walks_in_and_stri
 ## banked charge covers walk plus action. A flat cell costs 20 charge and Strike 30; a ready
 ## actor has 100 banked. Enemy (3,0): walk 40 + strike 30 = 70.
 func test_charge_time_walks_in_and_strikes_when_the_bank_covers_both() -> void:
-	var fixture := _battle(4, true)
+	var fixture := _battle(4)
 	var controller := fixture["controller"] as CombatController
 	var ally := fixture["ally"] as BattleActor
 	var enemy := fixture["enemy"] as BattleActor
@@ -180,7 +162,7 @@ func test_charge_time_walks_in_and_strikes_when_the_bank_covers_both() -> void:
 
 ## The same order the bank cannot cover is refused naming both prices, and nobody moves.
 func test_charge_time_refuses_a_walk_in_the_bank_cannot_cover() -> void:
-	var fixture := _battle(6, true)  # enemy (5,0): walk 80 + strike 30 = 110
+	var fixture := _battle(6)  # enemy (5,0): walk 80 + strike 30 = 110
 	var controller := fixture["controller"] as CombatController
 	var ally := fixture["ally"] as BattleActor
 	var enemy := fixture["enemy"] as BattleActor
@@ -201,8 +183,8 @@ func test_charge_time_refuses_a_walk_in_the_bank_cannot_cover() -> void:
 	assert_object(controller.active_actor()).is_same(ally)
 
 
-func _battle(width: int, charge_time: bool = false) -> Dictionary:
-	var controller := _controller(_grid_model(width), charge_time)
+func _battle(width: int) -> Dictionary:
+	var controller := _controller(_grid_model(width))
 	var ally := _actor("Approach Ally")
 	var enemy := _actor("Approach Enemy")
 	var allies: Array[BattleActor] = [ally]
@@ -211,9 +193,8 @@ func _battle(width: int, charge_time: bool = false) -> Dictionary:
 	return {"controller": controller, "ally": ally, "enemy": enemy}
 
 
-func _controller(model: GridBattlefieldModel, charge_time: bool = false) -> CombatController:
+func _controller(model: GridBattlefieldModel) -> CombatController:
 	var rules := (load("res://data/combat/combat_rules.tres") as CombatRules).duplicate(true) as CombatRules
-	rules.use_charge_time = charge_time
 	var controller := CombatController.new()
 	controller.configure(CombatActionCatalog.all(), model, rules)
 	return controller
