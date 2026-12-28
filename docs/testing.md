@@ -304,7 +304,7 @@ and blames the wrong suite.
 
 `python3 tools/lint_owner_decisions.py` checks that every open item of `docs/owner-decisions.md`
 has the shape of `docs/templates/owner-proposal.md`. CI runs it, with its self-test, before Godot is
-installed. `--allow-unconverted` passes the old table rows until #720 converts them.
+installed.
 
 ## Manual tests
 

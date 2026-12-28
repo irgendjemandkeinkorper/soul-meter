@@ -28,12 +28,11 @@ jobs:
           python3 tools/lint_dialogue_conditions.py --self-test
           bash scripts/check_dialogue_conditions.sh
 
-      # Every open owner decision has the shape of docs/templates/owner-proposal.md. The flag goes
-      # when #720 converts the last table row.
+      # Every open owner decision has the shape of docs/templates/owner-proposal.md.
       - name: Lint the owner decision list
         run: |
           python3 tools/lint_owner_decisions.py --self-test
-          python3 tools/lint_owner_decisions.py --allow-unconverted
+          python3 tools/lint_owner_decisions.py
 
       - name: Cache Godot engine
         uses: actions/cache@v4
