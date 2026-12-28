@@ -26,6 +26,10 @@ enum State { IDLE, ALERTED, IN_COMBAT, DOWNED, SURRENDERED }
 ## (D4): there is no press-E trigger and no locked prompt, the mob simply ignores the party
 ## until the flag is set, and re-checks its radius the moment it opens.
 @export var required_flag: String = ""
+## Owner item 103, 2026-12-28: this hostile opens a fight only when the party walks toward it. A
+## party already inside its radius (its gate opened there, a save loaded there, a fight was fled
+## there) is left alone until it steps `HOLD_STEP` closer. It never joins a fight already running.
+@export var holds_ground := false
 
 const LOCKED_MODULATE := Color(0.6, 0.6, 0.6, 1.0)
 ## #412 visual tells for a wild spawn's variation tier (`EnemyDerived.Tier`). PROVISIONAL values.
@@ -39,6 +43,10 @@ const TELL_COLORS := {
 	EnemyDerived.Tier.WEAK: Color(0.62, 0.7, 0.78),
 }
 const SENSOR_NAME := "AlertSensor"
+## How much closer a party standing inside a `holds_ground` radius must come, and the smallest
+## radius that leaves; a party nearer than that steps out and back in. World px. PROVISIONAL.
+const HOLD_STEP := 60.0
+const HOLD_MIN_RADIUS := 72.0
 ## How far a wary hostile raises itself, in texture px. PROVISIONAL.
 const WARY_LIFT := 12.0
 
@@ -220,7 +228,12 @@ func can_alert() -> bool:
 ## Idle, unlocked and not deaf from a refused alert. Cheaper than `can_alert()`, which also looks
 ## up the field: the warning asks this of every hostile several times a second.
 func is_listening() -> bool:
-	return state == State.IDLE and is_unlocked() and not alert_cooldown_active()
+	if state != State.IDLE or not is_unlocked() or alert_cooldown_active():
+		return false
+	if not holds_ground:
+		return true
+	var field := _field_map()
+	return field == null or not field.in_combat_mode()
 
 
 ## Whether a fight at this hostile reaches `other` in one chain hop.
@@ -385,8 +398,25 @@ func _configure_sensor() -> void:
 ## what keeps one hostile from alerting another by standing next to it. Chain spread is the
 ## only hostile-to-hostile path, and it runs on the combat clock, not on proximity.
 func _on_alert_body_entered(body: Node2D) -> void:
-	if body is Player:
+	if body is Player and not _hold_back(body as Player):
 		request_alert()
+
+
+## True when a `holds_ground` hostile leaves `player` alone: they are well inside the radius, so
+## they did not just walk over its edge. The radius shrinks to end `HOLD_STEP` short of them, and
+## the sensor's own `body_entered` answers the next step closer, with no per-frame work (D9).
+func _hold_back(player: Player) -> bool:
+	if not holds_ground:
+		return false
+	var shape_node := get_node_or_null(SENSOR_NAME + "/CollisionShape2D") as CollisionShape2D
+	var circle := shape_node.shape as CircleShape2D if shape_node != null else null
+	if circle == null:
+		return false
+	var distance := global_position.distance_to(player.global_position)
+	if circle.radius <= HOLD_MIN_RADIUS or distance > circle.radius - HOLD_STEP * 0.5:
+		return false
+	circle.set_deferred("radius", maxf(distance - HOLD_STEP, HOLD_MIN_RADIUS))
+	return true
 
 
 ## `body_entered` never fires for a body that was already inside the radius when the sensor
@@ -402,7 +432,8 @@ func _check_initial_overlap() -> void:
 		return
 	for body: Node2D in sensor.get_overlapping_bodies():
 		if body is Player:
-			request_alert()
+			if not _hold_back(body as Player):
+				request_alert()
 			return
 
 

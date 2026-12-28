@@ -316,3 +316,76 @@ func test_the_vanguard_streams_into_one_fight_wave_by_wave() -> void:
 		Battle._end_session(null)
 	Battle.controller = null
 	Battle.ended = true
+
+
+func _muster_road(runner: GdUnitSceneRunner, distance: float) -> Array:
+	var road := runner.scene()
+	var muster := road.get_node("MusteredDead") as Hostile
+	var player := road.get_node("Player") as Node2D
+	player.global_position = muster.global_position - Vector2(distance, 0)
+	return [muster, player]
+
+
+func _close_battle() -> void:
+	if Battle.session_active:
+		Battle._end_session(null)
+	Battle.controller = null
+	Battle.ended = true
+
+
+## Owner item 103, 2026-12-28: the pack falls beside the Bloodbellow. It holds back until the
+## party walks toward it, so there is time to heal, save and spend the level.
+func test_the_bloodbellow_waits_after_the_pack_falls_until_the_party_walks_toward_it() -> void:
+	var runner := scene_runner(SCENE_PATH)
+	await runner.simulate_frames(3)
+	var placed := _muster_road(runner, 220.0)
+	var muster: Hostile = placed[0]
+	var player: Node2D = placed[1]
+	await runner.simulate_frames(5)
+	GameState.set_flag("defeated_breach_hound", true)
+	await runner.simulate_frames(20)
+	assert_bool(muster.is_unlocked()).is_true()
+	assert_int(muster.state).override_failure_message("it attacks the moment the pack is beaten") \
+		.is_equal(Hostile.State.IDLE)
+	assert_bool(Battle.session_active).is_false()
+
+	player.global_position.x -= 60.0
+	await runner.simulate_frames(5)
+	assert_int(muster.state).override_failure_message("it attacks a party that backs away") \
+		.is_equal(Hostile.State.IDLE)
+
+	for step: int in 40:
+		if muster.state != Hostile.State.IDLE:
+			break
+		player.global_position.x += 5.0
+		await runner.simulate_frames(2)
+	assert_int(muster.state).override_failure_message("it never answers a party that walks up to it") \
+		.is_not_equal(Hostile.State.IDLE)
+	_close_battle()
+
+
+## The same pause holds for a save made beside it: the flag is already set when the map loads.
+func test_the_bloodbellow_does_not_attack_a_party_that_loads_beside_it() -> void:
+	GameState.set_flag("defeated_breach_hound", true)
+	var runner := scene_runner(SCENE_PATH)
+	var muster: Hostile = _muster_road(runner, 200.0)[0]
+	await runner.simulate_frames(20)
+	assert_int(muster.state).is_equal(Hostile.State.IDLE)
+	assert_bool(Battle.session_active).is_false()
+	_close_battle()
+
+
+## It never joins a fight that is already running: a cry or a chain alert leaves it standing.
+func test_the_bloodbellow_does_not_join_a_running_fight() -> void:
+	var runner := scene_runner(SCENE_PATH)
+	await runner.simulate_frames(3)
+	var road := runner.scene()
+	var muster := road.get_node("MusteredDead") as Hostile
+	var field := road.find_child("FieldMap", true, false) as FieldMap
+	GameState.set_flag("defeated_breach_hound", true)
+	assert_bool(muster.can_alert()).is_true()
+	field.set_combat_mode(true)
+	assert_bool(muster.is_listening()).is_false()
+	assert_bool(muster.request_alert()).is_false()
+	field.set_combat_mode(false)
+	assert_bool(muster.can_alert()).is_true()

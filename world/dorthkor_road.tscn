@@ -273,6 +273,7 @@ position = Vector2(1280, 470)
 unit_id = &"mustered-bloodbellow"
 group_id = &"dorthkor-muster"
 required_flag = "defeated_breach_hound"
+holds_ground = true
 
 [node name="ReturnToDom" parent="." instance=ExtResource("5_exit")]
 position = Vector2(70, 450)
