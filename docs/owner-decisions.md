@@ -18,9 +18,7 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 
 | Decision | What it blocks | Minutes |
 |---|---|---|
-| 42. Do the eleven Soul-cost choices read right? | Six Soul tasks in a row (#594, #596, #598, #600, #601, #599), then #717 | 45 |
 | 13. When do outside players try the game? | The outside playtest (#93), the one release check that needs people | 60 |
-| 26. Finish or cut the six unfinished quests? | Three finished side quests, about an hour of play | 1 |
 | 54. Which line greets a beaten party? | The way back from Hollow (#601) | 15 |
 | 82. Is Chapter 2's record the right shape? | The record Chapter 2 reads (#616) | 10 |
 | 28. Make the first two race models now? | The unit art lane (#632) | 20 |
@@ -36,18 +34,6 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 
 ## 1. Rule now — blocks agent work
 
-### 42. Do the eleven side-quest choices that cost Soul read right?
-**Blocks:** most of the Soul work: what each band changes, the price shown, the way back · **Your time:** 45 min
-
-- **A:** Review the five drafts that lean hardest on new lore first, starting with the Fifth Echo, and approve or edit each. Building can start on those while the other six wait. It is still a real reading session.
-- **B:** Approve all eleven as drafted. The Soul work starts at once. Any line you dislike gets changed after it is in the game.
-- **C:** Send them back with a note on what is wrong. You get a better draft. The Soul work keeps waiting.
-
-**No recommendation:** the draft suggests a reading order, not an answer.
-
-**Answer:** `42: A`
-([full text](owner-packets/42.md); docs/design/paradox-definition-routes-2026-12-06.md; #594, which holds #596, #598, #600, #601, #599 and #717)
-
 ### 54. Which line greets a party that lost a fight and wakes in town?
 **Blocks:** the repeatable way back from Hollow · **Your time:** 15 min
 
@@ -57,16 +43,6 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 
 **Answer:** `54: A`
 ([full text](owner-packets/54.md); docs/design/wake-and-witness-prose-2026-12-06.md. The same reply approves the three witnesses' lines unless you edit them there; three lines are flagged at its end; #601)
-
-### 26. Which of Dom's six unfinished side quests get finished, and which get cut?
-**Blocks:** three finished quests, about an hour of play · **Your time:** 1 min
-
-- **A (recommended):** Finish the message, the ledge and the two rolls; cut the cadence, the clause and the tally. Adds 45 to 75 minutes of play with real consequences. A saved but never filed note says you answered exactly this on November 30; this confirms it.
-- **B:** Cut all six. The town stops offering threads that go nowhere, with little work. Chapter 1 loses the extra play time it is short of.
-- **C:** Leave all six as they are. No work now. Players keep meeting quests that open and then stop.
-
-**Answer:** `26: A`
-([full text](owner-packets/26.md); docs/design/stub-dispositions-2026-11-14.md; recheck: stale? The November 30 note is in `git stash` on the main checkout; roadmap ruling R11)
 
 ### 82. Is the record that Chapter 2 will read from a finished game the right shape?
 **Blocks:** building that record · **Your time:** 10 min
@@ -147,16 +123,6 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 
 **Answer:** `97: A`
 ([full text](owner-packets/94.md); split from item 94 (a); one companion won 7 of 8, a party of four 6 of 6; #609, #740)
-
-### 103. Should the Bloodbellow attack the moment the North Road pack is beaten?
-**Blocks:** nothing · **Your time:** 2 min
-
-- **A (recommended):** No. It holds back until the party walks toward it. The player gets a moment to heal, save and spend the new level. The road loses one surprise.
-- **B:** Yes, as it plays now. The road is brutal and memorable. In the test game the leader went into it with one health point, straight from the last fight.
-- **C:** Move the thief back so the pack fight ends further away. The gap returns as it was. The order of scout, pack and thief gets tighter.
-
-**Answer:** `103: A`
-(new item; found 2026-12-26 playing the exported game with every open change merged; world/dorthkor_road.tscn, #740; answer with item 97)
 
 ### 95. Is it fair that a badly hurt party can lose a road ambush before it acts?
 **Blocks:** nothing · **Your time:** 2 min
@@ -538,6 +504,10 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 
 ## 5. Answered (log, newest first)
 
+- 2026-12-28 — Answered in session as multiple choice. How the open work lands: **merge #749, then #750**; North Road difficulty is a follow-up.
+  - ~~42. Paradox and Definition routes~~ — **`Approve all eleven`**, as drafted in `docs/design/paradox-definition-routes-2026-12-06.md`. The Soul work can start (#594, then #596, #598, #600, #601, #599 and #717). A line the owner dislikes is changed after it is in the game.
+  - ~~26. Dom's six unfinished side quests (R11)~~ — **finish three, cut three**, the recommendation in `docs/design/stub-dispositions-2026-11-14.md`. Finish `stub_compromised_message`, `stub_forbidden_ledge` and `stub_two_muster_rolls`. Cut `stub_impossible_cadence`, `stub_hidden_condition` and `stub_incomplete_tally`. The answer did not address that document's list of gaps and invented material, so its lines and numbers stay PROVISIONAL.
+  - ~~103. The Bloodbellow after the North Road pack~~ — **no, it holds back** until the party walks toward it, so the player can heal, save and spend the new level. Item 97 (a lone leader's demons) stays open.
 - 2026-12-19 — Answered in session, two questions:
   - ~~79. Act I extension plan~~ — `all yes`, each as recommended in `docs/design/act-one-extension-plan-2026-12-09.md` §8. (1) The four beats N1–N4 and the build order (session clock → N4 → N2 → N3 → N1) are approved. (2) The chapter-complete recap moves from the Broken Muster ruling to the end of the Unanswered Roar, for the extended chapter only; Gate T-6 stays on today's build. (3) The Third Bloodbellows' column is staged on the Long Verge, recorded as "established by Soul Meter" in the vault's Long Verge entry. (4) The Contract Party and Wound-First benches get unnamed speakers for now. (5) The Restoration's captive-Taubstummer offer waits for Act II. (6) The session clock is built first, and nothing past N1–N4 is sized before measured times. Tracked in #708 (#712–#716).
   - How decisions reach the owner — `A now, C later`. Open items become short proposals on one screen: three options, one short paragraph each, in plain language. A daily digest of the top three follows once the format holds. Tracked in #710.
