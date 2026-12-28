@@ -50,6 +50,22 @@ func test_dom_side_agreement_reward_is_audited_as_a_soul_ledger_event() -> void:
 	assert_int(outcomes[1]["ledger_events"].size()).is_equal(1)
 
 
+## #594: the audit reports each Soul-cost route once with its price, and flags one that is
+## missing from dialogue or sits behind a skill check.
+func test_soul_routes_are_reported_and_a_gated_or_missing_one_is_flagged() -> void:
+	var quests: Array[Dictionary] = [{
+		"quest_id": "q", "outcomes": [{"id": "bind", "ledger_events": ["soul:-6.0:definition"]}],
+	}]
+	var open_line := "- \"Bind it.\" [if QuestRegistry.is_active(Q) /]\n\tdo QuestRegistry.resolve_side_quest(Q, \"bind\")"
+	var row: Dictionary = QuestAuditScript.soul_route_rows(quests, {"a": open_line})[0]
+	assert_float(float(row["soul_delta"])).is_equal(-6.0)
+	assert_int(int(row["listed"])).is_equal(1)
+	assert_int(int(row["check_gated"])).is_zero()
+	var gated := open_line.replace("is_active(Q)", "is_active(Q) and check(\"sway\", 45)")
+	assert_int(int(QuestAuditScript.soul_route_rows(quests, {"a": gated})[0]["check_gated"])).is_equal(1)
+	assert_int(int(QuestAuditScript.soul_route_rows(quests, {})[0]["listed"])).is_zero()
+
+
 func test_classification_counts_only_genuinely_distinct_outcomes() -> void:
 	var outcomes: Array[Dictionary] = [
 		{

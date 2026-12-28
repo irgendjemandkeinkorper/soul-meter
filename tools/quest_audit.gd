@@ -53,6 +53,10 @@ const DIALOGUE_DIRECTORY := "res://dialogue"
 const PANDORA_PATH := "res://data.pandora"
 ## Keep the standalone SceneTree entrypoint free of autoload-dependent gameplay classes.
 const ACT_OF_AGREEMENT_TAG := "act_of_agreement"
+## `DomSideQuest.TREE_TAGS`, repeated for the same reason: the audit runs without autoloads.
+const SOUL_ROUTE_TAGS: Array[String] = ["paradox", "definition"]
+## The approved cost of a Soul-cost route, lowest and highest (#594). PROVISIONAL.
+const SOUL_ROUTE_COST_RANGE := Vector2(4.0, 10.0)
 ## Template conformance (docs/templates/*.md) scans every LocationDefinition here.
 const LOCATION_DIRECTORY := "res://world/locations"
 const SIDE_READBACK_THRESHOLD := 0.6
@@ -224,7 +228,18 @@ static func build_report(
 		"check_softlocks": _category(),
 		"template_conformance": _category(),
 		"zhavar_routes": _category(),
+		"soul_routes": _category(),
 	}
+	for route: Dictionary in soul_route_rows(quest_results, dialogue_sources):
+		var sound: bool = (
+			int(route["listed"]) == 1 and int(route["check_gated"]) == 0
+			and float(route["soul_delta"]) <= -SOUL_ROUTE_COST_RANGE.x
+			and float(route["soul_delta"]) >= -SOUL_ROUTE_COST_RANGE.y
+		)
+		_add_finding(
+			categories["soul_routes"], "info" if sound else "error",
+			"soul_route" if sound else "soul_route_hidden_gated_or_mispriced", route
+		)
 	var main_read := 0
 	var main_total := 0
 	var side_read := 0
@@ -752,6 +767,35 @@ static func _collect_quest_results(
 	return results
 
 
+## #594: every Soul-cost route with the delta its resource pays, how many dialogue choices reach
+## it, and how many of those sit behind a skill check. SR3: exactly one, and never checked. The
+## price chip is derived from the same delta (`DialogueChoiceInfo`), so it is not repeated here.
+static func soul_route_rows(
+	quest_results: Array[Dictionary], dialogue_sources: Dictionary
+) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for quest: Dictionary in quest_results:
+		for outcome: Dictionary in _typed_dictionaries(quest.get("outcomes", [])):
+			for event: Variant in outcome.get("ledger_events", []):
+				var parts := str(event).split(":")
+				if parts.size() != 3 or parts[0] != "soul" or not SOUL_ROUTE_TAGS.has(parts[2]):
+					continue
+				var row := {
+					"quest_id": quest.get("quest_id", ""), "outcome_id": outcome["id"],
+					"tree": parts[2], "soul_delta": float(parts[1]), "listed": 0, "check_gated": 0,
+				}
+				for source: Variant in dialogue_sources.values():
+					var choice := ""
+					for line: String in str(source).split("\n"):
+						if line.strip_edges().begins_with("- "):
+							choice = line
+						elif "resolve_side_quest(" in line and '"%s")' % outcome["id"] in line:
+							row["listed"] += 1
+							row["check_gated"] += int("check(" in choice)
+				rows.append(row)
+	return rows
+
+
 static func _dom_side_outcomes(resource: Resource, resolution_flag: String) -> Array[Dictionary]:
 	var outcomes: Array[Dictionary] = []
 	var ids: PackedStringArray = resource.get("outcome_ids")
@@ -764,7 +808,12 @@ static func _dom_side_outcomes(resource: Resource, resolution_flag: String) -> A
 		var faction := factions[index] if index < factions.size() else ""
 		var delta := deltas[index] if index < deltas.size() else 0.0
 		var cause := causes[index] if index < causes.size() else ""
-		var ledger_events := ["%s:%s:%s" % [faction, delta, cause]]
+		var ledger_events: Array[String] = []
+		if not faction.is_empty():
+			ledger_events.append("%s:%s:%s" % [faction, delta, cause])
+		for tree: String in SOUL_ROUTE_TAGS:
+			if index < tags.size() and tags[index].has(tree) and index < soul_deltas.size():
+				ledger_events.append("soul:%s:%s" % [soul_deltas[index], tree])
 		if (
 			index < tags.size()
 			and tags[index].has(ACT_OF_AGREEMENT_TAG)

@@ -1,8 +1,8 @@
 # Paradox and Definition routes: redraft for owner review (#594, P2.1, item 42)
 
-**Status:** PROPOSAL, 2026-12-06. This replaces the route prose in
-`docs/design/paradox-routes-2026-11-08.md` §2. Every line is a draft for your edit. Nothing is
-built until you approve a route. All costs are PROVISIONAL.
+**Status:** APPROVED, all eleven, 2026-12-28 (owner item 42), and built for #594. A line the owner
+dislikes is changed in the game. This replaces the route prose in
+`docs/design/paradox-routes-2026-11-08.md` §2. All costs are PROVISIONAL.
 
 ## What the 2026-12-06 rulings changed
 

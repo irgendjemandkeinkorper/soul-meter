@@ -103,8 +103,10 @@ func test_every_side_quest_has_two_genuinely_distinct_choice_outcomes() -> void:
 			assert_bool(outcome_ids.has(outcome_id)).is_false()
 			assert_bool(ledger_signatures.has(signature)).is_false()
 			assert_bool(readbacks.has(quest.outcome_readbacks[index])).is_false()
-			assert_bool(roster_factions.has(faction_id)).is_true()
-			assert_bool(not is_zero_approx(delta)).is_true()
+			# A Soul-cost route (#594) names no faction; test_soul_cost_routes.gd owns its contract.
+			if DomSideQuest.tree_of(quest.outcome_for(outcome_id)["tags"]).is_empty():
+				assert_bool(roster_factions.has(faction_id)).is_true()
+				assert_bool(not is_zero_approx(delta)).is_true()
 			assert_str(quest.outcome_labels[index]).is_not_empty()
 			assert_str(quest.outcome_causes[index]).is_not_empty()
 			assert_str(quest.outcome_readbacks[index]).is_not_empty()
@@ -116,6 +118,8 @@ func test_every_side_quest_has_two_genuinely_distinct_choice_outcomes() -> void:
 func test_every_outcome_resolves_once_with_a_durable_flag_and_ledger_event() -> void:
 	for quest: DomSideQuest in QuestRegistry.DOM_SIDE_QUESTS:
 		for outcome_id: String in quest.outcome_ids:
+			if not DomSideQuest.tree_of(quest.outcome_for(outcome_id)["tags"]).is_empty():
+				continue  # Writes no faction event: test_soul_cost_routes.gd.
 			_reset_side_quest_state()
 			assert_bool(QuestRegistry.offer_side_quest(quest)).is_true()
 			for required_flag: String in quest.required_flags:

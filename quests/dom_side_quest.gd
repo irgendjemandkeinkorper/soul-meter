@@ -17,6 +17,10 @@ extends FlagQuest
 ## a little more than one costly dialogue choice spends. Rebalancing is an edit
 ## to the resources, not to this contract.
 const ACT_OF_AGREEMENT_TAG := "act_of_agreement"
+## The two trees a Soul-cost route can come from (#594, owner item 42, 2026-12-28). A route is
+## tagged with its tree and carries a negative Soul delta; it names no faction and writes no
+## Reputation. Resolving it adds one to that tree's hidden tally, `GameState.tree_lean`.
+const TREE_TAGS: Array[String] = ["paradox", "definition"]
 
 @export var stable_id: String = ""
 ## Where the quest's ledger writes are filed (`Reputation.record`, `KarmaActs.record`). The ten
@@ -96,6 +100,14 @@ func outcome_for(outcome_id: String) -> Dictionary:
 	}
 
 
+## The tree a set of outcome tags belongs to, or "" when the outcome is not a Soul-cost route.
+static func tree_of(tags: PackedStringArray) -> String:
+	for tree: String in TREE_TAGS:
+		if tags.has(tree):
+			return tree
+	return ""
+
+
 func has_complete_outcome_schema() -> bool:
 	var count := outcome_count()
 	return (
@@ -157,9 +169,14 @@ func has_valid_reward_schema() -> bool:
 				return false
 			seen_tags[normalized] = true
 		var soul_delta := outcome_soul_deltas[index]
-		if not is_finite(soul_delta) or soul_delta < 0.0:
+		if not is_finite(soul_delta):
 			return false
 		var is_agreement := outcome_tags[index].has(ACT_OF_AGREEMENT_TAG)
 		if is_agreement != (soul_delta > 0.0):
+			return false
+		var trees := 0
+		for tree: String in TREE_TAGS:
+			trees += int(outcome_tags[index].has(tree))
+		if trees != int(soul_delta < 0.0):
 			return false
 	return true
