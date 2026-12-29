@@ -46,7 +46,7 @@ def trial_hall(run):
     done = lambda: run.flag("tutorial_gauntlet_complete")
     answers = ["I will take the trial"] if run.args.take_trial else ["Read the trial's intent", "I will take the trial"]
     picked, _ = run.talk("EntranceAide", [answers], "aide")
-    if "[UNDERTONE]" in picked[0]:
+    if "UNDERTONE" in picked[0]:
         run.item(2, "%s (%s)" % (picked[0], "passed" if done() else "failed"))
     if not done():
         take_the_trial(run, done)
@@ -69,7 +69,7 @@ def take_the_trial(run, done):
     run.shoot("blast-door")
     while not done():
         picked, _ = run.talk("TrialKeeper", [["No blood is needed", "Fight me"]], "keeper")
-        if "[SWAY]" in picked[0]:
+        if "SWAY" in picked[0]:
             run.item(2, picked[0])
         if "Fight me" in picked[0]:
             run.fight("keeper")

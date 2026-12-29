@@ -340,7 +340,7 @@ func _build() -> void:
 	controls.theme_type_variation = "HudBarColumn"
 	controls.custom_minimum_size = Vector2(CONTROLS_WIDTH, 0)
 	add_child(controls)
-	_end_turn_button = _button(controls, "END TURN", Battle.end_turn)
+	_end_turn_button = _button(controls, "END TURN", _on_end_turn_pressed)
 	_end_turn_button.name = "EndTurnButton"
 	_end_turn_button.custom_minimum_size = Vector2(CONTROLS_WIDTH, DS.SLOT_SIZE)
 	_end_turn_button.theme_type_variation = "BronzeButton"
@@ -653,6 +653,15 @@ func _on_log_scrolled(value: float) -> void:
 	var variation := "HudLogHistory" if _log_following else "HudLogHistoryRead"
 	if _log_history.theme_type_variation != variation:
 		_log_history.theme_type_variation = variation
+
+
+## A third wait in a row is refused by rule; the log says so, or the button looks dead.
+func _on_end_turn_pressed() -> void:
+	var controller := Battle.controller
+	if controller == null or controller.state != CombatController.State.ALLY_TURN:
+		return
+	if not Battle.end_turn():
+		_on_refusal(str(controller.last_refusal.get("message", "")))
 
 
 func _on_refusal(message: String) -> void:
