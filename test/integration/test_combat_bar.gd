@@ -455,6 +455,26 @@ func test_space_ends_the_turn_only_on_the_players_turn_and_without_focus() -> vo
 	await _close(session)
 
 
+## #711: a third wait in a row is refused by rule. The refusal has to reach the log, or END TURN
+## and Space look dead to the player.
+func test_a_refused_end_turn_says_why_in_the_log() -> void:
+	var session := await _session("WaitCapWight")
+	var bar: CombatBar = (session.hud as FieldHUD).combat_bar
+	await _until_presented((session.hud as FieldHUD).battle_interface.stage)
+	await _await_ally_turn()
+	var controller := Battle.controller
+	var actor := controller.active_actor()
+	var state := controller.scheduler.to_dict()
+	state["consecutive_waits"][String(actor.combat_id)] = 2
+	controller.scheduler.from_dict(state)
+
+	bar.press_end_turn()
+
+	assert_object(controller.active_actor()).is_same(actor)
+	assert_str("\n".join(bar.log_lines())).contains("must act after waiting twice")
+	await _close(session)
+
+
 ## Owner 2026-11-01: an eight-slot hotbar, auto-filled. Slot 1 is Strike and slot 2 Guard;
 ## the fill takes one command per role, at most two weapon arts and two spells, and the
 ## number keys fire the slots under Space's guards.

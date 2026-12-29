@@ -609,6 +609,16 @@ class Run:
         self.x.key("space")
         time.sleep(0.4)
 
+    def wait_out(self):
+        """Ends the turn; Guards when the game refuses a third wait in a row."""
+        before = self.mark(self.battle())
+        self.end_turn()
+        time.sleep(0.4)
+        if self.mark(self.battle()) == before and self.arm("guard"):
+            time.sleep(0.4)
+            return "guards"
+        return "ends the turn"
+
     @staticmethod
     def hexes(a, b):
         dq, dr = a[0] - b[0], a[1] - b[1]
@@ -627,8 +637,7 @@ class Run:
         if options and self.hexes(options[0][:2], near["cell"]) < self.hexes(me["cell"], near["cell"]):
             if self.step_to(options[0][:2]):
                 return "steps toward %s" % near["name"]
-        self.end_turn()
-        return "ends the turn"
+        return self.wait_out()
 
     def fight(self, label, plan=None, seconds=1500):
         self.wait(lambda: self.battle().get("active"), 30, "the %s fight never opened" % label)

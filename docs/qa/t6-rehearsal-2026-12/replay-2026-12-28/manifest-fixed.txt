@@ -1,0 +1,14 @@
+Soul Meter Gate T playtest build
+created_utc=2026-12-29T01:53:38Z
+commit_sha=78706440291fd52edaa887a89d9ce5c3d87859e7
+worktree=clean
+valid_for_gate_t=no — acceptance skipped, local verification build only
+godot=4.7.1.stable.official.a13da4feb
+target=linux
+preset=Linux/X11
+acceptance=skipped
+acceptance_report=none
+pack_probe=30/30 expected resources load
+smoke=exported binary, headless
+smoke_seconds=8
+verification=sha256sum -c SHA256SUMS

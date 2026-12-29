@@ -1569,9 +1569,9 @@ func flee() -> void:
 			_finish(BattleResult.State.FLED, OUTCOME_FLED)
 
 
-func end_turn() -> void:
-	if controller != null:
-		controller.end_turn()
+## False when there was no turn to end or the rules refused it (`controller.last_refusal`).
+func end_turn() -> bool:
+	return controller != null and controller.end_turn()
 
 
 ## True while a big fight's enemy turns are still resolving over frames (#175): the party's turn

@@ -23,3 +23,6 @@ dev-console-recorder/
 
 # Steam development app id (owner-local, never committed; see docs/steam-integration.md)
 steam_appid.txt
+
+# Python bytecode from tools and test drivers
+__pycache__/
