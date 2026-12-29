@@ -109,6 +109,9 @@ var _skip_next_breath_refill := false
 ## SR7: the hub a lost ambient fight wakes the party at, held from `battle_ended` until the
 ## battle state exits (the player has dismissed the outcome).
 var _pending_defeat_wake: StringName = &""
+## SR7: that wake's destination and the gp it cost, for the notice shown on arrival.
+var _wake_notice_hub: StringName = &""
+var _wake_notice_coin := 0
 ## SR7: the defeat's one checkpoint, requested once the wake hub's level is ready.
 var _wake_checkpoint_pending := false
 const WAKE_CHECKPOINT_DETAIL := "session-defeat"
@@ -1090,6 +1093,7 @@ func _complete_scene_load() -> void:
 		# genuine arrival — skip apply_pending_location/hub discovery and just
 		# surface the failure for the next screen that can report it.
 		_recovering_from_failure = false
+		_wake_notice_hub = &""
 		send_event("level_ready")
 		MusicDirector.play_context("field")
 		if not last_travel_error.is_empty():
@@ -1117,6 +1121,7 @@ func _complete_scene_load() -> void:
 		_class_demo_pending = false
 		if _target_scene == CLASS_DEMO_SCENE:
 			_open_class_demo.call_deferred()
+	_announce_wake()
 	if _wake_checkpoint_pending:
 		_wake_checkpoint_pending = false
 		SaveGame.request_checkpoint(SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, WAKE_CHECKPOINT_DETAIL)
@@ -1298,6 +1303,7 @@ func _on_defeat_wake_battle_ended(result: BattleResult) -> void:
 	if not ($StateChart/Root/Playing/Battle as StateChartState).active:
 		return
 	_pending_defeat_wake = result.wake_hub_id
+	_wake_notice_coin = result.coin_lost
 
 
 ## SR7 (owner, 2026-11-08): the party comes to at the nearest discovered hub. The trip is free:
@@ -1315,7 +1321,29 @@ func _wake_at_hub(hub_id: StringName) -> bool:
 		SaveGame.request_checkpoint(SaveGame.Checkpoint.ENCOUNTER_RESOLUTION, WAKE_CHECKPOINT_DETAIL)
 		return false
 	_wake_checkpoint_pending = true
+	_wake_notice_hub = hub_id
 	return true
+
+
+## Shows the wake line on the arrived scene's own notices, once per wake.
+func _announce_wake() -> void:
+	var hub_id := _wake_notice_hub
+	_wake_notice_hub = &""
+	if hub_id == &"":
+		return
+	var field: FieldMap = Battle._current_field_map()
+	var hud: FieldHUD = field.field_hud() if field != null else null
+	if hud == null:
+		return
+	var notices := hud.get_node("ConsequenceNotices") as ConsequenceNotices
+	notices.announce_wake(wake_place_name(hub_id), _wake_notice_coin)
+
+
+## A wake destination as the wake line names it: the hub's display name, or the Trial Hall.
+static func wake_place_name(hub_id: StringName) -> String:
+	if hub_id == BattleResult.TRIAL_HALL_WAKE:
+		return "the Lower Trial Hall"
+	return str(FastTravelRegistry.by_id(hub_id).get("display_name", ""))
 
 
 ## Where a defeat wake travels: `{scene_path, spawn}` for a discovered hub's scene, or the Lower

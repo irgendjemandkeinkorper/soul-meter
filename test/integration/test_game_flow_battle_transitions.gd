@@ -616,6 +616,8 @@ func test_an_ambient_defeat_travels_to_the_nearest_discovered_hub() -> void:
 	).is_equal("res://world/starting_town.tscn")
 	assert_bool(_state_is_active(LOADING_STATE)).is_true()
 	assert_bool(GameFlow._wake_checkpoint_pending).is_true()
+	assert_str(String(GameFlow._wake_notice_hub)).is_equal("dom")
+	assert_int(GameFlow._wake_notice_coin).is_equal(Battle.last_result.coin_lost)
 	assert_str(SaveGame._pending_autosave_reason).is_equal("")
 	# Still loading: the wight beside the party stays refused, so no fight opens mid-trip.
 	await get_tree().physics_frame
@@ -623,4 +625,5 @@ func test_an_ambient_defeat_travels_to_the_nearest_discovered_hub() -> void:
 	assert_bool(Battle.session_active).is_false()
 	assert_int(hostile.state).is_not_equal(Hostile.State.DOWNED)
 	GameFlow._wake_checkpoint_pending = false
+	GameFlow._wake_notice_hub = &""
 	GameFlow._pending_defeat_wake = &""
