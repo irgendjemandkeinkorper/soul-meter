@@ -370,14 +370,15 @@ static func _ruling_cost_effect(quest: Quest) -> Dictionary:
 	return {} if cost <= 0.0 else {"kind": &"soul", "delta": -cost}
 
 
-## An act of Agreement's Soul gain, as `QuestRegistry.resolve_side_quest()` will pay it.
+## An act of Agreement's Soul gain or a Soul-cost route's price, as `QuestRegistry.resolve_side_quest()` will pay it.
 static func _side_quest_soul_effect(quest: Quest, outcome_id: String) -> Dictionary:
 	if not quest is DomSideQuest:
 		return {}
 	var outcome := (quest as DomSideQuest).outcome_for(outcome_id)
 	var tags: PackedStringArray = outcome.get("tags", PackedStringArray())
 	var delta := float(outcome.get("soul_delta", 0.0))
-	if not tags.has(DomSideQuest.ACT_OF_AGREEMENT_TAG) or delta <= 0.0:
+	var is_priced := tags.has(DomSideQuest.ACT_OF_AGREEMENT_TAG) or not DomSideQuest.tree_of(tags).is_empty()
+	if not is_priced or is_zero_approx(delta):
 		return {}
 	return {"kind": &"soul", "delta": delta}
 

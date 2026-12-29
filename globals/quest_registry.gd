@@ -816,24 +816,34 @@ func resolve_side_quest(quest: DomSideQuest, outcome_id: StringName) -> bool:
 	turn_in(active_quest, str(outcome["id"]), false, false)
 	if not is_done(quest):
 		return false
-	Reputation.record(
-		"player",
-		str(outcome["faction_id"]),
-		float(outcome["reputation_delta"]),
-		str(outcome["cause"]),
-		quest.ledger_scene
-	)
+	# A Soul-cost route (#594) names no faction: institutions do not credit a working.
+	var faction_id := str(outcome["faction_id"])
+	if not faction_id.is_empty():
+		Reputation.record(
+			"player",
+			faction_id,
+			float(outcome["reputation_delta"]),
+			str(outcome["cause"]),
+			quest.ledger_scene
+		)
 	GameState.set_flag(quest.resolution_flag, str(outcome["id"]))
 	KarmaActs.record(float(outcome["karma_base"]), str(outcome["cause"]), quest.ledger_scene)
-	var reward_entries: Array[Dictionary] = [
-		_reward_entry(
-			"faction",
-			str(outcome["faction_id"]),
-			float(outcome["reputation_delta"]),
-			str(outcome["cause"])
+	var reward_entries: Array[Dictionary] = []
+	if not faction_id.is_empty():
+		reward_entries.append(
+			_reward_entry(
+				"faction", faction_id, float(outcome["reputation_delta"]), str(outcome["cause"])
+			)
 		)
-	]
 	var tags: PackedStringArray = outcome["tags"]
+	var tree := DomSideQuest.tree_of(tags)
+	if not tree.is_empty():
+		var soul_held := GameState.soul_meter
+		GameState.set_soul_meter_with_cause(
+			soul_held + float(outcome["soul_delta"]), "quest:%s:%s" % [quest.id, outcome["id"]]
+		)
+		GameState.lean_toward(tree)
+		reward_entries.append(_reward_entry("soul", "route", GameState.soul_meter - soul_held, ""))
 	if tags.has(DomSideQuest.ACT_OF_AGREEMENT_TAG):
 		var soul_before := GameState.soul_meter
 		# Thin-Souled (owner 2026-12-21, character-build §2): Soul from an act of Agreement is

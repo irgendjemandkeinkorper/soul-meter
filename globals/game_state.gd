@@ -89,6 +89,9 @@ var soul_meter: float = 50.0:
 ## The lowest the Gauge has been this run. Chapter One's ledger reads it back beside the
 ## final value, so a chapter that went to the edge and came back says so.
 var soul_lowest: float = 50.0
+## #594 (owner item 42): how many Soul-cost routes the player took from each tree, by
+## `DomSideQuest.TREE_TAGS`. Hidden: nothing in Chapter 1 shows it as a number.
+var tree_lean: Dictionary = {}
 ## P2.4 (#597): the append-only Soul log. One row per Gauge write that changed it or was
 ## clamped, in order, with its cause; saved and restored whole. Only `set_soul_meter` appends,
 ## a load replaces it with the saved rows and a new game clears it. See SoulLog.
@@ -270,6 +273,10 @@ func _on_inventory_item_removed(item: InventoryItem) -> void:
 
 
 # --- Soul Meter and facts ----------------------------------------------------
+
+
+func lean_toward(tree: String) -> void:
+	tree_lean[tree] = int(tree_lean.get(tree, 0)) + 1
 
 
 func set_soul_meter_with_cause(value: float, cause: String) -> void:
@@ -1522,6 +1529,7 @@ func to_dict() -> Dictionary:
 		"world_seed": world_seed,
 		"soul_meter": soul_meter,
 		"soul_lowest": soul_lowest,
+		"tree_lean": tree_lean.duplicate(),
 		"soul_log": soul_log.duplicate(true),
 		"gp": gp,
 		"party": party_rows,
@@ -1568,6 +1576,13 @@ func from_dict(data: Dictionary) -> bool:
 	set_soul_meter_with_cause(float(data.get("soul_meter", 50.0)), "save:from_dict")
 	# Additive key: a save from before the ledger read it back starts from the loaded value.
 	soul_lowest = minf(float(data.get("soul_lowest", soul_meter)), soul_meter)
+	# Additive key (#594): a save from before the routes has taken none.
+	tree_lean = {}
+	var saved_lean: Variant = data.get("tree_lean", {})
+	if saved_lean is Dictionary:
+		for tree: String in DomSideQuest.TREE_TAGS:
+			if int(saved_lean.get(tree, 0)) > 0:
+				tree_lean[tree] = int(saved_lean[tree])
 	# Additive key (P2.4): a save from before the Soul log starts an empty one at the loaded value.
 	soul_log = SoulLog.rows_from_save(data.get("soul_log", []))
 	_soul_log_index = int(soul_log.back()["index"]) if not soul_log.is_empty() else 0

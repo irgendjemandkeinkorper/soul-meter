@@ -33,11 +33,18 @@ Mender Corrin Vell: The needle files lower every time I read it, and the reeds h
 	do QuestRegistry.resolve_side_quest(QuestRegistry.INSTRUMENT_STAKE, "file-the-true-reading")
 	Mender Corrin Vell: Then the map will be smaller, and every line on it will be true. Verspch will thank you for that later.
 	=> END
+- "Don't sing it back. Let me bind the corner to the map's line, and you file the true reading anyway." [#consequence=The corner holds where the map says. The place is not re-Agreed.] [if QuestRegistry.is_active(QuestRegistry.INSTRUMENT_STAKE) and QuestRegistry.flags_met(QuestRegistry.INSTRUMENT_STAKE) /]
+	do QuestRegistry.resolve_side_quest(QuestRegistry.INSTRUMENT_STAKE, "bind-the-corner")
+	Mender Corrin Vell: You did not ask it, you told it. It holds. I filed what the needle said before you finished, and the needle has not moved since. Needles move.
+	=> END
 - "Does the stake still hold?" [if QuestRegistry.is_done(QuestRegistry.INSTRUMENT_STAKE) and GameState.get_flag("hollowmere_instrument_stake_resolution") == "hold-the-stake" /]
 	Mender Corrin Vell: The needle at the stake holds a finger higher than the rest of the mere, and the reeds around it grow straight.
 	=> END
 - "What came back from Verspch?" [if QuestRegistry.is_done(QuestRegistry.INSTRUMENT_STAKE) and GameState.get_flag("hollowmere_instrument_stake_resolution") == "file-the-true-reading" /]
 	Mender Corrin Vell: The Menders' map of Hollowmere came back from Verspch smaller, and every line on it is true.
+	=> END
+- "Does the stake still hold?" [if QuestRegistry.is_done(QuestRegistry.INSTRUMENT_STAKE) and GameState.get_flag("hollowmere_instrument_stake_resolution") == "bind-the-corner" /]
+	Mender Corrin Vell: The Reed Landing holds. Verspch's map came back smaller and true, with one corner marked held, not healed.
 	=> END
 - "Not yet."
 	Mender Corrin Vell: If the water answers, do not answer back.
