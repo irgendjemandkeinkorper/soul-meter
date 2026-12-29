@@ -1,7 +1,7 @@
 # Wake lines and witness prose: drafts for the owner's edit
 
-**Status:** DRAFT, 2026-12-06. This is prose for the owner to edit, cut or replace. Nothing
-here is wired into the game or canon until the owner approves it.
+**Status:** APPROVED 2026-12-28 (owner item 54). The wake line is **option B** and is in the
+game. The three witnesses' lines are approved as drafted; #601 builds them.
 
 **Rulings this answers** (`docs/owner-decisions.md` §5, 2026-12-06):
 - **Item 38:** `10%, as built, Claude drafts`. 2–3 wake lines for an ambient defeat.

@@ -178,6 +178,19 @@ static func quest_step_text(quest: Quest, objective: String) -> String:
 	return "%s — %s" % [quest.quest_name.to_upper(), objective.strip_edges()]
 
 
+## SR7: where the party comes to after a lost ambient fight, and what it cost. GameFlow calls
+## this once the wake destination has loaded.
+func announce_wake(place_name: String, coin_lost: int) -> void:
+	_enqueue(wake_text(place_name, coin_lost))
+
+
+## Owner item 54, answered B on 2026-12-28.
+static func wake_text(place_name: String, coin_lost: int) -> String:
+	if coin_lost <= 0:
+		return "You wake in %s, sore." % place_name
+	return "You wake in %s, sore and lighter by %d gp." % [place_name, coin_lost]
+
+
 func _member_name(member_id: String) -> String:
 	for member: PartyMember in GameState.party:
 		if member.id == member_id:

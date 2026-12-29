@@ -18,8 +18,6 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 
 | Decision | What it blocks | Minutes |
 |---|---|---|
-| 13. When do outside players try the game? | The outside playtest (#93), the one release check that needs people | 60 |
-| 54. Which line greets a beaten party? | The way back from Hollow (#601) | 15 |
 | 82. Is Chapter 2's record the right shape? | The record Chapter 2 reads (#616) | 10 |
 | 28. Make the first two race models now? | The unit art lane (#632) | 20 |
 | 14. When do you measure the frame rate? | The frame-rate check (#175) | 30 |
@@ -33,16 +31,6 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 ---
 
 ## 1. Rule now — blocks agent work
-
-### 54. Which line greets a party that lost a fight and wakes in town?
-**Blocks:** the repeatable way back from Hollow · **Your time:** 15 min
-
-- **A (recommended):** “You come to in Dom. 40 gp did not make the trip back.” Plain and a little dry. It says where you are and what it cost. It says nothing of how you got there.
-- **B:** “You wake in Dom, sore and lighter by 40 gp.” The shortest. The loss reads as part of the bruising, so it is easier to miss.
-- **C:** “Dom. You don't remember the road back. Your purse is 40 gp lighter.” The most mood. It is the longest of the three.
-
-**Answer:** `54: A`
-([full text](owner-packets/54.md); docs/design/wake-and-witness-prose-2026-12-06.md. The same reply approves the three witnesses' lines unless you edit them there; three lines are flagged at its end; #601)
 
 ### 82. Is the record that Chapter 2 will read from a finished game the right shape?
 **Blocks:** building that record · **Your time:** 10 min
@@ -434,18 +422,6 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 
 ## 3. Provide — things only you can do
 
-### 13. When do outside players try the game?
-**Blocks:** the only release check that needs people · **Your time:** 60 min
-
-- **A:** Book six to eight people once a build passes its own check. Nobody's session is wasted. Booking waits for the open work to be merged and one Windows build to be tried.
-- **B:** Start asking people now, with dates to follow. Finding testers takes time and can run beside the work. You may have to move dates.
-- **C:** Hold until Chapter 1 is longer. Testers see more. The game goes longer without any outside opinion.
-
-**No recommendation:** the booking hold of November 20 has not been lifted; its five gaps are now closed.
-
-**Answer:** `13: A`
-([full text](owner-packets/13.md); recheck: stale? #652's gaps are merged, and #746 fixes five faults found in the exported build; #93, #711; docs/playtest-recruitment.md, docs/playtest-protocol.md; your time is spread over days)
-
 ### 14. When do you measure the frame rate on your real machine?
 **Blocks:** proof that the game holds 60 frames a second · **Your time:** 30 min
 
@@ -504,6 +480,9 @@ Sorted by how much work each answer frees. Items not listed here do not hold up 
 
 ## 5. Answered (log, newest first)
 
+- 2026-12-28 — Answered in session as multiple choice, second round. **The focus is the playtest-ready build** (#711, #652), ahead of the Soul work, Chapter 1 content and more fights. #751 and #752 merge once CI passes; later PRs are asked about.
+  - ~~54. The wake line~~ — **B**: "You wake in {hub}, sore and lighter by {gp} gp." The same answer approves the three witnesses' lines as drafted in `docs/design/wake-and-witness-prose-2026-12-06.md`, for #601.
+  - ~~13. When outside players try the game~~ — **as soon as the build is ready**; the owner starts lining up the 6 to 8 people now, dates to follow (option B). #93 stays open until the sessions run.
 - 2026-12-28 — Answered in session as multiple choice. How the open work lands: **merge #749, then #750**; North Road difficulty is a follow-up.
   - ~~42. Paradox and Definition routes~~ — **`Approve all eleven`**, as drafted in `docs/design/paradox-definition-routes-2026-12-06.md`. The Soul work can start (#594, then #596, #598, #600, #601, #599 and #717). A line the owner dislikes is changed after it is in the game.
   - ~~26. Dom's six unfinished side quests (R11)~~ — **finish three, cut three**, the recommendation in `docs/design/stub-dispositions-2026-11-14.md`. Finish `stub_compromised_message`, `stub_forbidden_ledge` and `stub_two_muster_rolls`. Cut `stub_impossible_cadence`, `stub_hidden_condition` and `stub_incomplete_tally`. The answer did not address that document's list of gaps and invented material, so its lines and numbers stay PROVISIONAL.

@@ -71,6 +71,39 @@ func test_queue_preserves_fifo_order_and_caps_visible_notices_at_three() -> void
 	assert_array(after_first_exit).contains(["IRON COMPANIES WILL REMEMBER — Fourth oath"])
 
 
+## Owner item 54 (B). With no coin taken, the line says nothing of coin.
+func test_the_wake_line_names_the_place_and_the_coin_only_when_some_was_taken() -> void:
+	var notices: ConsequenceNoticesScript = _notices()
+	notices.announce_wake("Dom", 40)
+	notices.announce_wake("Dom", 0)
+	assert_array(notices.visible_notice_texts()).contains_exactly([
+		"You wake in Dom, sore and lighter by 40 gp.",
+		"You wake in Dom, sore.",
+	])
+
+
+## Every place a lost fight can wake the party has a name to put in the line.
+func test_every_wake_destination_has_a_name() -> void:
+	for hub: Dictionary in FastTravelRegistry.all():
+		assert_str(GameFlow.wake_place_name(hub["id"])).is_equal(hub["display_name"])
+	assert_str(GameFlow.wake_place_name(BattleResult.TRIAL_HALL_WAKE)).is_equal("the Lower Trial Hall")
+
+
+## The flow's half: the line shows on the scene arrived at, once.
+func test_arriving_from_a_lost_fight_shows_the_wake_line_once() -> void:
+	var town: Node = auto_free(load("res://world/starting_town.tscn").instantiate())
+	add_child(town)
+	await get_tree().process_frame
+	var notices := town.get_node("FieldHUD/ConsequenceNotices") as ConsequenceNotices
+	var shown: Array[String] = []
+	notices.notice_shown.connect(func(text: String) -> void: shown.append(text))
+	GameFlow._wake_notice_hub = &"dom"
+	GameFlow._wake_notice_coin = 40
+	GameFlow._announce_wake()
+	GameFlow._announce_wake()
+	assert_int(shown.count("You wake in Dom, sore and lighter by 40 gp.")).is_equal(1)
+
+
 func test_paused_tree_defers_events_until_gameplay_resumes() -> void:
 	var notices: ConsequenceNoticesScript = _notices()
 	get_tree().paused = true
