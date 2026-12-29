@@ -1,0 +1,159 @@
+{
+  "result": "complete",
+  "items_seen": {
+    "1": "company: Tesser Vane, Serai-Lun, Old Grumbrand",
+    "5": "Second Breath: 'Serai-Lun has no Breath to restore.' (blocked_by no_effect, unblock { \"type\": &\"breath_room\" })",
+    "4": "CT: charge_time_scheduler.gd; facing: { \"id\": &\"front\" }; elevation: Old Grumbrand, height steps 2; Defining Strike: Tesser Vane on Gnaal Breach-Hound; weather: tham; combat speech: release-bound-soldier; tile charge: Tesser Vane's tile khash x1",
+    "3": "restore-the-entry, read back: The restored name remains on every gate copy, marked WITNESS rather than MISSING.",
+    "6": "slot 1; scene, party, gp, soul, renown, rennen, flags, objective match, player 6 px apart",
+    "2": "1. | UNDERTONE | 44% | \"Read the trial's intent and ask to pass.\" (failed)",
+    "7": "MOCK NG+  \u00b7  New Game starts over carrying 35 style points and Chapter One's completion.; Coiljaw: 1. | \"You gave me this commission once before.\""
+  },
+  "steps": [
+    {
+      "step": "0",
+      "title": "Launch the kit to the title",
+      "ok": true,
+      "seconds": 7.2,
+      "minutes": 0.12,
+      "input": {
+        "click": 0,
+        "key": 0,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "A",
+      "title": "New game: character creation and intro (setup)",
+      "ok": true,
+      "seconds": 11.5,
+      "minutes": 0.19,
+      "input": {
+        "click": 7,
+        "key": 12,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "B",
+      "title": "Lower Trial Hall: visible skill check, trial, out to Dom (item 2)",
+      "ok": true,
+      "seconds": 108.9,
+      "minutes": 1.82,
+      "input": {
+        "click": 46,
+        "key": 11,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "C",
+      "title": "Dom: the Four Arms, form the company (item 1)",
+      "ok": true,
+      "seconds": 17.0,
+      "minutes": 0.28,
+      "input": {
+        "click": 4,
+        "key": 4,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "D",
+      "title": "Side thread: Rain in the Register, taken and ruled (item 3, first half)",
+      "ok": true,
+      "seconds": 84.0,
+      "minutes": 1.4,
+      "input": {
+        "click": 19,
+        "key": 36,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "E",
+      "title": "Coiljaw's commission and the North Road",
+      "ok": true,
+      "seconds": 13.7,
+      "minutes": 0.23,
+      "input": {
+        "click": 4,
+        "key": 4,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "F",
+      "title": "Tactical encounter: the vanguard (items 4 and 5)",
+      "ok": true,
+      "seconds": 192.3,
+      "minutes": 3.21,
+      "input": {
+        "click": 80,
+        "key": 0,
+        "wheel": 26
+      }
+    },
+    {
+      "step": "G",
+      "title": "Tactical encounter: the Bloodbellow and combat speech (item 4)",
+      "ok": true,
+      "seconds": 11.9,
+      "minutes": 0.2,
+      "input": {
+        "click": 7,
+        "key": 0,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "H",
+      "title": "Home to Dom, Hadrik's read-back (item 3, second half)",
+      "ok": true,
+      "seconds": 28.6,
+      "minutes": 0.48,
+      "input": {
+        "click": 4,
+        "key": 9,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "I",
+      "title": "Save, quit to title, load (item 6)",
+      "ok": true,
+      "seconds": 8.5,
+      "minutes": 0.14,
+      "input": {
+        "click": 4,
+        "key": 1,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "J",
+      "title": "Report to Coiljaw, chapter-complete screen",
+      "ok": true,
+      "seconds": 12.0,
+      "minutes": 0.2,
+      "input": {
+        "click": 4,
+        "key": 4,
+        "wheel": 0
+      }
+    },
+    {
+      "step": "K",
+      "title": "Mock NG+ rollover and carry-over (item 7)",
+      "ok": true,
+      "seconds": 142.7,
+      "minutes": 2.38,
+      "input": {
+        "click": 66,
+        "key": 27,
+        "wheel": 2
+      }
+    }
+  ],
+  "total_minutes": 10.61
+}

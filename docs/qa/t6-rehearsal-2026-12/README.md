@@ -73,3 +73,21 @@ The 2026-12-11 slice run missed these: it ran from source and placed the player 
 - `blockers/`: the frame or log of each blocker, by issue number.
 - `manifests/`: both kits of main, the Linux kit that was played (`a0ac8fd7`) and the Windows kit
   (`d5a8fb72`, which differs from it only in a test).
+
+## Replay, 2026-12-28
+
+Two Linux kits, three runs each, on main after #749 and #751 (`main-*`), then with this PR's fix
+(`fixed-*`). Both kits used `--skip-acceptance`, so neither counts for Gate T.
+
+| Run | Result |
+|---|---|
+| main 1 | Stopped in the vanguard fight. The rules refuse a third wait in a row, nothing on screen said so, and the script kept pressing Space. Fixed: the log now gives the reason. |
+| main 2, main 3 | Whole path played. Item 2 was on screen but not counted: the script looked for the check's old label. Fixed. |
+| fixed 1 | Whole path, all seven items. |
+| fixed 2 | Lost the vanguard fight after 23 orders. The script stops at a defeat; the game does not. |
+| fixed 3 | Whole path with `--take-trial`, which skips the item 2 check on purpose. |
+
+The Bloodbellow now waits, and all four runs that reached its fight won it. One loss in six
+vanguard attempts is a small sample from a simple script; tuning is unchanged.
+
+Still open for #711: the strict build on main, and any play of the Windows kit.
